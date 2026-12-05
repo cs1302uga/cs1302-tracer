@@ -96,6 +96,17 @@ None so far.
   `guest_exception` on dedicated guests. The JSON structure is unchanged; only
   traces of such programs change. No Java API or CLI changes.
 
+- **Faster heap inspection:** heap inspection reads all of an object's captured
+  fields in one debugger request and reads arrays in chunks of up to 4,096
+  elements. It previously made one request per field and one per element. The
+  difference matters most for field-only inspection (`--inspection=FIELDS` and
+  multithread capture), which walks JDK objects' internal fields and buffers. For
+  example, a chronological trace of a program holding a `Scanner` took about 7.4 s
+  of the 10-second default deadline under the CLI with `--inspection=FIELDS` and
+  now takes about 0.8 s. Element and heap budgets are charged as before, and an
+  array that exceeds the element budget still stops the trace before any of its
+  elements are read. Traces are unchanged; no Java API, CLI, or output changes.
+
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
   dependencies from Maven Central. Its wrapper bootstrap still downloads and

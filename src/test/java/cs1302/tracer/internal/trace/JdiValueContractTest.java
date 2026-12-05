@@ -3,6 +3,8 @@ package cs1302.tracer.internal.trace;
 import static org.assertj.core.api.Assertions.*;
 import com.sun.jdi.*;
 import java.lang.reflect.Proxy;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -21,11 +23,30 @@ class JdiValueContractTest {
                         return self == arguments[0];
                     if (method.getName().equals("hashCode"))
                         return System.identityHashCode(self);
+                    if (method.getName().equals("getValues") && arguments != null && !values.containsKey("getValues")) {
+                        return batchOf(values.get("getValue"), arguments);
+                    } // if
                     Object value = values.get(method.getName());
                     if (value instanceof Throwable failure)
                         throw failure;
                     return value;
                 }));
+    }
+
+    /**
+     * Answers a batch read the way JDI does: with the value each single read returns. Field batches map every
+     * requested field; array ranges repeat the value for the requested length.
+     */
+    static Object batchOf(Object single, Object[] arguments) throws Throwable {
+        if (single instanceof Throwable failure)
+            throw failure;
+        if (arguments.length == 1) {
+            var batch = new HashMap<Object, Object>();
+            for (Object field : (List<?>) arguments[0])
+                batch.put(field, single);
+            return batch;
+        }
+        return Collections.nCopies((Integer) arguments[1], single);
     }
 
     static TraceValue inspect(ObjectReference object, ReifiedTypeMetadata metadata) {

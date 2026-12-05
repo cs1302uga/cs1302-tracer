@@ -7,6 +7,7 @@ import com.sun.jdi.Field;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.VMDisconnectedException;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,11 +61,16 @@ class JavaTimeInspectionTest {
                 new Class<?>[] { com.sun.jdi.ObjectReference.class }, (self, method, args) -> switch (method.getName()) {
                 case "uniqueID" -> 1L;
                 case "referenceType", "type" -> type;
-                case "getValue" -> {
-                    String name = ((Field) args[0]).name();
-                    reads.add(name);
-                    yield name.equals("seconds") ? mirror(com.sun.jdi.LongValue.class, Map.of("value", -1L))
-                            : mirror(com.sun.jdi.IntegerValue.class, Map.of("value", 999999999));
+                case "getValues" -> {
+                    var batch = new java.util.HashMap<Field, com.sun.jdi.Value>();
+                    for (Object requested : (List<?>) args[0]) {
+                        Field field = (Field) requested;
+                        reads.add(field.name());
+                        batch.put(field, field.name().equals("seconds")
+                                ? mirror(com.sun.jdi.LongValue.class, Map.of("value", -1L))
+                                : mirror(com.sun.jdi.IntegerValue.class, Map.of("value", 999999999)));
+                    }
+                    yield batch;
                 }
                 default -> throw new AssertionError("Unexpected guest operation: " + method);
                 });

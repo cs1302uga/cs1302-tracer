@@ -26,9 +26,103 @@ class HeapInspectionTest {
                 new Class<?>[] { ObjectReference.class }, (self, method, arguments) -> switch (method.getName()) {
                 case "uniqueID" -> id;
                 case "referenceType", "type" -> type;
-                case "getValue" -> children.get(((Field) arguments[0]).name());
+                case "getValue" -> throw new AssertionError("Fields must be read in one batch");
+                case "getValues" -> {
+                    var batch = new HashMap<Field, Value>();
+                    for (Object field : (List<?>) arguments[0])
+                        batch.put((Field) field, children.get(((Field) field).name()));
+                    yield batch;
+                }
                 default -> null;
                 });
+    }
+
+    /** Array fake whose elements are their indexes; records every range read and rejects per-element reads. */
+    private static ArrayReference indexedArray(int length, List<List<Integer>> reads) {
+        var type = mirror(ReferenceType.class, Map.of("name", "int[]"));
+        return (ArrayReference) Proxy.newProxyInstance(ArrayReference.class.getClassLoader(),
+                new Class<?>[] { ArrayReference.class }, (self, method, arguments) -> switch (method.getName()) {
+                case "uniqueID" -> 1L;
+                case "referenceType", "type" -> type;
+                case "length" -> length;
+                case "getValues" -> {
+                    int start = (Integer) arguments[0];
+                    int count = (Integer) arguments[1];
+                    reads.add(List.of(start, count));
+                    var values = new ArrayList<Value>();
+                    for (int i = start; i < start + count; i++)
+                        values.add(mirror(IntegerValue.class, Map.of("value", i)));
+                    yield values;
+                }
+                case "getValue" -> throw new AssertionError("Elements must be read in chunks");
+                default -> null;
+                });
+    }
+
+    @Test
+    void objectFieldsAreReadInOneRequestAndFieldlessObjectsIssueNone() {
+        var reads = new ArrayList<List<String>>();
+        var nextField = mirror(Field.class, Map.of("name", "next", "typeName", "Node", "isStatic", false, "isFinal", false));
+        var sizeField = mirror(Field.class, Map.of("name", "size", "typeName", "int", "isStatic", false, "isFinal", false));
+        var withFields = mirror(ReferenceType.class, Map.of("name", "Node", "allFields", List.of(nextField, sizeField)));
+        var fieldless = mirror(ReferenceType.class, Map.of("name", "Empty", "allFields", List.of()));
+        java.util.function.BiFunction<Long, ReferenceType, ObjectReference> object = (id, type) -> (ObjectReference) Proxy
+                .newProxyInstance(ObjectReference.class.getClassLoader(), new Class<?>[] { ObjectReference.class },
+                        (self, method, arguments) -> switch (method.getName()) {
+                        case "uniqueID" -> id;
+                        case "referenceType", "type" -> type;
+                        case "getValues" -> {
+                            var batch = new HashMap<Field, Value>();
+                            reads.add(((List<?>) arguments[0]).stream().map(field -> ((Field) field).name()).toList());
+                            batch.put(sizeField, mirror(IntegerValue.class, Map.of("value", 7)));
+                            yield batch;
+                        }
+                        case "getValue" -> throw new AssertionError("Fields must be read in one batch");
+                        default -> null;
+                        });
+        var inspection = new HeapInspection(null, new ReifiedTypeMetadata(null));
+        inspection.encounter(object.apply(1L, withFields));
+        inspection.encounter(object.apply(2L, fieldless));
+        var heap = inspection.finish();
+        assertThat(reads).containsExactly(List.of("next", "size"));
+        assertThat(((TraceValue.Object) heap.get(1L)).fields()).extracting(ExecutionSnapshot.Field::value)
+                .containsExactly(new TraceValue.Null(), new TraceValue.Primitive.Integer(7));
+        assertThat(((TraceValue.Object) heap.get(2L)).fields()).isEmpty();
+    }
+
+    @Test
+    void arraysAreReadInBoundedOrderedChunks() {
+        int chunk = HeapInspection.ARRAY_READ_CHUNK;
+        var reads = new ArrayList<List<Integer>>();
+        var inspection = new HeapInspection(null, new ReifiedTypeMetadata(null));
+        inspection.encounter(indexedArray(2 * chunk + 1, reads));
+        var elements = ((TraceValue.List) inspection.finish().get(1L)).value();
+        assertThat(reads).containsExactly(List.of(0, chunk), List.of(chunk, chunk), List.of(2 * chunk, 1));
+        assertThat(elements).hasSize(2 * chunk + 1);
+        for (int i = 0; i < elements.size(); i++)
+            assertThat(elements.get(i)).isEqualTo(new TraceValue.Primitive.Integer(i));
+
+        reads.clear();
+        var empty = new HeapInspection(null, new ReifiedTypeMetadata(null));
+        empty.encounter(indexedArray(0, reads));
+        assertThat(((TraceValue.List) empty.finish().get(1L)).value()).isEmpty();
+        assertThat(reads).isEmpty();
+    }
+
+    @Test
+    void overBudgetArrayStopsBeforeAnyElementRead() {
+        var reads = new ArrayList<List<Integer>>();
+        try (var session = new TraceSession(TraceLimits.unlimited().toBuilder().elements(3).build(),
+                InspectionPolicy.FIELDS, true)) {
+            session.beginSnapshot();
+            var inspection = new HeapInspection(null, new ReifiedTypeMetadata(null));
+            assertThatThrownBy(() -> {
+                inspection.encounter(indexedArray(4, reads));
+                inspection.finish();
+            }).isInstanceOf(TraceSession.Stopped.class);
+            assertThat(session.stopReason()).isEqualTo("element_limit");
+            assertThat(reads).isEmpty();
+        }
     }
 
     @Test
