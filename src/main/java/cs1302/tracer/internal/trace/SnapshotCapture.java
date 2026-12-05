@@ -39,7 +39,8 @@ final class SnapshotCapture {
      * Takes an execution snapshot with explicit internal harness class-loader identity.
      *
      * @param mainThread The main thread reference.
-     * @param loadedClasses Currently loaded reference types.
+     * @param loadedClasses Prepared submitted reference types; every supplied type's declared static fields are
+     *     captured, so callers pass only classes compiled for the job.
      * @param sourceAnalysis Precomputed source analysis.
      * @param inputObservation Input observation.
      * @param output Per-job output owner.
@@ -210,7 +211,7 @@ final class SnapshotCapture {
     } // isGuestHarnessOrReflect
 
     /**
-     * Restricts multithread frames and static fields to submitted classes.
+     * Restricts multithread frames to submitted classes.
      *
      * @param type Declaring class.
      * @return True when the declaring class should be inspected.
@@ -541,12 +542,14 @@ final class SnapshotCapture {
     } // staticPresentationOrder
 
     /**
-     * Collects static fields from the supplied loaded classes, applying capture-policy filtering. Classes are visited
-     * in {@linkplain #staticPresentationOrder(Iterable) presentation order}; within each class, fields keep the order
-     * reported by {@link ReferenceType#allFields()}: the class's own fields in class-file order, then fields declared
-     * by its supertypes, including private and hidden ones, all named with the loaded class's binary name.
+     * Collects the static fields declared by the supplied loaded classes. Every loaded class is a submitted class, so
+     * each captured static field is one storage location listed once, under the binary name of the class that declares
+     * it. Supertype statics are not repeated under subclasses, and statics declared by JDK or binary-dependency
+     * supertypes are never listed. Classes are visited in {@linkplain #staticPresentationOrder(Iterable) presentation
+     * order}; within each class, fields keep the class-file order reported by {@link ReferenceType#fields()}. Names
+     * are therefore unique unless two loaded classes share one binary name.
      *
-     * @param loadedClasses Loaded reference types.
+     * @param loadedClasses Loaded submitted reference types.
      * @param sourceAnalysis Precomputed source analysis.
      * @param heapInspection Snapshot-owned reachable-heap inspection.
      * @return List of static Field snapshots in presentation order.
@@ -555,9 +558,11 @@ final class SnapshotCapture {
             SourceAnalysis sourceAnalysis, HeapInspection heapInspection) {
         List<ExecutionSnapshot.Field> statics = new ArrayList<>();
         for (ReferenceType loadedClass : staticPresentationOrder(loadedClasses)) {
-            for (Field f : loadedClass.allFields()) {
+            // fields() lists only declared fields, so loadedClass is also the declaring class used for the
+            // name and the source-lambda lookup.
+            for (Field f : loadedClass.fields()) {
                 TraceSession.elements(1);
-                if (!f.isStatic() || !isCapturedClass(f.declaringType())) {
+                if (!f.isStatic()) {
                     continue;
                 } // if
                 Optional<String> lambdaImplementation = sourceAnalysis

@@ -130,12 +130,6 @@
           "name": "Visa.NETWORK",
           "type": "int",
           "value": 4
-        },
-        {
-          "final": false,
-          "name": "Visa.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
         }
       ],
       "stderr": "",
@@ -184,12 +178,6 @@
         },
         {
           "final": false,
-          "name": "PayPal.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
-        },
-        {
-          "final": false,
           "name": "PaymentProcessor.FEE_PERCENTAGE",
           "type": "double",
           "value": 2.5
@@ -205,12 +193,6 @@
           "name": "Visa.NETWORK",
           "type": "int",
           "value": 4
-        },
-        {
-          "final": false,
-          "name": "Visa.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
         }
       ],
       "stderr": "",
@@ -259,12 +241,6 @@
         },
         {
           "final": false,
-          "name": "PayPal.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
-        },
-        {
-          "final": false,
           "name": "PaymentProcessor.FEE_PERCENTAGE",
           "type": "double",
           "value": 2.5
@@ -286,12 +262,6 @@
           "name": "Visa.NETWORK",
           "type": "int",
           "value": 4
-        },
-        {
-          "final": false,
-          "name": "Visa.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
         }
       ],
       "stderr": "",
@@ -340,12 +310,6 @@
         },
         {
           "final": false,
-          "name": "PayPal.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
-        },
-        {
-          "final": false,
           "name": "PaymentProcessor.FEE_PERCENTAGE",
           "type": "double",
           "value": 2.5
@@ -373,12 +337,6 @@
           "name": "Visa.NETWORK",
           "type": "int",
           "value": 4
-        },
-        {
-          "final": false,
-          "name": "Visa.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
         }
       ],
       "stderr": "",
@@ -427,12 +385,6 @@
         },
         {
           "final": false,
-          "name": "PayPal.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
-        },
-        {
-          "final": false,
           "name": "PaymentProcessor.FEE_PERCENTAGE",
           "type": "double",
           "value": 2.5
@@ -460,12 +412,6 @@
           "name": "Visa.NETWORK",
           "type": "int",
           "value": 4
-        },
-        {
-          "final": false,
-          "name": "Visa.FEE_PERCENTAGE",
-          "type": "double",
-          "value": 2.5
         }
       ],
       "stderr": "",

@@ -12,10 +12,6 @@
         "file": "StaticOrder.java",
         "func_name": "main",
         "globals": {
-          "PayPal.FEE_PERCENTAGE": [
-            "NUMBER-LITERAL",
-            "2.5"
-          ],
           "PayPal.LABEL": 7,
           "PaymentProcessor.FEE_PERCENTAGE": [
             "NUMBER-LITERAL",
@@ -24,17 +20,9 @@
           "StaticOrder$Alpha.A": 1,
           "StaticOrder$Zeta.Z": 26,
           "StaticOrder.counter": 1,
-          "Visa.FEE_PERCENTAGE": [
-            "NUMBER-LITERAL",
-            "2.5"
-          ],
           "Visa.NETWORK": 4
         },
         "globals_attrs": {
-          "PayPal.FEE_PERCENTAGE": {
-            "final": false,
-            "type": "double"
-          },
           "PayPal.LABEL": {
             "final": false,
             "type": "int"
@@ -55,10 +43,6 @@
             "final": false,
             "type": "int"
           },
-          "Visa.FEE_PERCENTAGE": {
-            "final": false,
-            "type": "double"
-          },
           "Visa.NETWORK": {
             "final": false,
             "type": "int"
@@ -77,13 +61,11 @@
         "line": 8,
         "ordered_globals": [
           "PayPal.LABEL",
-          "PayPal.FEE_PERCENTAGE",
           "PaymentProcessor.FEE_PERCENTAGE",
           "StaticOrder.counter",
           "StaticOrder$Alpha.A",
           "StaticOrder$Zeta.Z",
-          "Visa.NETWORK",
-          "Visa.FEE_PERCENTAGE"
+          "Visa.NETWORK"
         ],
         "stack_to_render": [
           {

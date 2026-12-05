@@ -59,16 +59,37 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 - **Static field order:** captured static fields now follow a
   [documented order](docs/reference/output.md#static-field-order) instead of JDI
   hash order: classes by binary name, compared by UTF-16 code units, then each
-  class's own fields in class-file order followed by static fields its supertypes
-  declare.
+  class's static fields in class-file order.
   Modern `statics` and Python Tutor `ordered_globals`, `globals`, and
   `globals_attrs` no longer change with runtime type IDs, for example between
   consecutive jobs on a reused batch guest
   ([#54](https://github.com/cs1302uga/cs1302-tracer/issues/54)). Which classes have
-  been prepared at a step still follows program execution. Field names, values,
-  metadata, capture scope, and JSON structure are unchanged, and guest collection
+  been prepared at a step still follows program execution. This ordering change
+  alone leaves field names, values, metadata, capture scope, and JSON structure
+  unchanged; see **Static field scope** for the scope change. Guest collection
   order is not affected. No Java API or CLI changes.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718).
+
+- **Static field scope:** each captured static field is now listed once, under the
+  submitted class that declares it, so names are unique within a step
+  ([#55](https://github.com/cs1302uga/cs1302-tracer/issues/55)). Subclasses no
+  longer repeat their supertypes' static fields: `Visa.FEE_PERCENTAGE` and
+  `PayPal.FEE_PERCENTAGE` are replaced by the one `PaymentProcessor.FEE_PERCENTAGE`.
+  A hiding field and the field it hides are separate entries, such as `Base.X` and
+  `Child.X`. Single-stack capture no longer lists static fields declared by JDK or
+  binary-dependency (`--class-path`) supertypes and interfaces, matching multithread
+  capture; this removes JDK-version-dependent entries such as
+  `MyEx.serialVersionUID` and the heap objects reachable only through them. Python
+  Tutor `globals` and `globals_attrs` no longer lose a hiding field's value. A hidden
+  static lambda that the tracer reconstructs from source now shows its own body
+  rather than the hiding field's. Chronological traces can omit a main-exit step that
+  differed from the last line step only in removed entries, and tracing budgets
+  spend no more than before. The name format, the order of the remaining entries,
+  and JSON structure are unchanged; no Java API or CLI changes. Migration: look up
+  an inherited static field under the class that declares it, for example
+  `PaymentProcessor.FEE_PERCENTAGE` rather than `Visa.FEE_PERCENTAGE`; statics
+  declared by JDK or class-path supertypes are no longer available. Regenerate
+  stored traces that depend on the removed entries.
 
 - **Test stability:** the primitive-binary snapshot-limit test no longer races a
   10-second tracing deadline on slow CI runners, and the launcher interruption test

@@ -88,7 +88,9 @@ roots, subject to inspection policy and tracing limits. It is not a dump of the
 whole JVM heap. The JSON representation describes captured program values rather
 than physical object addresses or a complete memory layout.
 
-Static fields appear in a [documented order](../reference/output.md#static-field-order):
+Each static field is one variable shared by its whole class, so a trace lists it
+once, under the submitted class that declares it; a subclass does not show its own
+copy. Static fields appear in a [documented order](../reference/output.md#static-field-order):
 by class binary name, then by field within each class. The order does not depend on
 when the JVM loaded each class, so repeated runs list the same captured classes the same way.
 

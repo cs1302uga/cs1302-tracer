@@ -1,0 +1,1749 @@
+{
+  "code": "import java.util.function.IntUnaryOperator;\n\npublic class StaticScope {\n    public static void main(String[] args) {\n        MyEx.touch();\n        Worker.touch();\n        Both.touch();\n        int hidden = Child.X + Base.X + Child.P + Base.peek();\n        int lambdas = Child.F.applyAsInt(1) + Base.F.applyAsInt(1);\n        System.out.println(hidden + \" \" + lambdas + \" \" + (I1.K + I2.K + Both.S));\n    }\n}\nclass Base {\n    static int X = 1;\n    private static int P = 1;\n    static IntUnaryOperator F = x -> x + 100;\n    static int peek() { return P; }\n}\nclass Child extends Base {\n    static int X = 2;\n    static int P = 2;\n    static IntUnaryOperator F = x -> x * 2;\n}\ninterface I1 { int K = 1; }\ninterface I2 { int K = 2; }\nclass Both implements I1, I2 { static int S = 3; static void touch() { } }\nclass MyEx extends Exception { static int OWN = 4; static void touch() { } }\nclass Worker extends Thread { static int OWN = 5; static void touch() { } }\n",
+  "entryFile": "StaticScope.java",
+  "sources": {
+    "StaticScope.java": "import java.util.function.IntUnaryOperator;\n\npublic class StaticScope {\n    public static void main(String[] args) {\n        MyEx.touch();\n        Worker.touch();\n        Both.touch();\n        int hidden = Child.X + Base.X + Child.P + Base.peek();\n        int lambdas = Child.F.applyAsInt(1) + Base.F.applyAsInt(1);\n        System.out.println(hidden + \" \" + lambdas + \" \" + (I1.K + I2.K + Both.S));\n    }\n}\nclass Base {\n    static int X = 1;\n    private static int P = 1;\n    static IntUnaryOperator F = x -> x + 100;\n    static int peek() { return P; }\n}\nclass Child extends Base {\n    static int X = 2;\n    static int P = 2;\n    static IntUnaryOperator F = x -> x * 2;\n}\ninterface I1 { int K = 1; }\ninterface I2 { int K = 2; }\nclass Both implements I1, I2 { static int S = 3; static void touch() { } }\nclass MyEx extends Exception { static int OWN = 4; static void touch() { } }\nclass Worker extends Thread { static int OWN = 5; static void touch() { } }\n"
+  },
+  "stdin": "",
+  "trace": [
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {},
+      "globals_attrs": {},
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 5,
+      "ordered_globals": [],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:5",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "MyEx.OWN": 4
+      },
+      "globals_attrs": {
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 6,
+      "ordered_globals": [
+        "MyEx.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:6",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 7,
+      "ordered_globals": [
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:7",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "Both.S": 3,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 8,
+      "ordered_globals": [
+        "Both.S",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Base.F": null,
+        "Base.P": 0,
+        "Base.X": 0,
+        "Both.S": 3,
+        "Child.F": null,
+        "Child.P": 0,
+        "Child.X": 0,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 14,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:14",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Base.F": null,
+        "Base.P": 0,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": null,
+        "Child.P": 0,
+        "Child.X": 0,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 15,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:15",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": null,
+        "Child.P": 0,
+        "Child.X": 0,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        }
+      },
+      "line": 20,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:20",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": null,
+        "Child.P": 0,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        }
+      },
+      "line": 21,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:21",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "peek",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 17,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:8",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "peek:17",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 9,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "hidden": 6
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "hidden": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "hidden"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "lambda$static$0",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 22,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "hidden": 6
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "hidden": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "hidden"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 1
+          },
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$0:22",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "lambda$static$0",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 16,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "hidden": 6
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "hidden": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "hidden"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 1
+          },
+          "file": "StaticScope.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$0:16",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 10,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "hidden": 6,
+            "lambdas": 103
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:10",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "hidden": {
+              "final": false,
+              "type": "int"
+            },
+            "lambdas": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "hidden",
+            "lambdas"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticScope.java",
+      "func_name": "main",
+      "globals": {
+        "Base.F": [
+          "REF",
+          2
+        ],
+        "Base.P": 1,
+        "Base.X": 1,
+        "Both.S": 3,
+        "Child.F": [
+          "REF",
+          3
+        ],
+        "Child.P": 2,
+        "Child.X": 2,
+        "I1.K": 1,
+        "I2.K": 2,
+        "MyEx.OWN": 4,
+        "Worker.OWN": 5
+      },
+      "globals_attrs": {
+        "Base.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Base.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Base.X": {
+          "final": false,
+          "type": "int"
+        },
+        "Both.S": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Child.P": {
+          "final": false,
+          "type": "int"
+        },
+        "Child.X": {
+          "final": false,
+          "type": "int"
+        },
+        "I1.K": {
+          "final": true,
+          "type": "int"
+        },
+        "I2.K": {
+          "final": true,
+          "type": "int"
+        },
+        "MyEx.OWN": {
+          "final": false,
+          "type": "int"
+        },
+        "Worker.OWN": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 100;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 11,
+      "ordered_globals": [
+        "Base.X",
+        "Base.P",
+        "Base.F",
+        "Both.S",
+        "Child.X",
+        "Child.P",
+        "Child.F",
+        "I1.K",
+        "I2.K",
+        "MyEx.OWN",
+        "Worker.OWN"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "hidden": 6,
+            "lambdas": 103
+          },
+          "file": "StaticScope.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "hidden": {
+              "final": false,
+              "type": "int"
+            },
+            "lambdas": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "hidden",
+            "lambdas"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "6 103 6\n"
+    }
+  ],
+  "userlog": ""
+}

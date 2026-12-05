@@ -4,7 +4,7 @@
  * <p>{@link cs1302.tracer.internal.trace.DebugTraceHelper} coordinates dedicated JDI event handling.
  * The package-private snapshot capture module assembles complete
  * {@link cs1302.tracer.internal.trace.ExecutionSnapshot} values for both guest paths, hiding type prepass ordering,
- * static-field presentation order, and shared heap traversal. Sessions retain budget and admission ownership.
+ * static-field scope and presentation order, and shared heap traversal. Sessions retain budget and admission ownership.
  * Source analysis and prepared class-file descriptors and signatures supply evidence for generic type label
  * and lambda reconstruction. Binary declaration identities stay separate from canonical display names.
  * {@link cs1302.tracer.internal.trace.ReifiedTypeMetadata} owns type evidence for one snapshot,

@@ -21,13 +21,27 @@ class StaticPresentationOrderTest {
             .from(Arrays.asList((com.github.javaparser.ast.CompilationUnit) null));
 
     private static Field field(String name) {
-        return mirror(Field.class, Map.of("isStatic", true, "isFinal", false, "typeName", "int", "name", name));
+        return field(name, true);
+    }
+
+    private static Field field(String name, boolean isStatic) {
+        return mirror(Field.class, Map.of("isStatic", isStatic, "isFinal", false, "typeName", "int", "name", name));
     }
 
     private static ReferenceType type(String name, int value, String... fields) {
+        return type(name, value, Arrays.stream(fields).map(StaticPresentationOrderTest::field).toList(), List.of());
+    }
+
+    /**
+     * Mocks a loaded class whose declared fields are {@code declared}; {@code allFields()} also reports
+     * {@code inherited}, as JDI does for supertype fields.
+     */
+    private static ReferenceType type(String name, int value, List<Field> declared, List<Field> inherited) {
         IntegerValue primitive = mirror(IntegerValue.class, Map.of("value", value));
-        return mirror(ReferenceType.class, Map.of("name", name, "allFields",
-                Arrays.stream(fields).map(StaticPresentationOrderTest::field).toList(), "getValue", primitive));
+        List<Field> all = new ArrayList<>(declared);
+        all.addAll(inherited);
+        return mirror(ReferenceType.class,
+                Map.of("name", name, "fields", declared, "allFields", all, "getValue", primitive));
     }
 
     @SuppressWarnings("unchecked")
@@ -57,15 +71,14 @@ class StaticPresentationOrderTest {
 
     @Test
     void everyPrepareOrderProducesBinaryNameOrder() throws Exception {
-        List<ReferenceType> types = List.of(type("Visa", 1, "FEE_PERCENTAGE"),
-                type("PaymentProcessor", 2, "FEE_PERCENTAGE"), type("PayPal", 3, "FEE_PERCENTAGE"));
+        List<ReferenceType> types = List.of(type("Visa", 1, "NETWORK"), type("PaymentProcessor", 2, "FEE_PERCENTAGE"),
+                type("PayPal", 3, "LABEL"));
         List<List<ReferenceType>> orders = new ArrayList<>();
         permute(List.of(), types, orders);
         assertThat(orders).hasSize(6);
         for (List<ReferenceType> order : orders) {
             assertThat(names(order)).as("input %s", order.stream().map(ReferenceType::name).toList())
-                    .containsExactly("PayPal.FEE_PERCENTAGE", "PaymentProcessor.FEE_PERCENTAGE",
-                            "Visa.FEE_PERCENTAGE");
+                    .containsExactly("PayPal.LABEL", "PaymentProcessor.FEE_PERCENTAGE", "Visa.NETWORK");
         } // for
     }
 
@@ -84,6 +97,23 @@ class StaticPresentationOrderTest {
     void fieldsKeepTheirTraversalOrderWithinEachClass() throws Exception {
         assertThat(names(List.of(type("Y", 1, "z", "a"), type("X", 2, "b", "a", "c"))))
                 .containsExactly("X.b", "X.a", "X.c", "Y.z", "Y.a");
+    }
+
+    @Test
+    void supertypeFieldsReportedOnlyByAllFieldsAreNotCaptured() throws Exception {
+        Field inherited = field("FEE_PERCENTAGE");
+        ReferenceType declaring = type("PaymentProcessor", 2, List.of(inherited), List.of());
+        ReferenceType subclass = type("Visa", 1, List.of(field("NETWORK")), List.of(inherited));
+        assertThat(names(List.of(subclass, declaring))).containsExactly("PaymentProcessor.FEE_PERCENTAGE",
+                "Visa.NETWORK");
+        assertThat(names(List.of(type("MyEx", 0, List.of(), List.of(field("serialVersionUID")))))).isEmpty();
+    }
+
+    @Test
+    void instanceFieldsAreNotCaptured() throws Exception {
+        ReferenceType type = type("Point", 1, List.of(field("x", false), field("ORIGIN"), field("y", false)),
+                List.of());
+        assertThat(names(List.of(type))).containsExactly("Point.ORIGIN");
     }
 
     @Test
