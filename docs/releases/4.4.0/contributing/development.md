@@ -519,7 +519,9 @@ checked-in mirror fragment. Reassess this workaround when upgrading Checkstyle;
 remove it once the resolved plugin graph no longer introduces the legacy repository.
 
 Checkstyle excludes the Maven Release Plugin's generated `release.properties`
-state file from resource checks; authored Java and properties files remain checked.
+state file from resource checks in both the tracer and launcher builds; authored
+Java and properties files remain checked. The launcher's resource directory is
+the repository root, where it obtains `LICENSE`, so its checks also see that file.
 
 ## Maven CLI launcher
 

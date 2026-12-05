@@ -130,6 +130,13 @@ compatible functionality.
 - **Development version:** advance to `4.3.2-SNAPSHOT` after the 4.3.1 release.
   Runtime behavior and supported interfaces are unchanged.
 
+- **Release validation:** exclude the Maven Release Plugin's generated
+  `release.properties` from the Maven launcher build's resource style checks, as
+  the tracer build already does. The launcher treats the repository root as a
+  resource directory for `LICENSE`, so release preparation failed its Checkstyle
+  check on that state file. Authored sources and resources remain checked. Build
+  only; no Java API, CLI, or output changes.
+
 - **Release preparation:** set the development version to `4.4.0-SNAPSHOT` and add
   the pending 4.4.0 documentation snapshot. The installation guide now names 4.4.0
   as the first release with the Maven launcher, and the Java integration tutorial's
@@ -138,6 +145,7 @@ compatible functionality.
 
 ### Commits
 
+- [`19f4f2d`](https://github.com/cs1302uga/cs1302-tracer/commit/19f4f2d3b2b5f313e0a28736025ee7e9043dbf1f) Prepare documentation and version for the 4.4.0 release.
 - [`181a396`](https://github.com/cs1302uga/cs1302-tracer/commit/181a3967bcdff3a6b980a5ff9c07097ab17dbf81) Link the static field scope commit in the changelog.
 - [`aee6728`](https://github.com/cs1302uga/cs1302-tracer/commit/aee67281e48357d39e7b3bb57df828b325783a41) Capture each static field once under its declaring class.
 - [`4b7bebe`](https://github.com/cs1302uga/cs1302-tracer/commit/4b7bebeb4ca5c42a061db8774f7328a5aef7bf25) Stabilize CI-sensitive primitive-bits and launcher tests.
