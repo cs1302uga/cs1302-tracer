@@ -240,9 +240,12 @@ class GuestInvocationTest {
         Method intValue = method("java.lang.Integer", "intValue", "()I");
         assertThat(GuestInvocation.invoke(receiver(guest, options), null, intValue, List.of(), 0)).isSameAs(RESULT);
         assertThat(GuestInvocation.nextDeferred(guest.vm)).isNull();
-        try (GuestInvocation.Scope scope = GuestInvocation.open(other.vm, IGNORE)) {
+        GuestInvocation.Scope scope = GuestInvocation.open(other.vm, IGNORE);
+        try {
             GuestInvocation.invoke(receiver(guest, options), null, intValue, List.of(), 0);
             assertThat(GuestInvocation.nextDeferred(guest.vm)).isNull();
+        } finally {
+            scope.close();
         } // try
         assertThat(options).containsExactly(0, 0);
     }
@@ -267,11 +270,14 @@ class GuestInvocationTest {
     void platformAccessorsRunSingleThreadedAndOtherCallsKeepTheirOptions() throws Exception {
         Guest guest = new Guest();
         List<Integer> options = new ArrayList<>();
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE);
+        try {
             GuestInvocation.invoke(receiver(guest, options), null, method("java.lang.Enum", "hashCode", "()I"),
                     List.of(), 0);
             GuestInvocation.invoke(receiver(guest, options), null, method("Box", "entrySet", "()Ljava/util/Set;"),
                     List.of(), 0);
+        } finally {
+            scope.close();
         } // try
         assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED, 0);
     }
