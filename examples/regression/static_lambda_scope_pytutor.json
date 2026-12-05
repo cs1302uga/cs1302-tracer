@@ -1,0 +1,2991 @@
+{
+  "code": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaScope {\n    static class Inner { static IntUnaryOperator F = x -> x + 1; }\n    interface Ops {\n        IntUnaryOperator G = x -> x + 2;\n        class InOps { static IntUnaryOperator H = x -> x + 3; }\n    }\n    enum Mode { ON; static IntUnaryOperator M = x -> x + 4; }\n    record Pair(int v) { static IntUnaryOperator R = x -> x + 5; }\n    @interface Tag { IntUnaryOperator A = x -> x + 6; }\n    static class Util { static IntUnaryOperator F = x -> x - 1; }\n\n    public static void main(String[] args) {\n        int nested = Inner.F.applyAsInt(0) + Ops.G.applyAsInt(0) + Ops.InOps.H.applyAsInt(0)\n                + Mode.M.applyAsInt(0) + Pair.R.applyAsInt(0) + Tag.A.applyAsInt(0);\n        int top = TopOps.T.applyAsInt(0) + TopMode.N.applyAsInt(0) + TopPair.Q.applyAsInt(0);\n        int util = Util.F.applyAsInt(0) + UtilProbe.touch();\n        System.out.println(nested + \" \" + top + \" \" + util);\n    }\n}\ninterface TopOps { IntUnaryOperator T = x -> x + 7; }\nenum TopMode { OFF; static IntUnaryOperator N = x -> x + 8; }\nrecord TopPair(int v) { static IntUnaryOperator Q = x -> x + 9; }\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) { return 2 * x; }\n}\nclass Util { static IntUnaryOperator F = new Twice(); }\nclass UtilProbe { static int touch() { return Util.F.applyAsInt(1); } }\n",
+  "entryFile": "StaticLambdaScope.java",
+  "sources": {
+    "StaticLambdaScope.java": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaScope {\n    static class Inner { static IntUnaryOperator F = x -> x + 1; }\n    interface Ops {\n        IntUnaryOperator G = x -> x + 2;\n        class InOps { static IntUnaryOperator H = x -> x + 3; }\n    }\n    enum Mode { ON; static IntUnaryOperator M = x -> x + 4; }\n    record Pair(int v) { static IntUnaryOperator R = x -> x + 5; }\n    @interface Tag { IntUnaryOperator A = x -> x + 6; }\n    static class Util { static IntUnaryOperator F = x -> x - 1; }\n\n    public static void main(String[] args) {\n        int nested = Inner.F.applyAsInt(0) + Ops.G.applyAsInt(0) + Ops.InOps.H.applyAsInt(0)\n                + Mode.M.applyAsInt(0) + Pair.R.applyAsInt(0) + Tag.A.applyAsInt(0);\n        int top = TopOps.T.applyAsInt(0) + TopMode.N.applyAsInt(0) + TopPair.Q.applyAsInt(0);\n        int util = Util.F.applyAsInt(0) + UtilProbe.touch();\n        System.out.println(nested + \" \" + top + \" \" + util);\n    }\n}\ninterface TopOps { IntUnaryOperator T = x -> x + 7; }\nenum TopMode { OFF; static IntUnaryOperator N = x -> x + 8; }\nrecord TopPair(int v) { static IntUnaryOperator Q = x -> x + 9; }\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) { return 2 * x; }\n}\nclass Util { static IntUnaryOperator F = new Twice(); }\nclass UtilProbe { static int touch() { return Util.F.applyAsInt(1); } }\n"
+  },
+  "stdin": "",
+  "trace": [
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {},
+      "globals_attrs": {},
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 15,
+      "ordered_globals": [],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:15",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "lambda$static$0",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 6,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Ops.G"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:15",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 0
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$0:6",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        }
+      },
+      "line": 16,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:16",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "lambda$static$0",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 11,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:16",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 0
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$0:11",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 17,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:17",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "lambda$static$0",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 22,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "TopOps.T"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:17",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 0
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$0:22",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "TopMode.$VALUES": [
+          "REF",
+          12
+        ],
+        "TopMode.N": [
+          "REF",
+          13
+        ],
+        "TopMode.OFF": [
+          "REF",
+          14
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ],
+        "TopPair.Q": [
+          "REF",
+          15
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.$VALUES": {
+          "final": true,
+          "type": "TopMode[]"
+        },
+        "TopMode.N": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.OFF": {
+          "final": true,
+          "type": "TopMode"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopPair.Q": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "12": [
+          "LIST",
+          [
+            "REF",
+            14
+          ]
+        ],
+        "13": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 8;\n}"
+        ],
+        "14": [
+          "INSTANCE",
+          "TopMode.OFF",
+          [
+            "name",
+            [
+              "REF",
+              16
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1252435196
+          ]
+        ],
+        "15": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 9;\n}"
+        ],
+        "16": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "OFF"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "12": {
+          "type": "TopMode[]"
+        },
+        "13": {
+          "type": "lambda"
+        },
+        "14": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "15": {
+          "type": "lambda"
+        },
+        "16": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 18,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "TopMode.OFF",
+        "TopMode.N",
+        "TopMode.$VALUES",
+        "TopOps.T",
+        "TopPair.Q"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21,
+            "top": 24
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:18",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            },
+            "top": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested",
+            "top"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "<init>",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "StaticLambdaScope$Util.F": [
+          "REF",
+          17
+        ],
+        "TopMode.$VALUES": [
+          "REF",
+          12
+        ],
+        "TopMode.N": [
+          "REF",
+          13
+        ],
+        "TopMode.OFF": [
+          "REF",
+          14
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ],
+        "TopPair.Q": [
+          "REF",
+          15
+        ],
+        "Util.F": null
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.$VALUES": {
+          "final": true,
+          "type": "TopMode[]"
+        },
+        "TopMode.N": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.OFF": {
+          "final": true,
+          "type": "TopMode"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopPair.Q": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "12": [
+          "LIST",
+          [
+            "REF",
+            14
+          ]
+        ],
+        "13": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 8;\n}"
+        ],
+        "14": [
+          "INSTANCE",
+          "TopMode.OFF",
+          [
+            "name",
+            [
+              "REF",
+              16
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1252435196
+          ]
+        ],
+        "15": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 9;\n}"
+        ],
+        "16": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "OFF"
+          ]
+        ],
+        "17": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "18": [
+          "INSTANCE",
+          "Twice"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "12": {
+          "type": "TopMode[]"
+        },
+        "13": {
+          "type": "lambda"
+        },
+        "14": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "15": {
+          "type": "lambda"
+        },
+        "16": {
+          "type": "java.lang.String"
+        },
+        "17": {
+          "type": "lambda"
+        },
+        "18": {
+          "type": []
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 25,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "StaticLambdaScope$Util.F",
+        "TopMode.OFF",
+        "TopMode.N",
+        "TopMode.$VALUES",
+        "TopOps.T",
+        "TopPair.Q",
+        "Util.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21,
+            "top": 24
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:18",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            },
+            "top": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested",
+            "top"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticLambdaScope.java",
+          "frame_id": 1,
+          "func_name": "touch:29",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticLambdaScope.java",
+          "frame_id": 2,
+          "func_name": "<clinit>:28",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "2"
+        },
+        {
+          "encoded_locals": {
+            "this": [
+              "REF",
+              18
+            ]
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 3,
+          "func_name": "<init>:25",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "this": {
+              "final": true,
+              "type": "Twice"
+            }
+          },
+          "ordered_varnames": [
+            "this"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "3"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "applyAsInt",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "StaticLambdaScope$Util.F": [
+          "REF",
+          17
+        ],
+        "TopMode.$VALUES": [
+          "REF",
+          12
+        ],
+        "TopMode.N": [
+          "REF",
+          13
+        ],
+        "TopMode.OFF": [
+          "REF",
+          14
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ],
+        "TopPair.Q": [
+          "REF",
+          15
+        ],
+        "Util.F": [
+          "REF",
+          18
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.$VALUES": {
+          "final": true,
+          "type": "TopMode[]"
+        },
+        "TopMode.N": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.OFF": {
+          "final": true,
+          "type": "TopMode"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopPair.Q": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "12": [
+          "LIST",
+          [
+            "REF",
+            14
+          ]
+        ],
+        "13": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 8;\n}"
+        ],
+        "14": [
+          "INSTANCE",
+          "TopMode.OFF",
+          [
+            "name",
+            [
+              "REF",
+              16
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1252435196
+          ]
+        ],
+        "15": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 9;\n}"
+        ],
+        "16": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "OFF"
+          ]
+        ],
+        "17": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "18": [
+          "INSTANCE",
+          "Twice"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "12": {
+          "type": "TopMode[]"
+        },
+        "13": {
+          "type": "lambda"
+        },
+        "14": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "15": {
+          "type": "lambda"
+        },
+        "16": {
+          "type": "java.lang.String"
+        },
+        "17": {
+          "type": "lambda"
+        },
+        "18": {
+          "type": []
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 26,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "StaticLambdaScope$Util.F",
+        "TopMode.OFF",
+        "TopMode.N",
+        "TopMode.$VALUES",
+        "TopOps.T",
+        "TopPair.Q",
+        "Util.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21,
+            "top": 24
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:18",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            },
+            "top": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested",
+            "top"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "StaticLambdaScope.java",
+          "frame_id": 1,
+          "func_name": "touch:29",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        },
+        {
+          "encoded_locals": {
+            "this": [
+              "REF",
+              18
+            ],
+            "x": 1
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 2,
+          "func_name": "applyAsInt:26",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "this": {
+              "final": true,
+              "type": "Twice"
+            },
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "this",
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "2"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "StaticLambdaScope$Util.F": [
+          "REF",
+          17
+        ],
+        "TopMode.$VALUES": [
+          "REF",
+          12
+        ],
+        "TopMode.N": [
+          "REF",
+          13
+        ],
+        "TopMode.OFF": [
+          "REF",
+          14
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ],
+        "TopPair.Q": [
+          "REF",
+          15
+        ],
+        "Util.F": [
+          "REF",
+          18
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.$VALUES": {
+          "final": true,
+          "type": "TopMode[]"
+        },
+        "TopMode.N": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.OFF": {
+          "final": true,
+          "type": "TopMode"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopPair.Q": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "12": [
+          "LIST",
+          [
+            "REF",
+            14
+          ]
+        ],
+        "13": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 8;\n}"
+        ],
+        "14": [
+          "INSTANCE",
+          "TopMode.OFF",
+          [
+            "name",
+            [
+              "REF",
+              16
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1252435196
+          ]
+        ],
+        "15": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 9;\n}"
+        ],
+        "16": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "OFF"
+          ]
+        ],
+        "17": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "18": [
+          "INSTANCE",
+          "Twice"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "12": {
+          "type": "TopMode[]"
+        },
+        "13": {
+          "type": "lambda"
+        },
+        "14": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "15": {
+          "type": "lambda"
+        },
+        "16": {
+          "type": "java.lang.String"
+        },
+        "17": {
+          "type": "lambda"
+        },
+        "18": {
+          "type": []
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 19,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "StaticLambdaScope$Util.F",
+        "TopMode.OFF",
+        "TopMode.N",
+        "TopMode.$VALUES",
+        "TopOps.T",
+        "TopPair.Q",
+        "Util.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21,
+            "top": 24,
+            "util": 1
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:19",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            },
+            "top": {
+              "final": false,
+              "type": "int"
+            },
+            "util": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested",
+            "top",
+            "util"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaScope.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaScope$Inner.F": [
+          "REF",
+          2
+        ],
+        "StaticLambdaScope$Mode.$VALUES": [
+          "REF",
+          4
+        ],
+        "StaticLambdaScope$Mode.M": [
+          "REF",
+          5
+        ],
+        "StaticLambdaScope$Mode.ON": [
+          "REF",
+          6
+        ],
+        "StaticLambdaScope$Ops$InOps.H": [
+          "REF",
+          7
+        ],
+        "StaticLambdaScope$Ops.G": [
+          "REF",
+          3
+        ],
+        "StaticLambdaScope$Pair.R": [
+          "REF",
+          9
+        ],
+        "StaticLambdaScope$Tag.A": [
+          "REF",
+          10
+        ],
+        "StaticLambdaScope$Util.F": [
+          "REF",
+          17
+        ],
+        "TopMode.$VALUES": [
+          "REF",
+          12
+        ],
+        "TopMode.N": [
+          "REF",
+          13
+        ],
+        "TopMode.OFF": [
+          "REF",
+          14
+        ],
+        "TopOps.T": [
+          "REF",
+          11
+        ],
+        "TopPair.Q": [
+          "REF",
+          15
+        ],
+        "Util.F": [
+          "REF",
+          18
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaScope$Inner.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.$VALUES": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "StaticLambdaScope$Mode.M": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Mode.ON": {
+          "final": true,
+          "type": "StaticLambdaScope$Mode"
+        },
+        "StaticLambdaScope$Ops$InOps.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Ops.G": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Pair.R": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Tag.A": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaScope$Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.$VALUES": {
+          "final": true,
+          "type": "TopMode[]"
+        },
+        "TopMode.N": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopMode.OFF": {
+          "final": true,
+          "type": "TopMode"
+        },
+        "TopOps.T": {
+          "final": true,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "TopPair.Q": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "Util.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ],
+        "10": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 6;\n}"
+        ],
+        "11": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 7;\n}"
+        ],
+        "12": [
+          "LIST",
+          [
+            "REF",
+            14
+          ]
+        ],
+        "13": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 8;\n}"
+        ],
+        "14": [
+          "INSTANCE",
+          "TopMode.OFF",
+          [
+            "name",
+            [
+              "REF",
+              16
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1252435196
+          ]
+        ],
+        "15": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 9;\n}"
+        ],
+        "16": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "OFF"
+          ]
+        ],
+        "17": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "18": [
+          "INSTANCE",
+          "Twice"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 2;\n}"
+        ],
+        "4": [
+          "LIST",
+          [
+            "REF",
+            6
+          ]
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 4;\n}"
+        ],
+        "6": [
+          "INSTANCE",
+          "StaticLambdaScope$Mode.ON",
+          [
+            "name",
+            [
+              "REF",
+              8
+            ]
+          ],
+          [
+            "ordinal",
+            0
+          ],
+          [
+            "hash",
+            1668993201
+          ]
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 3;\n}"
+        ],
+        "8": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "ON"
+          ]
+        ],
+        "9": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 5;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        },
+        "10": {
+          "type": "lambda"
+        },
+        "11": {
+          "type": "lambda"
+        },
+        "12": {
+          "type": "TopMode[]"
+        },
+        "13": {
+          "type": "lambda"
+        },
+        "14": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "15": {
+          "type": "lambda"
+        },
+        "16": {
+          "type": "java.lang.String"
+        },
+        "17": {
+          "type": "lambda"
+        },
+        "18": {
+          "type": []
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "StaticLambdaScope$Mode[]"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": [
+            "java.lang.String",
+            "int",
+            "int"
+          ]
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String"
+        },
+        "9": {
+          "type": "lambda"
+        }
+      },
+      "line": 20,
+      "ordered_globals": [
+        "StaticLambdaScope$Inner.F",
+        "StaticLambdaScope$Mode.ON",
+        "StaticLambdaScope$Mode.M",
+        "StaticLambdaScope$Mode.$VALUES",
+        "StaticLambdaScope$Ops.G",
+        "StaticLambdaScope$Ops$InOps.H",
+        "StaticLambdaScope$Pair.R",
+        "StaticLambdaScope$Tag.A",
+        "StaticLambdaScope$Util.F",
+        "TopMode.OFF",
+        "TopMode.N",
+        "TopMode.$VALUES",
+        "TopOps.T",
+        "TopPair.Q",
+        "Util.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ],
+            "nested": 21,
+            "top": 24,
+            "util": 1
+          },
+          "file": "StaticLambdaScope.java",
+          "frame_id": 0,
+          "func_name": "main:20",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "nested": {
+              "final": false,
+              "type": "int"
+            },
+            "top": {
+              "final": false,
+              "type": "int"
+            },
+            "util": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "nested",
+            "top",
+            "util"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "21 24 1\n"
+    }
+  ],
+  "userlog": ""
+}

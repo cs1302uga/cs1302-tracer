@@ -263,7 +263,9 @@ source observations for a captured location. Use `isFinal(variable)` and
 `finalMethodVariables()` and `lambdaMethodAssignments()` maps. Supply runtime class
 and argument type names. Source analysis owns method matching and lambda selection,
 including the existing first-assignment fallback before any recorded assignment.
-Unmatched methods return empty evidence. Static lambda lookup remains available.
+Unmatched methods return empty evidence. Static lambda lookup remains available;
+pass `findStaticLambdaImplementation` the declaring type's binary name, as
+`ReferenceType.name()` reports it, not a simple or dotted name.
 
 `InputObservation` owns one execution's reader recognition, standard-input identity,
 and logical cursor. Construct a fresh instance per job, register reader requests with

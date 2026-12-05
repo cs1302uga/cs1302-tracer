@@ -28,5 +28,7 @@
   {"name":"static_order_breakpoint_pytutor","input":"examples/regression/sources/StaticOrder.java","options":["-b","8","-f","pytutor"]},
   {"name":"static_order_breakpoint_modern","input":"examples/regression/sources/StaticOrder.java","options":["-b","8","-f","modern"]},
   {"name":"static_scope_pytutor","input":"examples/regression/sources/StaticScope.java","options":["-a","-f","pytutor"]},
-  {"name":"static_scope_modern","input":"examples/regression/sources/StaticScope.java","options":["-a","-f","modern"]}
+  {"name":"static_scope_modern","input":"examples/regression/sources/StaticScope.java","options":["-a","-f","modern"]},
+  {"name":"static_lambda_scope_pytutor","input":"examples/regression/sources/StaticLambdaScope.java","options":["-a","-f","pytutor"]},
+  {"name":"static_lambda_scope_modern","input":"examples/regression/sources/StaticLambdaScope.java","options":["-a","-f","modern"]}
 ]

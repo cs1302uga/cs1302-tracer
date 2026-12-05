@@ -56,18 +56,20 @@ class StaticScopeIntegrationTest {
         } // try
     }
 
-    private static JsonArray steps(JsonObject trace, TraceFormat format) {
+    static JsonArray steps(JsonObject trace, TraceFormat format) {
         return trace.getAsJsonArray(format == TraceFormat.MODERN ? "steps" : "trace");
     }
 
     /** Describes a static value without opaque heap identities. */
-    private static String describe(JsonElement value, JsonObject heap, TraceFormat format) {
+    static String describe(JsonElement value, JsonObject heap, TraceFormat format) {
         if (value == null || value.isJsonNull()) {
             return "null";
         } // if
         if (format == TraceFormat.MODERN && value.isJsonObject()) {
             JsonObject object = heap.getAsJsonObject(value.getAsJsonObject().get("ref").getAsString());
-            return object.has("sam") ? "λ" + object.get("sam").getAsString() : object.get("kind").getAsString();
+            // Envelopes keep null optional properties that ordinary CLI JSON omits.
+            JsonElement sam = object.get("sam");
+            return sam != null && !sam.isJsonNull() ? "λ" + sam.getAsString() : object.get("kind").getAsString();
         } // if
         if (format == TraceFormat.PYTUTOR && value.isJsonArray()) {
             JsonArray object = heap.getAsJsonArray(value.getAsJsonArray().get(1).getAsString());
@@ -78,7 +80,7 @@ class StaticScopeIntegrationTest {
     }
 
     /** Returns one step's statics as {@code name=value} records, after checking that the names are unique. */
-    private static List<String> records(JsonElement step, TraceFormat format) {
+    static List<String> records(JsonElement step, TraceFormat format) {
         JsonObject object = step.getAsJsonObject();
         List<String> names = StaticOrderIntegrationTest.staticNames(step, format);
         List<String> records = new ArrayList<>();
@@ -95,14 +97,14 @@ class StaticScopeIntegrationTest {
         return records;
     }
 
-    private static List<List<String>> allRecords(JsonObject trace, TraceFormat format) {
+    static List<List<String>> allRecords(JsonObject trace, TraceFormat format) {
         List<List<String>> records = new ArrayList<>();
         steps(trace, format).forEach(step -> records.add(records(step, format)));
         assertThat(records).isNotEmpty();
         return records;
     }
 
-    private static List<String> lastRecords(JsonObject trace, TraceFormat format) {
+    static List<String> lastRecords(JsonObject trace, TraceFormat format) {
         return allRecords(trace, format).getLast();
     }
 
@@ -124,7 +126,7 @@ class StaticScopeIntegrationTest {
         assertThat(steps.getLast()).containsExactlyElementsOf(EXPECTED);
     }
 
-    private static JsonObject job(String id, String source, String format) {
+    static JsonObject job(String id, String source, String format) {
         JsonObject job = new JsonObject();
         job.addProperty("id", id);
         job.addProperty("source", source);
