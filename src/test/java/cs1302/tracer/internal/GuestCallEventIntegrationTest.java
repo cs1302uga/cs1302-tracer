@@ -547,19 +547,21 @@ class GuestCallEventIntegrationTest {
 
     /**
      * The guest exits while the capture at A waits for a call. The call returns, the capture keeps its snapshot, and
-     * the job ends as a guest exit, as it does with field-only inspection and on origin/main.
+     * the job ends as a guest exit, as it does with field-only inspection and on origin/main. Only the dedicated guest
+     * waits for the guest process to end before it reports, so only its result is sure to carry the exit code; a
+     * persistent guest's result carries it when the process has already ended.
      */
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
     void theGuestExitingDuringACallEndsTheJobAsAGuestExit(TraceFormat format) throws Exception {
         String source = EXIT_DURING_CALL;
         List<String> breakpoints = List.of(lineOf(source, "// A"));
-        for (Run run : List.of(cli("exit", source, format, InspectionPolicy.TRUSTED, breakpoints),
-                api("exit", source, format, InspectionPolicy.TRUSTED, breakpoints),
+        Run dedicated = cli("exit", source, format, InspectionPolicy.TRUSTED, breakpoints);
+        assertThat(dedicated.raw()).as(dedicated.label()).contains("\"guestExitCode\":7");
+        for (Run run : List.of(dedicated, api("exit", source, format, InspectionPolicy.TRUSTED, breakpoints),
                 api("exit", source, format, InspectionPolicy.FIELDS, breakpoints))) {
             assertThat(run.complete()).as(run.raw()).isFalse();
             assertThat(run.stopReason()).as(run.raw()).isEqualTo("guest_exit");
-            assertThat(run.raw()).as(run.label()).contains("\"guestExitCode\":7");
             assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
         } // for
     }
