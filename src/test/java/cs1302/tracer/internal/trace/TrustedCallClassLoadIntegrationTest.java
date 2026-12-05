@@ -154,17 +154,18 @@ class TrustedCallClassLoadIntegrationTest {
         return lines;
     }
 
-    /** Asserts that the last step renders {@code box} as a map holding both entries, read through entrySet. */
+    /** Asserts that the last step renders {@code box} by its two entries, which only entrySet can read. */
     private static void assertBoxIsAMap(JsonObject trace, TraceFormat format, String context) {
         JsonArray steps = StaticScopeIntegrationTest.steps(trace, format);
         JsonObject last = steps.get(steps.size() - 1).getAsJsonObject();
         String heap = last.getAsJsonObject("heap").toString();
         if (format == TraceFormat.MODERN) {
-            assertThat(heap).as(context).contains("\"kind\":\"map\"");
+            // The modern format shows a submitted map as an object whose fields are its entries.
+            assertThat(heap.split("\"type\":\"entry\"", -1)).as(context).hasSize(3);
+            assertThat(heap).as(context).contains("\"value\":\"a\"").contains("\"value\":\"b\"");
         } else {
-            assertThat(heap).as(context).contains("\"DICT\"");
+            assertThat(heap).as(context).contains("\"DICT\"").contains("\"a\"").contains("\"b\"");
         } // if
-        assertThat(heap).as(context).contains("\"a\"").contains("\"b\"");
     }
 
     /** S1 on a dedicated guest: chronological trusted capture completes and shows the map's entries. */
@@ -175,6 +176,23 @@ class TrustedCallClassLoadIntegrationTest {
         assertThat(outcome.complete()).as(outcome.json()).isTrue();
         assertThat(outcome.stdout()).isEqualTo("2" + System.lineSeparator());
         assertBoxIsAMap(traceJson(outcome), format, format.toString());
+    }
+
+    /**
+     * Chronological capture places breakpoints on every line, including {@code entrySet}'s. With Cell prepared by
+     * main first, those breakpoints are the only suspending events that the inspection call raises; they produce no
+     * snapshots, and the steps match a FIELDS trace, which never calls entrySet.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void breakpointsHitInsideAnInspectionCallDoNotStallOrAddSteps(TraceFormat format) {
+        String source = S1.replace("/*PREPARE*/", "Cell.class.getDeclaredMethods();");
+        TraceOutcome trusted = trace(source, format, InspectionPolicy.TRUSTED);
+        assertThat(trusted.complete()).as(trusted.json()).isTrue();
+        TraceOutcome fields = trace(source, format, InspectionPolicy.FIELDS);
+        assertThat(fields.complete()).as(fields.json()).isTrue();
+        assertThat(lines(traceJson(trusted), format)).isEqualTo(lines(traceJson(fields), format));
+        assertBoxIsAMap(traceJson(trusted), format, format.toString());
     }
 
     /**
@@ -266,19 +284,37 @@ class TrustedCallClassLoadIntegrationTest {
                 .breakpoints(List.of(String.valueOf(lineOf("// A")), String.valueOf(lineOf("/*USE*/"))))
                 .inspection(InspectionPolicy.TRUSTED).limits(DEADLINE).build());
         assertThat(outcome.complete()).as(outcome.json()).isTrue();
-        assertThat(outcome.stdout()).isEqualTo("4" + System.lineSeparator());
+        assertThat(outcome.stdout()).isEqualTo("3" + System.lineSeparator());
         List<String> labels = cellF(traceJson(outcome), format);
         assertInitializerTextOnlyOnItsObject(labels, format + ": " + labels);
     }
 
-    /** S5: multithread capture forces FIELDS inspection, so entrySet is never called; it completes. */
+    /**
+     * Control for the over-threshold edge: the same prepared Cell with a short static block. A stall in the
+     * over-threshold case but not here is caused by the number of watchpoint events, not by class preparation.
+     */
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
-    void s5MultithreadCaptureCompletes(TraceFormat format) {
-        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(S2).format(format).chronological(true)
+    void aFewWatchpointEventsDuringOneCallOnAPreparedClassDoNotStall(TraceFormat format) {
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(OVERLOAD.replace("20_000", "20")).format(format)
+                .accumulate(true)
+                .breakpoints(List.of(String.valueOf(lineOf("// A")), String.valueOf(lineOf("/*USE*/"))))
+                .inspection(InspectionPolicy.TRUSTED).limits(DEADLINE).build());
+        assertThat(outcome.complete()).as(outcome.json()).isTrue();
+        assertThat(outcome.stdout()).isEqualTo("3" + System.lineSeparator());
+    }
+
+    /**
+     * S5: multithread capture, which supports only the modern format, inspects fields only, so entrySet is never
+     * called and main loads Cell; the trace completes even when trusted inspection is requested.
+     */
+    @Test
+    void s5MultithreadCaptureCompletes() {
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(S2).format(TraceFormat.MODERN).chronological(true)
                 .multithread(true).inspection(InspectionPolicy.TRUSTED).limits(DEADLINE).build());
         assertThat(outcome.complete()).as(outcome.json()).isTrue();
         assertThat(outcome.stdout()).isEqualTo("11" + System.lineSeparator());
+        assertThat(lines(traceJson(outcome), TraceFormat.MODERN)).contains(lineOf("// CELL"));
     }
 
     private static JsonObject job(String id, String source, String format) {

@@ -273,9 +273,10 @@ class StaticLambdaIdentityIntegrationTest {
      * {@code Color}'s, or the {@code flush} of a {@code PrintStream} subclass installed with {@code System.setOut}.
      * The selected method reads {@code Ops.F} first, so {@code Ops}'s static initializer runs inside the guest call
      * made while capturing line A. Every class is prepared before that capture, and breakpoints stop only in
-     * {@code main}, so the static lambda watchpoint is the only request those calls can raise. The capture at A
-     * reads {@code F} before or after the call but before its event is handled, so it shows no reconstructed text;
-     * B and C, after {@code main} has used {@code F}'s initializer object, show it.
+     * {@code main}, so the static lambda watchpoint is the only request those calls can raise. Inspection calls run
+     * after the capture at A has read {@code F}, so A shows no reconstructed text; the flush runs before, and A shows
+     * the text on the initializer's object once its store has been recorded during the call. B and C, after
+     * {@code main} has used {@code F}'s initializer object, show it.
      */
     private static final String INVOCATION_SOURCE = """
             import java.awt.Color;
@@ -391,8 +392,11 @@ class StaticLambdaIdentityIntegrationTest {
             expected.add(lineOf("// C") + 1); // Chronological capture adds main's exit, on the line after C.
         } // if
         assertThat(lines).as(context).isEqualTo(expected);
+        // Inspection calls run after statics are read, so A shows no text; a flush runs first, and its recorded
+        // store lets A show the text on the initializer's own object.
         assertThat(f.get(0)).as("%s, the capture whose guest call stored F: %s", context, f)
-                .matches(label -> label.equals("null") || label.startsWith("Ops$$Lambda"));
+                .matches(label -> label.equals("null") || label.startsWith("Ops$$Lambda")
+                        || label.equals(lambda("x + 1")) && context.startsWith("flush"));
         assertThat(f.subList(1, f.size())).as("%s: %s", context, f).containsOnly(lambda("x + 1"));
     }
 

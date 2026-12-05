@@ -706,7 +706,7 @@ final class SnapshotCapture {
                 ReferenceType psType = printStreamRef.referenceType();
                 List<Method> flushMethods = psType.methodsByName("flush", "()V");
                 if (!flushMethods.isEmpty()) {
-                    printStreamRef.invokeMethod(thread, flushMethods.get(0), Collections.emptyList(),
+                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(),
                             ObjectReference.INVOKE_SINGLE_THREADED);
                 } // if
             } // if

@@ -30,18 +30,17 @@ import java.util.Map;
  * reconstruct a field that its type also assigns on a declarator line in code that may run in the static initializer,
  * so no other static initializer store can be mistaken for the initializer's.
  *
- * <p>Watchpoints use {@link EventRequest#SUSPEND_NONE}: they suspend no thread. A static initializer
- * can run inside a guest method that heap inspection or output flushing invokes while the event loop waits for that
- * call to return; a suspending watchpoint would stop the invoking thread there and stall the trace. JDWP queues a
- * thread's events in the order that thread raises them, and a store's event precedes the storing thread's next
- * breakpoint, method-exit, or exception event, so the event loop records the object before it captures that thread
- * again. A store made inside such an invocation is recorded when the loop next takes events, after the capture that
- * made the call. Until the loop has taken a store's event, as in that capture or in a capture of another thread that
- * raced the store, the field is captured as an ordinary static without the text, never with text on another object.
- * Event loops resume guest threads only for events that suspended them. The loop takes no events during an
- * invocation, so if the invoked code stores to the field more than JDI's overload threshold of 10,000 times before
- * the initializer's store, JDI holds events and the storing thread blocks until the trace deadline. JDI offers no
- * location filter for watchpoints, so such stores cannot be excluded at the source.
+ * <p>Watchpoints use {@link EventRequest#SUSPEND_NONE}: they suspend no thread, so recording a store costs no
+ * guest round trip. JDWP queues a thread's events in the order that thread raises them, and a store's event precedes
+ * the storing thread's next breakpoint, method-exit, or exception event, so the event loop records the object before
+ * it captures that thread again. A static initializer can also run inside a guest method that heap inspection or
+ * output flushing invokes; {@link GuestInvocation} takes events during such a call, so the store is recorded before
+ * the call returns. Statics read before the call in that capture, and captures of another thread that raced the
+ * store, show the field as an ordinary static without the text, never with text on another object. Event loops
+ * resume guest threads only for events that suspended them. Because events are taken during guest calls too, a call
+ * whose code stores to the field more than JDI's overload threshold of 10,000 times before the initializer's store
+ * does not make JDI hold events indefinitely. JDI offers no location filter for watchpoints, so such stores cannot be
+ * excluded at the source.
  *
  * <p>The recorded object is held by the job's watchpoint request, so its lifetime is the job's. A dedicated guest
  * discards it with the VM, and a persistent guest deletes it with the job's other event requests; a later job

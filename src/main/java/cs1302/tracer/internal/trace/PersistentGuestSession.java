@@ -711,17 +711,22 @@ public final class PersistentGuestSession implements AutoCloseable {
         boolean jobComplete = false;
         ctx.inputObservation().start(vm);
 
-        while (!jobComplete) {
-            for (Event event : DebugTraceHelper.nextEvents(vm)) {
-                jobComplete = dispatchJobEvent(event, ctx, recorded);
-                if (jobComplete) {
-                    break;
-                } // if
-                if (suspendsGuest(event)) {
-                    vm.resume();
-                } // if
-            } // for
-        } // while
+        GuestInvocation.Scope calls = GuestInvocation.open(vm, cpe -> admitJobClass(cpe, ctx));
+        try {
+            while (!jobComplete) {
+                for (Event event : DebugTraceHelper.nextEvents(vm)) {
+                    jobComplete = dispatchJobEvent(event, ctx, recorded);
+                    if (jobComplete) {
+                        break;
+                    } // if
+                    if (suspendsGuest(event)) {
+                        vm.resume();
+                    } // if
+                } // for
+            } // while
+        } finally {
+            calls.close();
+        } // try
     } // executeJobEventLoop
 
     /**
@@ -752,19 +757,7 @@ public final class PersistentGuestSession implements AutoCloseable {
     boolean dispatchJobEvent(Event event, JobContext ctx, boolean[] recorded)
             throws Exception {
         switch (event) {
-        case ClassPrepareEvent cpe -> {
-            if (ctx.cr().compiledClassNames().contains(cpe.referenceType().name())) {
-                ClassLoaderReference cl = cpe.referenceType().classLoader();
-                ctx.jobLoader().compareAndSet(null, cl);
-                if (Objects.equals(ctx.jobLoader().get(), cl)) {
-                    List<BreakpointRequest> bprs = DebugTraceHelper.registerBreakpoints(vm, cpe.referenceType(),
-                            ctx.safeSpecs());
-                    ctx.jobRequests().addAll(bprs);
-                    ctx.jobRequests().addAll(StaticLambdaOrigins.watch(vm, cpe.referenceType(), ctx.sourceAnalysis()));
-                    ctx.loadedClasses().add(cpe.referenceType());
-                } // if
-            } // if
-        } // case
+        case ClassPrepareEvent cpe -> admitJobClass(cpe, ctx);
         case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
         case BreakpointEvent bpe -> {
             if (handleBreakpointEvent(bpe, ctx, recorded)) {
@@ -791,6 +784,30 @@ public final class PersistentGuestSession implements AutoCloseable {
         } // switch
         return false;
     } // dispatchJobEvent
+
+    /**
+     * Admits a prepared class that the job compiled and its class loader defined: registers its breakpoints and
+     * static lambda watchpoints as job requests and adds it to the loaded classes, while its class-prepare event still
+     * holds the guest suspended. The job loop and {@link GuestInvocation} calls made during its captures share this
+     * handling, so a class first loaded by a trusted inspection call is admitted before its code runs.
+     *
+     * @param cpe Class-prepare event.
+     * @param ctx Job execution context.
+     * @throws com.sun.jdi.AbsentInformationException If line info is absent.
+     */
+    void admitJobClass(ClassPrepareEvent cpe, JobContext ctx) throws com.sun.jdi.AbsentInformationException {
+        if (ctx.cr().compiledClassNames().contains(cpe.referenceType().name())) {
+            ClassLoaderReference cl = cpe.referenceType().classLoader();
+            ctx.jobLoader().compareAndSet(null, cl);
+            if (Objects.equals(ctx.jobLoader().get(), cl)) {
+                List<BreakpointRequest> bprs = DebugTraceHelper.registerBreakpoints(vm, cpe.referenceType(),
+                        ctx.safeSpecs());
+                ctx.jobRequests().addAll(bprs);
+                ctx.jobRequests().addAll(StaticLambdaOrigins.watch(vm, cpe.referenceType(), ctx.sourceAnalysis()));
+                ctx.loadedClasses().add(cpe.referenceType());
+            } // if
+        } // if
+    } // admitJobClass
 
     /**
      * Handles a breakpoint event during job execution.
