@@ -288,10 +288,30 @@ class TraceSessionLifecycleTest {
             assertThat(process.exitValue()).isEqualTo(137);
             var result = session.result("modern", null, null);
             assertThat(result.counters()).doesNotContainKey("guestExitCode");
-            assertThat(result.status()).isEqualTo("completed");
-            assertThat(result.stopReason()).isNull();
+            // The tracer terminated the guest, so the run is not reported as a success.
+            assertThat(result.status()).isEqualTo("failed");
+            assertThat(result.stopReason()).isEqualTo("guest_exit");
+            assertThat(result.complete()).isFalse();
             assertThat(result.diagnostics()).contains("Guest process did not exit within 30000 ms after "
                     + "tracing ended; its exit status is unknown.");
+            assertThat(result.diagnostics()).noneMatch(message -> message.startsWith("Guest process exited"));
+        }
+    }
+
+    @Test
+    void earlierReasonOutranksAnUnobservedGuestExit() {
+        var process = new SlowExitProcess(Long.MAX_VALUE, 0);
+        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.FIELDS, true)) {
+            session.phase("trace");
+            session.attach(process, true);
+            session.guestException("java.lang.IllegalStateException at Main.java:3");
+            session.awaitGuestExit();
+            process.destroyForcibly(); // DebugTraceHelper.cleanupVm
+            var result = session.result("modern", null, null);
+            assertThat(result.stopReason()).isEqualTo("guest_exception");
+            assertThat(result.status()).isEqualTo("failed");
+            assertThat(result.counters()).doesNotContainKey("guestExitCode");
+            assertThat(result.diagnostics()).anyMatch(message -> message.contains("did not exit"));
         }
     }
 
@@ -356,8 +376,9 @@ class TraceSessionLifecycleTest {
         };
         var limits = new TraceLimits(250, 0, 0, 0, 0, 0, 0, 0);
         try (var session = new TraceSession(limits, InspectionPolicy.FIELDS, true)) {
-            session.phase("trace");
+            // Attach first: attach() checks the deadline, which could already have passed on a stalled runner.
             session.attach(process, true);
+            session.phase("trace");
             session.awaitGuestExit();
             var result = session.result("modern", null, null);
             assertThat(process.waited).isTrue();

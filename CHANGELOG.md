@@ -57,11 +57,14 @@ None so far.
   status 0 or 7, or omitted the exit code so that a nonzero exit was reported as
   `completed`. This affected CLI `trace --result-envelope` without `--timeout-ms`,
   `--unlimited`, or `--timeout-ms 0` in both formats and with `--multithread`, and
-  multithread `Tracer` and batch jobs whose timeout is omitted or zero. Envelope
-  `status`, `stopReason`, `complete`, `guestExitCode`, diagnostics, and the CLI exit
-  status now reflect the guest's own exit. If a guest is still running after thirty
-  seconds, the result omits `guestExitCode`, adds a diagnostic that its exit status
-  is unknown, and does not report `guest_exit`. Runs with a finite deadline and
+  multithread `Tracer` jobs with a zero timeout (for example
+  `TraceLimits.unlimited()`) and multithread batch jobs whose timeout is omitted or
+  zero. Envelope `status`, `stopReason`, `complete`, `guestExitCode`, diagnostics,
+  and the CLI exit status now reflect the guest's own exit. If a guest is still
+  running after thirty seconds, the tracer terminates it: the result omits
+  `guestExitCode`, adds a diagnostic that its exit status is unknown, and, without
+  an earlier reason, reports `failed` / `guest_exit` with `complete: false` (CLI
+  exit status 1) rather than success. Runs with a finite deadline and
   reusable single-stack guests are unchanged. JSON structure is unchanged; only these
   values are corrected, and an affected run can take longer to return.
 

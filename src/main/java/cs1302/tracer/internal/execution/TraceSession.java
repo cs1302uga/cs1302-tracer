@@ -251,6 +251,7 @@ public final class TraceSession implements AutoCloseable {
      * An active deadline bounds the wait through the watchdog. Without one, the wait is bounded by
      * {@code GUEST_EXIT_WAIT_MILLIS} (30 seconds); if the guest is still running then, its exit status is treated
      * as unknown, because the status of the later forced termination describes the tracer's cleanup, not the guest.
+     * The result then omits {@code guestExitCode} and, without an earlier reason, reports {@code guest_exit}.
      */
     public void awaitGuestExit() {
         Process guest = process;
@@ -493,6 +494,10 @@ public final class TraceSession implements AutoCloseable {
         } // if
         if (stopped == null && guestFailed) {
             stopped = "guest_exception";
+        } // if
+        if (stopped == null && exitUnobserved) {
+            // The tracer terminated a guest that had not exited; that is not a successful run.
+            stopped = "guest_exit";
         } // if
         Map<String, Long> counts = new LinkedHashMap<>();
         if (process != null && !exitUnobserved && !process.isAlive()) {

@@ -230,10 +230,14 @@ batch; reusable guests normally stay alive and are not waited on.
 With an active trace deadline, the wait counts toward it: a deadline reached
 while waiting stops the job with `timeout`, and any recorded exit code then
 reflects the tracer's termination. Without a deadline (omitted envelope or batch
-limits, `--unlimited`, or a zero `--timeout-ms` / `timeoutMillis`) the wait lasts
-up to 30 seconds. A guest still running then is terminated during cleanup, but
-its status is not reported: the result omits `guestExitCode`, adds a diagnostic
-that the exit status is unknown, and does not record `guest_exit`.
+limits, `--unlimited`, or a zero `--timeout-ms` / `timeoutMillis`, for example
+`TraceLimits.unlimited()`) the wait lasts up to 30 seconds. A guest still running
+then is terminated during cleanup, and the status of that termination is not
+reported as the guest's own: the result omits `guestExitCode` and adds a
+diagnostic that the exit status is unknown. Because the tracer had to terminate
+the guest, the result is not a success: without an earlier stop or failure it
+reports status `failed` with `stopReason: guest_exit` and `complete: false`, and
+CLI `trace --result-envelope` exits with status 1.
 
 ### Reported phases
 
@@ -311,7 +315,7 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 | `json_nesting_limit` | `stopped` | Batch | Request JSON nesting exceeds the fixed parse ceiling; the correlation ID is null. |
 | `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. Consult `phase` and diagnostics. |
 | `guest_exception` | `failed` | CLI, Java, batch | Observed uncaught guest exception, subject to the [reusable-guest recognition limitation](reference/output.md#uncaught-exceptions). |
-| `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
+| `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, a dedicated guest still running when the [exit wait](#dedicated-guest-exit-status) ends (no `guestExitCode`), or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
 | `tracer_error` | `failed` | CLI, Java, batch | Tracing, guest startup, or serialization failure; also malformed Java/batch breakpoint text parsed after successful compilation in phase `trace`. |
 | `parse_error` | `failed` | Batch | Request decoding failure, including negative limits rejected while constructing the decoded request; the correlation ID is null. |
 | `validation_error` | `failed` | Java, batch | Configuration rejected during job validation, such as an incompatible format/capture combination. Deferred breakpoint syntax errors instead use `tracer_error`. |
