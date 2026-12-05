@@ -314,11 +314,10 @@ public class DebugTraceHelper {
 
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
-        GuestInvocation.ClassPrepareHandler prepare = cpe -> admitJobClass(vm, cpe.referenceType(),
-                compilationResult, jobLoader, breakPoints, sourceAnalysis, loadedClasses);
-        GuestInvocation.Scope calls = GuestInvocation.open(vm, prepare);
+        GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
+                breakPoints, sourceAnalysis, loadedClasses));
         try {
-            processBreakpointEvents(vm, compilationResult, prepare, jobLoader, sourceAnalysis, snapshots,
+            processBreakpointEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis, snapshots,
                     loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation);
         } finally {
             calls.close();
@@ -330,7 +329,7 @@ public class DebugTraceHelper {
      *
      * @param vm The JDI VirtualMachine.
      * @param compilationResult The compilation result.
-     * @param prepare Class-prepare handling shared with guest calls.
+     * @param calls The loop's guest-call scope, which admits prepared classes and defers events.
      * @param jobLoader Job class-loader scope.
      * @param sourceAnalysis Precomputed source analysis.
      * @param snapshots Target map to accumulate snapshots.
@@ -345,7 +344,7 @@ public class DebugTraceHelper {
      * @throws ClassNotLoadedException If class is not loaded.
      */
     private static void processBreakpointEvents(VirtualMachine vm, CompilationResult compilationResult,
-            GuestInvocation.ClassPrepareHandler prepare, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
+            GuestInvocation.Scope calls, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
             Map<Integer, List<ExecutionSnapshot>> snapshots, HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut,
             StreamDrainer vmErr, boolean snapMainEnd, InputObservation inputObservation) throws InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
@@ -354,7 +353,7 @@ public class DebugTraceHelper {
             Iterable<Event> events = nextEvents(vm);
             for (Event event : events) {
                 switch (event) {
-                case ClassPrepareEvent cpe -> prepare.prepared(cpe);
+                case ClassPrepareEvent cpe -> calls.prepared(cpe);
                 case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
                 case BreakpointEvent bpe -> {
                     Location loc = bpe.location();
@@ -389,34 +388,35 @@ public class DebugTraceHelper {
             } // for
             if (events instanceof com.sun.jdi.event.EventSet set && !endEventLoop) {
                 // A set of SUSPEND_NONE events, such as static lambda watchpoints, resumes nothing.
+                calls.settle();
                 set.resume();
             } // if
         } // while
     } // processBreakpointEvents
 
     /**
-     * Admits a prepared class that the job compiled and its class loader defined: registers its breakpoints and
-     * static lambda watchpoints and adds it to the loaded classes, while its class-prepare event still holds the
-     * guest suspended. Event loops and {@link GuestInvocation} calls made during their captures share this handling.
+     * Returns a dedicated loop's class-prepare handling: a prepared class that the job compiled and its class loader
+     * defined is registered with {@link JobClassRegistration}, while its class-prepare event still holds the guest
+     * suspended. The loop and the guest calls made during its captures share this handling.
      *
      * @param vm The JDI VirtualMachine.
-     * @param type Prepared class.
      * @param compilationResult The compilation result.
      * @param jobLoader Job class-loader scope.
      * @param breakPoints Breakpoint specifications.
      * @param sourceAnalysis Precomputed source analysis.
      * @param loadedClasses Set of loaded reference types.
-     * @throws AbsentInformationException If line info is absent.
+     * @return Class-prepare handling.
      */
-    private static void admitJobClass(VirtualMachine vm, ReferenceType type, CompilationResult compilationResult,
-            JobLoaderScope jobLoader, Collection<BreakpointSpec> breakPoints, SourceAnalysis sourceAnalysis,
-            Set<ReferenceType> loadedClasses) throws AbsentInformationException {
-        if (compilationResult.compiledClassNames().contains(type.name()) && jobLoader.admit(type)) {
-            registerBreakpoints(vm, type, breakPoints);
-            StaticLambdaOrigins.watch(vm, type, sourceAnalysis);
-            loadedClasses.add(type);
-        } // if
-    } // admitJobClass
+    private static GuestInvocation.ClassPrepareHandler admission(VirtualMachine vm,
+            CompilationResult compilationResult, JobLoaderScope jobLoader, Collection<BreakpointSpec> breakPoints,
+            SourceAnalysis sourceAnalysis, Set<ReferenceType> loadedClasses) {
+        return cpe -> {
+            ReferenceType type = cpe.referenceType();
+            if (compilationResult.compiledClassNames().contains(type.name()) && jobLoader.admit(type)) {
+                JobClassRegistration.register(vm, type, breakPoints, sourceAnalysis, loadedClasses);
+            } // if
+        };
+    } // admission
 
     /**
      * Handles an ExceptionEvent during the breakpoint event loop.
@@ -940,11 +940,10 @@ public class DebugTraceHelper {
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
-        GuestInvocation.ClassPrepareHandler prepare = cpe -> admitJobClass(vm, cpe.referenceType(),
-                compilationResult, jobLoader, breakPoints, sourceAnalysis, loadedClasses);
-        GuestInvocation.Scope calls = GuestInvocation.open(vm, prepare);
+        GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
+                breakPoints, sourceAnalysis, loadedClasses));
         try {
-            processChronologicalEvents(vm, compilationResult, prepare, jobLoader, sourceAnalysis,
+            processChronologicalEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis,
                     chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation);
         } finally {
             calls.close();
@@ -956,7 +955,7 @@ public class DebugTraceHelper {
      *
      * @param vm Target VM.
      * @param compilationResult Compilation result.
-     * @param prepare Class-prepare handling shared with guest calls.
+     * @param calls The loop's guest-call scope, which admits prepared classes and defers events.
      * @param jobLoader Job class-loader scope.
      * @param sourceAnalysis Precomputed source analysis.
      * @param chronologicalSnapshots List to accumulate snapshots.
@@ -971,7 +970,7 @@ public class DebugTraceHelper {
      * @throws ClassNotLoadedException If class not loaded.
      */
     private static void processChronologicalEvents(VirtualMachine vm, CompilationResult compilationResult,
-            GuestInvocation.ClassPrepareHandler prepare, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
+            GuestInvocation.Scope calls, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
             List<ExecutionSnapshot> chronologicalSnapshots, HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut,
             StreamDrainer vmErr, boolean includeMainExit, InputObservation inputObservation)
             throws InterruptedException, IncompatibleThreadStateException, AbsentInformationException,
@@ -983,7 +982,7 @@ public class DebugTraceHelper {
                 captureLifecycle(event, loadedClasses, vmOut, vmErr, sourceAnalysis, inputObservation,
                         chronologicalSnapshots);
                 switch (event) {
-                case ClassPrepareEvent cpe -> prepare.prepared(cpe);
+                case ClassPrepareEvent cpe -> calls.prepared(cpe);
                 case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
                 case BreakpointEvent bpe -> {
                     Location breakLocation = bpe.location();
@@ -1022,6 +1021,7 @@ public class DebugTraceHelper {
             } // for
             if (events instanceof com.sun.jdi.event.EventSet set && !endEventLoop) {
                 // A set of SUSPEND_NONE events, such as static lambda watchpoints, resumes nothing.
+                calls.settle();
                 set.resume();
             } // if
         } // while
@@ -1219,7 +1219,8 @@ public class DebugTraceHelper {
     } // recordException
 
     /**
-     * Waits for debugger events while observing session cancellation.
+     * Waits for debugger events while observing session cancellation. Sets that guest calls deferred during the
+     * previous capture come first, in the order they were raised; see {@link GuestInvocation}.
      *
      * @param vm Guest debugger.
      * @return Events, possibly empty after a poll timeout.
@@ -1229,6 +1230,10 @@ public class DebugTraceHelper {
         TraceSession session = TraceSession.current();
         if (session != null) {
             session.check();
+        } // if
+        EventSet deferred = GuestInvocation.nextDeferred(vm);
+        if (deferred != null) {
+            return deferred;
         } // if
         EventSet events = vm.eventQueue().remove(100);
         return events == null ? List.of() : events;

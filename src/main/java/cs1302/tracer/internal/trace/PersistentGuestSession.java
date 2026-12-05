@@ -720,6 +720,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                         break;
                     } // if
                     if (suspendsGuest(event)) {
+                        calls.settle();
                         vm.resume();
                     } // if
                 } // for
@@ -786,8 +787,8 @@ public final class PersistentGuestSession implements AutoCloseable {
     } // dispatchJobEvent
 
     /**
-     * Admits a prepared class that the job compiled and its class loader defined: registers its breakpoints and
-     * static lambda watchpoints as job requests and adds it to the loaded classes, while its class-prepare event still
+     * Admits a prepared class that the job compiled and its class loader defined: registers it with
+     * {@link JobClassRegistration} and keeps the created requests as job requests, while its class-prepare event still
      * holds the guest suspended. The job loop and {@link GuestInvocation} calls made during its captures share this
      * handling, so a class first loaded by a trusted inspection call is admitted before its code runs.
      *
@@ -800,11 +801,8 @@ public final class PersistentGuestSession implements AutoCloseable {
             ClassLoaderReference cl = cpe.referenceType().classLoader();
             ctx.jobLoader().compareAndSet(null, cl);
             if (Objects.equals(ctx.jobLoader().get(), cl)) {
-                List<BreakpointRequest> bprs = DebugTraceHelper.registerBreakpoints(vm, cpe.referenceType(),
-                        ctx.safeSpecs());
-                ctx.jobRequests().addAll(bprs);
-                ctx.jobRequests().addAll(StaticLambdaOrigins.watch(vm, cpe.referenceType(), ctx.sourceAnalysis()));
-                ctx.loadedClasses().add(cpe.referenceType());
+                ctx.jobRequests().addAll(JobClassRegistration.register(vm, cpe.referenceType(), ctx.safeSpecs(),
+                        ctx.sourceAnalysis(), ctx.loadedClasses()));
             } // if
         } // if
     } // admitJobClass

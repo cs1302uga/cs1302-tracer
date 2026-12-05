@@ -8,61 +8,94 @@ import com.sun.jdi.InvocationException;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ThreadReference;
+import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventSet;
+import com.sun.jdi.event.LocatableEvent;
 import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.EventRequest;
-import cs1302.tracer.internal.execution.TraceSession;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Runs every guest method call that the tracer itself makes, such as trusted heap inspection's accessor calls and
- * output flushing, while the calling event loop keeps taking debugger events.
+ * Makes every guest method call that the tracer itself makes, such as trusted heap inspection's accessor calls and
+ * output flushing, while a helper thread takes the debugger events that the call and other guest threads raise.
  *
  * <p>JDI runs a call on a guest thread that an event suspended and returns only when that thread finishes the
  * method. Code the call runs can raise events: it can be the first code to load a submitted class, whose
  * class-prepare request suspends the guest, or it can hit a breakpoint, a method exit, an exception, or a static
- * lambda watchpoint. If the event loop waited inside the call, no thread would take a suspending event and resume
- * the guest, and too many queued non-suspending events would make JDI hold events; either way the call would never
- * return. An event loop therefore {@linkplain #open opens} a scope with its class-prepare handler, and
- * {@link #invoke} makes each call on a helper host thread while the calling thread takes the call's events:
+ * lambda watchpoint. A call made with options {@code 0} also lets every other guest thread run, and their events
+ * suspend the guest too. If no thread took those events and resumed the guest, the call would never return. An event
+ * loop therefore {@linkplain #open opens} a scope with its class-prepare handling, and {@link #invoke} makes each call
+ * on the event-loop thread while the scope's helper thread drains the event queue:
  *
  * <ul>
- * <li>a class-prepare event is passed to the loop's handler, which admits a job class exactly as the loop would:
- * it registers the class's breakpoints and static lambda watchpoints and adds it to the loaded classes before the
- * guest runs any of the class's code;</li>
- * <li>a static lambda watchpoint event is recorded, as the loop records it;</li>
- * <li>any other event, such as a breakpoint, step, method exit, or exception raised by the called code, produces no
- * snapshot, input observation, or exception record: the guest code is the tracer's inspection, not the traced
- * program;</li>
- * <li>every event set that suspended threads is resumed, so the call can continue.</li>
+ * <li>a set that the invoking thread raises is inspection-internal: a class-prepare event is admitted as the loop
+ * admits one, before the class's code can run, a static lambda watchpoint event is recorded, and every other event
+ * produces no snapshot, input observation, or exception record; the set is then resumed;</li>
+ * <li>a class-prepare set that another thread raises is admitted and resumed the same way, so a call that needs that
+ * class cannot wait on a thread held at its preparation;</li>
+ * <li>any other set that another thread raises is deferred: the loop's event source, {@link #nextDeferred}, serves
+ * it before the queue, so the loop handles it as if it had arrived right after the capture. A suspending set is
+ * held: its thread is suspended once more and the set is resumed, so the call can run. When the loop settles the
+ * capture, before it resumes the set that it captured, the held set's {@code SUSPEND_ALL} suspension is restored, so
+ * no thread runs between the capture and the deferred set's handling;</li>
+ * <li>a VM death or disconnect set is deferred unresumed in place of every earlier deferred set, whose threads can no
+ * longer be captured, so the job ends as it would if the guest had died between events.</li>
  * </ul>
  *
- * <p>Only the calling event-loop thread touches tracer state: the helper thread makes the JDI call and nothing
- * else, so job state, loaded classes, request lists, and the session bound to the event-loop thread are never
- * shared. JDI mirrors may be used from several host threads. While waiting, the calling thread checks its trace
- * session as the event loop does, so cancellation and the tracing deadline end a call whose guest code does not
- * return; the session then destroys the guest, which ends the helper's call. A guest call made without an open
- * scope, or for another VM, runs directly on the calling thread.
+ * <p>JDWP sends each event and each call's reply from one agent thread in the order they occur, and JDI queues an
+ * event before it delivers a later reply. When a call returns, the helper therefore handles every set already queued
+ * before the event loop continues, so the call's class admissions and watchpoint records are complete before the
+ * capture reads statics. The helper keeps draining until the loop settles the capture, so a set that another thread
+ * raised just as a call returned cannot suspend the invoking thread before a later call; between calls the helper only
+ * queues sets, and it resumes and handles them only while a call is running, because a resume would invalidate the
+ * stack frames that the capture is reading.
  *
- * <p>Calls run with the options their callers choose. Calls that let other guest threads run can take events
- * those threads raise during the call, which are resumed without snapshots like the call's own.
+ * <p>A held thread can be one that the call needs, such as a thread that owns a monitor the call's code enters. If a
+ * call is still running {@value #HOLD_LIMIT_MILLIS} ms after it began with threads held, or after it first held one,
+ * the helper releases them: a held class-prepare set is admitted and resumed, and every other held set is dropped
+ * without a snapshot, as is any other thread's suspending set for the rest of that call. Their threads have moved on,
+ * so the loop could no longer capture the state that the events reported.
+ *
+ * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
+ * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
+ * Every other call keeps the options its caller chose.
+ *
+ * <p>The helper runs handlers only while the event-loop thread waits inside a call or for the helper's
+ * acknowledgement, and the scope's lock orders those handlers with the event loop, so tracer state such as loaded
+ * classes, job requests, and static lambda records is never used by both threads at once. The handlers do not use the
+ * thread's trace session. A cancellation or deadline ends a call whose guest code never returns as it ends any other
+ * call: the session destroys the guest, the call fails, and the scope's close joins the helper. A call made without
+ * an open scope, or for another VM, runs directly with its caller's options.
  */
 final class GuestInvocation {
 
-    /** Longest single wait, in milliseconds, before the calling thread looks for the other kind of progress. */
-    private static final long POLL_MILLIS = 1;
+    /** How long a call may run, in milliseconds, before threads held at deferred events are released. */
+    static final long HOLD_LIMIT_MILLIS = 500;
+
+    /** Guest methods, by declaring class, that cannot run submitted code, load a class, or raise an event. */
+    private static final Map<String, String> PLATFORM_ACCESSORS = Map.of(
+            "java.lang.Boolean", "booleanValue()Z",
+            "java.lang.Byte", "byteValue()B",
+            "java.lang.Character", "charValue()C",
+            "java.lang.Short", "shortValue()S",
+            "java.lang.Integer", "intValue()I",
+            "java.lang.Long", "longValue()J",
+            "java.lang.Float", "floatValue()F",
+            "java.lang.Double", "doubleValue()D",
+            "java.lang.Enum", "hashCode()I");
 
     /** The scope opened by the event loop running on this thread, if any. */
     private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
@@ -70,19 +103,37 @@ final class GuestInvocation {
     /** Prevents utility construction. */
     private GuestInvocation() {} // GuestInvocation
 
-    /** Admits a class prepared during a guest call, as the event loop that opened the scope admits one. */
+    /** Admits a prepared class, as the event loop that opened the scope admits one. */
     @FunctionalInterface
     interface ClassPrepareHandler {
 
         /**
          * Handles a class-prepare event while the guest remains suspended by it.
          *
-         * @param event Class-prepare event raised during a guest call.
+         * @param event Class-prepare event.
          * @throws AbsentInformationException If the prepared class lacks line information.
          */
         void prepared(ClassPrepareEvent event) throws AbsentInformationException;
 
     } // ClassPrepareHandler
+
+    /** A guest call made on the event-loop thread. */
+    @FunctionalInterface
+    interface Call {
+
+        /**
+         * Makes the call.
+         *
+         * @return Returned value.
+         * @throws InvalidTypeException If an argument has the wrong type.
+         * @throws ClassNotLoadedException If an argument type is not loaded.
+         * @throws IncompatibleThreadStateException If the thread is not suspended by an event.
+         * @throws InvocationException If the guest method throws.
+         */
+        Value call() throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
+                InvocationException;
+
+    } // Call
 
     /**
      * Opens a scope on the calling event-loop thread for the guest calls its captures make.
@@ -98,14 +149,27 @@ final class GuestInvocation {
     } // open
 
     /**
-     * Invokes a guest instance method, handling the events it raises when an event loop on this thread opened a
-     * scope for the object's VM.
+     * Returns true for a method on the allow-list of calls that cannot run submitted code, load a class, or raise a
+     * requested event: the value getter of an exact {@code java.lang} primitive wrapper class, all of which are
+     * final, and the final {@code java.lang.Enum.hashCode}. Submitted code cannot define classes in
+     * {@code java.lang}.
+     *
+     * @param method Method to call.
+     * @return Whether the method is on the allow-list.
+     */
+    static boolean isPlatformAccessor(Method method) {
+        return (method.name() + method.signature()).equals(PLATFORM_ACCESSORS.get(method.declaringType().name()));
+    } // isPlatformAccessor
+
+    /**
+     * Invokes a guest instance method, taking the events it raises when an event loop on this thread opened a scope
+     * for the object's VM.
      *
      * @param object Receiver.
      * @param thread Thread suspended by the event being handled.
      * @param method Method to invoke.
      * @param arguments Arguments.
-     * @param options JDI invocation options.
+     * @param options JDI invocation options for a call that is not a platform accessor.
      * @return Returned value.
      * @throws InvalidTypeException If an argument has the wrong type.
      * @throws ClassNotLoadedException If an argument type is not loaded.
@@ -115,35 +179,159 @@ final class GuestInvocation {
     static Value invoke(ObjectReference object, ThreadReference thread, Method method,
             List<? extends Value> arguments, int options) throws InvalidTypeException, ClassNotLoadedException,
             IncompatibleThreadStateException, InvocationException {
-        Scope scope = CURRENT.get();
-        if (scope == null || scope.invoking || scope.vm != object.virtualMachine()) {
+        Scope scope = scope(object.virtualMachine());
+        if (scope == null) {
             return object.invokeMethod(thread, method, arguments, options);
         } // if
-        return scope.invoke(() -> object.invokeMethod(thread, method, arguments, options));
+        if (isPlatformAccessor(method)) {
+            return scope.call(thread, false, () -> object.invokeMethod(thread, method, arguments,
+                    ObjectReference.INVOKE_SINGLE_THREADED));
+        } // if
+        return scope.call(thread, true, () -> object.invokeMethod(thread, method, arguments, options));
     } // invoke
 
-    /** A guest call made on the helper thread. */
-    @FunctionalInterface
-    interface Call {
+    /**
+     * Settles the scope for a VM and takes its next deferred set: the event loop's event source serves deferred sets
+     * before the event queue.
+     *
+     * @param vm Guest whose events the loop takes.
+     * @return The oldest deferred set, or null when there is none or no scope is open for the VM on this thread.
+     */
+    static EventSet nextDeferred(VirtualMachine vm) {
+        Scope scope = scope(vm);
+        return scope == null ? null : scope.nextDeferred();
+    } // nextDeferred
+
+    /**
+     * Returns the scope opened on this thread for a VM.
+     *
+     * @param vm Guest.
+     * @return Open scope, or null.
+     */
+    private static Scope scope(VirtualMachine vm) {
+        Scope scope = CURRENT.get();
+        return scope != null && scope.vm == vm ? scope : null;
+    } // scope
+
+    /**
+     * Returns the thread that raised a set's events.
+     *
+     * @param set Event set.
+     * @return Event thread, or null for a set without one.
+     */
+    static ThreadReference threadOf(EventSet set) {
+        for (Event event : set) {
+            if (event instanceof LocatableEvent located) {
+                return located.thread();
+            } // if
+            if (event instanceof ClassPrepareEvent prepared) {
+                return prepared.thread();
+            } // if
+        } // for
+        return null;
+    } // threadOf
+
+    /**
+     * Returns true for a set that reports the guest's death or disconnection.
+     *
+     * @param set Event set.
+     * @return Whether the set holds a VM death or disconnect event.
+     */
+    static boolean terminal(EventSet set) {
+        for (Event event : set) {
+            if (event instanceof VMDeathEvent || event instanceof VMDisconnectEvent) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // terminal
+
+    /**
+     * Returns true for a class-prepare set.
+     *
+     * @param set Event set.
+     * @return Whether the set's first event is a class-prepare event.
+     */
+    private static boolean classPrepare(EventSet set) {
+        Iterator<Event> events = set.iterator();
+        return events.hasNext() && events.next() instanceof ClassPrepareEvent;
+    } // classPrepare
+
+    /** A set that the event loop takes after the capture, and whether its thread is held. */
+    private static final class Deferred {
+
+        private final EventSet set;
+        private final ThreadReference thread;
+        private boolean held;
 
         /**
-         * Makes the call.
+         * Creates a deferred set that keeps its own suspension.
          *
-         * @return Returned value.
-         * @throws Exception As the JDI call throws.
+         * @param set Event set.
+         * @param thread Event thread, or null.
          */
-        Value call() throws Exception;
+        private Deferred(EventSet set, ThreadReference thread) {
+            this.set = set;
+            this.thread = thread;
+        } // Deferred
 
-    } // Call
+        /** Holds the set's thread and resumes the set, so other threads can run until the set is restored. */
+        private void hold() {
+            thread.suspend();
+            set.resume();
+            held = true;
+        } // hold
 
-    /** One event loop's guest calls: its class-prepare handling and a lazily started helper thread. */
+        /** Restores a held set's suspension, so the loop handles and resumes it as a fresh set. */
+        private void restore() {
+            if (set.suspendPolicy() == EventRequest.SUSPEND_ALL) {
+                set.virtualMachine().suspend();
+                thread.resume();
+            } // if
+            held = false;
+        } // restore
+
+        /** Releases what the set still suspends, for a set the loop will never take. */
+        private void discard() {
+            if (held) {
+                thread.resume();
+            } else {
+                set.resume();
+            } // if
+        } // discard
+
+    } // Deferred
+
+    /** One event loop's guest calls: its class-prepare handling, deferred sets, and helper thread. */
     static final class Scope implements AutoCloseable {
+
+        /** No request is pending. */
+        private static final int NONE = 0;
+
+        /** The helper must handle every queued set, then acknowledge. */
+        private static final int SYNC = 1;
+
+        /** The helper must stop draining and acknowledge. */
+        private static final int STOP = 2;
+
+        /** The helper must end. */
+        private static final int EXIT = 3;
 
         private final VirtualMachine vm;
         private final ClassPrepareHandler handler;
         private final Scope previous;
-        private ExecutorService helper;
-        private boolean invoking;
+        private final ReentrantLock lock = new ReentrantLock();
+        private final Condition changed = lock.newCondition();
+        private final Deque<Deferred> deferred = new ArrayDeque<>();
+        private Thread helper;
+        private boolean draining;
+        private int request;
+        private boolean calling;
+        private ThreadReference invoking;
+        private long releaseAt;
+        private boolean releasing;
+        private boolean disconnected;
+        private RuntimeException failure;
 
         /**
          * Creates a scope.
@@ -159,8 +347,20 @@ final class GuestInvocation {
         } // Scope
 
         /**
-         * Makes a call on the helper thread and handles its events on the calling thread until it completes.
+         * Handles a class-prepare event that the event loop took.
          *
+         * @param event Class-prepare event.
+         * @throws AbsentInformationException If the prepared class lacks line information.
+         */
+        void prepared(ClassPrepareEvent event) throws AbsentInformationException {
+            handler.prepared(event);
+        } // prepared
+
+        /**
+         * Makes a call on this thread while the helper drains events.
+         *
+         * @param thread Invoking thread.
+         * @param acknowledged True to wait, after the call, until the helper has handled every queued set.
          * @param call JDI call.
          * @return Returned value.
          * @throws InvalidTypeException As the JDI call throws.
@@ -168,141 +368,425 @@ final class GuestInvocation {
          * @throws IncompatibleThreadStateException As the JDI call throws.
          * @throws InvocationException As the JDI call throws.
          */
-        Value invoke(Call call) throws InvalidTypeException, ClassNotLoadedException,
-                IncompatibleThreadStateException, InvocationException {
-            if (helper == null) {
-                helper = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon()
-                        .name("tracer-guest-invocation").factory());
-            } // if
-            Future<Value> pending = helper.submit(call::call);
-            invoking = true;
-            RuntimeException handlerFailure = null;
+        Value call(ThreadReference thread, boolean acknowledged, Call call) throws InvalidTypeException,
+                ClassNotLoadedException, IncompatibleThreadStateException, InvocationException {
+            startDraining();
+            begin(thread);
+            Value value;
+            RuntimeException failed;
             try {
-                boolean terminated = false;
-                while (!completed(pending)) {
-                    check();
-                    if (terminated) {
-                        continue;
-                    } // if
-                    EventSet set = vm.eventQueue().remove(POLL_MILLIS);
-                    while (set != null) {
-                        try {
-                            terminated |= handle(set);
-                        } catch (AbsentInformationException | RuntimeException failure) {
-                            if (handlerFailure == null) {
-                                handlerFailure = failure instanceof RuntimeException runtime ? runtime
-                                        : new IllegalStateException("Failed to admit a prepared class", failure);
-                            } // if
-                        } // try
-                        set = terminated || pending.isDone() ? null : vm.eventQueue().remove(POLL_MILLIS);
-                    } // while
-                } // while
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while a guest call was running", interrupted);
+                value = call.call();
             } finally {
-                invoking = false;
+                if (acknowledged) {
+                    await(SYNC);
+                } // if
+                failed = end();
             } // try
-            Value value = result(pending);
-            if (handlerFailure != null) {
-                throw handlerFailure;
+            if (failed != null) {
+                throw failed;
             } // if
             return value;
-        } // invoke
+        } // call
 
-        /**
-         * Waits briefly for a call to complete.
-         *
-         * @param pending Pending call.
-         * @return True when the call has completed.
-         * @throws InterruptedException On interruption.
-         */
-        private static boolean completed(Future<Value> pending) throws InterruptedException {
-            try {
-                pending.get(POLL_MILLIS, TimeUnit.MILLISECONDS);
-                return true;
-            } catch (ExecutionException failed) {
-                return true;
-            } catch (TimeoutException waiting) {
-                return false;
-            } // try
-        } // completed
-
-        /** Applies the calling thread's session cancellation and deadline. */
-        private static void check() {
-            TraceSession session = TraceSession.current();
-            if (session != null) {
-                session.check();
+        /** Starts the helper thread if needed and has it drain the event queue until the capture settles. */
+        private void startDraining() {
+            if (helper == null) {
+                helper = Thread.ofPlatform().daemon().name("tracer-guest-events").start(this::run);
             } // if
-        } // check
+            lock.lock();
+            try {
+                draining = true;
+                changed.signalAll();
+            } finally {
+                lock.unlock();
+            } // try
+        } // startDraining
 
         /**
-         * Handles one event set raised during a call and resumes it if it suspended threads.
+         * Marks a call as running and holds the threads of suspending sets deferred while no call ran, so the
+         * invoking thread can run.
          *
-         * @param set Event set.
-         * @return True if the guest has died or disconnected.
-         * @throws AbsentInformationException If a prepared class lacks line information.
+         * @param thread Invoking thread.
          */
-        private boolean handle(EventSet set) throws AbsentInformationException {
-            boolean terminated = false;
+        private void begin(ThreadReference thread) {
+            lock.lock();
             try {
-                for (Event event : set) {
-                    switch (event) {
-                    case ClassPrepareEvent prepared -> handler.prepared(prepared);
-                    case ModificationWatchpointEvent store -> StaticLambdaOrigins.record(store);
-                    case VMDeathEvent death -> terminated = true;
-                    case VMDisconnectEvent disconnect -> terminated = true;
-                    default -> {
-                        // Breakpoints, method exits, and exceptions inside tracer calls are not program steps.
-                    } // default
-                    } // switch
+                invoking = thread;
+                calling = true;
+                boolean held = false;
+                for (Deferred waiting : deferred) {
+                    if (!waiting.held && waiting.thread != null
+                            && waiting.set.suspendPolicy() != EventRequest.SUSPEND_NONE) {
+                        waiting.hold();
+                    } // if
+                    held |= waiting.held;
+                } // for
+                if (held) {
+                    releaseAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS);
+                    helper.interrupt();
+                } // if
+            } finally {
+                lock.unlock();
+            } // try
+        } // begin
+
+        /**
+         * Marks the call as finished and takes the first failure of a handler that ran during it.
+         *
+         * @return Handler failure, or null.
+         */
+        private RuntimeException end() {
+            lock.lock();
+            try {
+                calling = false;
+                releaseAt = 0;
+                releasing = false;
+                RuntimeException failed = failure;
+                failure = null;
+                return failed;
+            } finally {
+                lock.unlock();
+            } // try
+        } // end
+
+        /**
+         * Sends the helper a request and waits until it has been carried out.
+         *
+         * @param value Request.
+         */
+        private void await(int value) {
+            lock.lock();
+            try {
+                request = value;
+                changed.signalAll();
+                helper.interrupt();
+                while (request == value) {
+                    changed.awaitUninterruptibly();
+                } // while
+            } finally {
+                lock.unlock();
+            } // try
+        } // await
+
+        /**
+         * Stops the helper's draining and restores the suspension of every held set. The event loop settles before it
+         * resumes the set it captured and before it takes events, so no thread runs between the capture and the
+         * handling of a set deferred during it.
+         */
+        void settle() {
+            lock.lock();
+            try {
+                if (draining) {
+                    await(STOP);
+                } // if
+                for (Deferred waiting : deferred) {
+                    if (waiting.held) {
+                        waiting.restore();
+                    } // if
                 } // for
             } finally {
-                if (!terminated && set.suspendPolicy() != EventRequest.SUSPEND_NONE) {
+                lock.unlock();
+            } // try
+        } // settle
+
+        /**
+         * Settles the scope and takes the oldest deferred set.
+         *
+         * @return Deferred set, or null.
+         */
+        EventSet nextDeferred() {
+            settle();
+            lock.lock();
+            try {
+                Deferred next = deferred.poll();
+                return next == null ? null : next.set;
+            } finally {
+                lock.unlock();
+            } // try
+        } // nextDeferred
+
+        /** Ends the helper thread, releases sets the loop never took, and restores the previous scope. */
+        @Override
+        public void close() {
+            try {
+                if (helper != null) {
+                    lock.lock();
+                    try {
+                        request = EXIT;
+                        changed.signalAll();
+                        helper.interrupt();
+                    } finally {
+                        lock.unlock();
+                    } // try
+                    boolean interrupted = false;
+                    while (helper.isAlive()) {
+                        try {
+                            helper.join();
+                        } catch (InterruptedException e) {
+                            interrupted = true;
+                        } // try
+                    } // while
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    } // if
+                } // if
+                for (Deferred waiting : deferred) {
+                    try {
+                        waiting.discard();
+                    } catch (RuntimeException ignored) {
+                        // The guest may already be gone.
+                    } // try
+                } // for
+                deferred.clear();
+            } finally {
+                if (previous == null) {
+                    CURRENT.remove();
+                } else {
+                    CURRENT.set(previous);
+                } // if
+            } // try
+        } // close
+
+        /** Runs the helper thread: drains the event queue whenever the loop asks, until the scope closes. */
+        private void run() {
+            while (awaitDraining()) {
+                drain();
+            } // while
+        } // run
+
+        /**
+         * Waits until the loop asks the helper to drain or to end.
+         *
+         * @return True to drain, false to end.
+         */
+        private boolean awaitDraining() {
+            lock.lock();
+            try {
+                while (!draining && request != EXIT) {
+                    changed.awaitUninterruptibly();
+                } // while
+                return request != EXIT;
+            } finally {
+                lock.unlock();
+            } // try
+        } // awaitDraining
+
+        /** Takes and handles event sets until the loop asks the helper to stop or end. */
+        private void drain() {
+            while (true) {
+                long wait;
+                lock.lock();
+                try {
+                    if (request == SYNC) {
+                        drainQueued();
+                        request = NONE;
+                        changed.signalAll();
+                        continue;
+                    } else if (request != NONE) {
+                        draining = false;
+                        request = request == STOP ? NONE : request;
+                        changed.signalAll();
+                        return;
+                    } else if (disconnected) {
+                        changed.awaitUninterruptibly();
+                        continue;
+                    } // if
+                    wait = calling && releaseAt != 0 ? Math.max(1, TimeUnit.NANOSECONDS.toMillis(releaseAt
+                            - System.nanoTime())) : 0;
+                } finally {
+                    lock.unlock();
+                } // try
+                EventSet set = take(wait);
+                lock.lock();
+                try {
+                    if (set != null) {
+                        handle(set);
+                    } else {
+                        releaseIfDue();
+                    } // if
+                } finally {
+                    lock.unlock();
+                } // try
+            } // while
+        } // drain
+
+        /**
+         * Waits for the next event set without holding the lock. The loop's requests interrupt the wait.
+         *
+         * @param wait Longest wait in milliseconds, or 0 to wait until a set arrives.
+         * @return Next set, or null after an interrupt, a timeout, or the guest's disconnection.
+         */
+        private EventSet take(long wait) {
+            try {
+                return vm.eventQueue().remove(wait);
+            } catch (InterruptedException interrupted) {
+                return null;
+            } catch (VMDisconnectedException gone) {
+                lock.lock();
+                try {
+                    disconnected = true;
+                } finally {
+                    lock.unlock();
+                } // try
+                return null;
+            } // try
+        } // take
+
+        /**
+         * Handles every set already queued without waiting for another. With this thread's interrupt status set, the
+         * queue returns a queued set at once and throws instead of waiting when it is empty.
+         */
+        private void drainQueued() {
+            while (!disconnected) {
+                Thread.currentThread().interrupt();
+                EventSet set;
+                try {
+                    set = vm.eventQueue().remove();
+                } catch (InterruptedException empty) {
+                    return;
+                } catch (VMDisconnectedException gone) {
+                    disconnected = true;
+                    return;
+                } // try
+                Thread.interrupted();
+                handle(set);
+            } // while
+        } // drainQueued
+
+        /**
+         * Handles one set while holding the lock.
+         *
+         * @param set Event set.
+         */
+        private void handle(EventSet set) {
+            guard(() -> dispatch(set));
+        } // handle
+
+        /** Work on the guest that the helper guards. */
+        @FunctionalInterface
+        private interface Action {
+
+            /**
+             * Runs the work.
+             *
+             * @throws AbsentInformationException If a prepared class lacks line information.
+             */
+            void run() throws AbsentInformationException;
+
+        } // Action
+
+        /**
+         * Runs helper work, recording the first failure for the event loop. A disconnected guest is not a failure:
+         * the event loop sees the disconnection itself.
+         *
+         * @param action Work.
+         */
+        private void guard(Action action) {
+            try {
+                action.run();
+            } catch (VMDisconnectedException gone) {
+                disconnected = true;
+            } catch (AbsentInformationException | RuntimeException failed) {
+                if (failure == null) {
+                    failure = failed instanceof RuntimeException runtime ? runtime
+                            : new IllegalStateException("Failed to admit a prepared class", failed);
+                } // if
+            } // try
+        } // guard
+
+        /**
+         * Applies the scope's event policy to one set.
+         *
+         * @param set Event set.
+         * @throws AbsentInformationException If a prepared class lacks line information.
+         */
+        private void dispatch(EventSet set) throws AbsentInformationException {
+            ThreadReference thread = threadOf(set);
+            boolean suspends = set.suspendPolicy() != EventRequest.SUSPEND_NONE;
+            if (terminal(set)) {
+                deferred.clear();
+                deferred.add(new Deferred(set, null));
+            } else if (thread == null) {
+                if (suspends) {
+                    set.resume();
+                } else {
+                    deferred.add(new Deferred(set, null));
+                } // if
+            } else if (!calling) {
+                deferred.add(new Deferred(set, thread));
+            } else if (thread.equals(invoking) || classPrepare(set)) {
+                handleInternally(set);
+            } else if (!suspends) {
+                deferred.add(new Deferred(set, thread));
+            } else if (releasing) {
+                set.resume();
+            } else {
+                Deferred waiting = new Deferred(set, thread);
+                waiting.hold();
+                deferred.add(waiting);
+                if (releaseAt == 0) {
+                    releaseAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS);
+                } // if
+            } // if
+        } // dispatch
+
+        /**
+         * Admits a set's prepared classes and records its watchpoint stores, then resumes it if it suspended threads.
+         *
+         * @param set Event set.
+         * @throws AbsentInformationException If a prepared class lacks line information.
+         */
+        private void handleInternally(EventSet set) throws AbsentInformationException {
+            try {
+                admit(set);
+            } finally {
+                if (set.suspendPolicy() != EventRequest.SUSPEND_NONE) {
                     set.resume();
                 } // if
             } // try
-            return terminated;
-        } // handle
+        } // handleInternally
 
         /**
-         * Returns a completed call's value or rethrows its failure.
+         * Admits a set's prepared classes and records its watchpoint stores.
          *
-         * @param pending Completed call.
-         * @return Returned value.
-         * @throws InvalidTypeException As the JDI call throws.
-         * @throws ClassNotLoadedException As the JDI call throws.
-         * @throws IncompatibleThreadStateException As the JDI call throws.
-         * @throws InvocationException As the JDI call throws.
+         * @param set Event set.
+         * @throws AbsentInformationException If a prepared class lacks line information.
          */
-        private static Value result(Future<Value> pending) throws InvalidTypeException, ClassNotLoadedException,
-                IncompatibleThreadStateException, InvocationException {
-            if (pending.state() == Future.State.SUCCESS) {
-                return pending.resultNow();
-            } // if
-            switch (pending.exceptionNow()) {
-            case InvalidTypeException e -> throw e;
-            case ClassNotLoadedException e -> throw e;
-            case IncompatibleThreadStateException e -> throw e;
-            case InvocationException e -> throw e;
-            case RuntimeException e -> throw e;
-            case Error e -> throw e;
-            case Throwable e -> throw new IllegalStateException("Guest call failed", e);
-            } // switch
-        } // result
+        private void admit(EventSet set) throws AbsentInformationException {
+            for (Event event : set) {
+                if (event instanceof ClassPrepareEvent prepared) {
+                    handler.prepared(prepared);
+                } // if
+                if (event instanceof ModificationWatchpointEvent store) {
+                    StaticLambdaOrigins.record(store);
+                } // if
+            } // for
+        } // admit
 
-        /** Restores the previous scope and stops the helper thread. */
-        @Override
-        public void close() {
-            if (previous == null) {
-                CURRENT.remove();
-            } else {
-                CURRENT.set(previous);
+        /** Releases every held thread once the running call has outlasted the hold limit. */
+        private void releaseIfDue() {
+            if (!calling || releaseAt == 0 || System.nanoTime() < releaseAt) {
+                return;
             } // if
-            if (helper != null) {
-                helper.shutdownNow();
-            } // if
-        } // close
+            releasing = true;
+            releaseAt = 0;
+            Iterator<Deferred> waiting = deferred.iterator();
+            while (waiting.hasNext()) {
+                Deferred next = waiting.next();
+                if (next.held) {
+                    waiting.remove();
+                    guard(() -> {
+                        try {
+                            if (classPrepare(next.set)) {
+                                admit(next.set);
+                            } // if
+                        } finally {
+                            next.thread.resume();
+                        } // try
+                    });
+                } // if
+            } // while
+        } // releaseIfDue
 
     } // Scope
 
