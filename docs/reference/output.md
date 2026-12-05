@@ -222,16 +222,23 @@ no static source evidence. Their lambda
 values remain ordinary heap objects, labeled as described in
 [lambda heap object labels](#lambda-heap-object-labels).
 
-The reconstructed text belongs to the object the initializer created, not to the
-field. While the declaring class is initialized, the tracer records that object;
-the field shows the text only while it holds that object, so reassigning the
-original object restores it. Any other value is captured like any other static
-field: `null` stays `null`, an instance of a named class keeps its class label,
-and a different lambda, even one written in the same class or on the same line,
-is an ordinary heap object. That object shows reconstructed text only when
-another static field holds it as its own initializer's object. A hidden lambda
-object reached only through static fields keeps its JVM-generated class name as
-its type label. For example:
+The field shows the reconstructed text only while it holds the object its
+initializer stored. The tracer records that object while the declaring class is
+initialized, so reassigning the original object restores the text. The text is
+installed through the field: at a step where the field holds that object, every
+reference to the object shows the text, but a local variable that keeps the object
+after the field is reassigned shows an ordinary lambda heap object.
+
+Any other value of the field is captured like any other static field: `null` stays
+`null`, an instance of a named class keeps its class label, and a different
+lambda, even one written in the same class or on the same line, is captured like
+any other lambda object. Such an object shows source text only when other source
+evidence supplies it, such as another static field that holds its own
+initializer's object, or a local variable's lambda assignment in a captured frame.
+Otherwise it is labeled as described in
+[lambda heap object labels](#lambda-heap-object-labels); a hidden lambda object
+reached only through static fields keeps its JVM-generated class name as its type
+label. For example:
 
 ```java
 static IntUnaryOperator F = x -> x + 1, G = x -> x * 2;
@@ -243,13 +250,22 @@ F = null;         // F: null
 ```
 
 The initializer's store is identified by a field-modification watchpoint at the
-declarator's lines in the class's static initializer. A field that its declaring
-type also assigns on one of those lines, as in
-`static IntUnaryOperator F = x -> x; static { F = y -> y; }` written on one line,
-is therefore not reconstructed. Method-reference initializers, such as
-`Integer::compareTo`, are not reconstructed either. HotSpot JDKs, including the
-Java 21 and 25 releases that CI exercises, support these watchpoints; a JVM
-without them would show these fields as ordinary heap objects.
+declarator's lines in the class's static initializer. A field whose name its
+declaring type also assigns on one of those lines, in code that may run in the
+static initializer, is therefore not reconstructed, as in
+`static IntUnaryOperator F = x -> x; static { F = y -> y; }` written on one line.
+The check is by name, so an assignment there to a same-named local variable or to
+another object's field also counts. Assignments inside lambda bodies, methods,
+constructors, and nested, local, or anonymous class bodies do not count, because
+they run in other methods. Method-reference initializers, such as
+`Integer::compareTo`, are not reconstructed either.
+
+If a [trusted inspection](../explanation/inspection-policies.md) collection accessor call is what
+initializes the declaring class, the store is not observed: watchpoints are paused
+for that call, like breakpoints, and such a field shows no reconstructed text.
+HotSpot JDKs, including the Java 21 and 25 releases that CI exercises, support
+these watchpoints; a JVM without them would show these fields as ordinary heap
+objects.
 
 ## Lambda heap object labels
 
