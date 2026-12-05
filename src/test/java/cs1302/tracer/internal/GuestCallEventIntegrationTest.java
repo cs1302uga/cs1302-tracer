@@ -84,7 +84,11 @@ class GuestCallEventIntegrationTest {
             }
             """;
 
-    /** As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. */
+    /**
+     * As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. Its handler prints
+     * nothing: the default handler holds {@code System.err}'s lock while it prints the stack trace, and a capture of
+     * main that suspends the worker there cannot flush {@code System.err}, with or without this change.
+     */
     private static final String FOREIGN_EXCEPTION = """
             import java.util.AbstractMap;
             import java.util.Map;
@@ -97,6 +101,7 @@ class GuestCallEventIntegrationTest {
                         try { GO.await(); } catch (InterruptedException e) { return; }
                         fail(); // W
                     });
+                    worker.setUncaughtExceptionHandler((thread, e) -> { });
                     worker.start();
                     Box box = new Box();
                     int n = 1; // A
