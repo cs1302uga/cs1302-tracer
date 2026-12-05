@@ -32,9 +32,30 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ## Unreleased
 
-[Changes since v4.3.1](https://github.com/cs1302uga/cs1302-tracer/compare/v4.3.1...HEAD).
+[Changes since v4.4.0](https://github.com/cs1302uga/cs1302-tracer/compare/v4.4.0...HEAD).
 
-Planned as minor release 4.4.0. The only breaking entry affects contributor
+### Breaking changes
+
+None so far.
+
+### Non-breaking changes
+
+- **Development version:** advance to `4.4.1-SNAPSHOT` after the 4.4.0 release.
+  Runtime behavior and supported interfaces are unchanged.
+
+- **Published guide provenance:** pin the 4.4.0 guide to its release commit and
+  frozen snapshot digest, so documentation deployment rejects retargeting or
+  changes to its retained prose. No Java API, CLI, or output changes.
+
+### Commits
+
+- [`1f4078f`](https://github.com/cs1302uga/cs1302-tracer/commit/1f4078fe219ae53ff41d4394a812bb68bf031114) Prepare the next development iteration, 4.4.1-SNAPSHOT.
+
+## 4.4.0 — 2026-12-05
+
+[Release](https://github.com/cs1302uga/cs1302-tracer/releases/tag/v4.4.0) · [Compare v4.3.1...v4.4.0](https://github.com/cs1302uga/cs1302-tracer/compare/v4.3.1...v4.4.0)
+
+Minor release. The only breaking entry affects contributor
 documentation tooling. The supported Java API, CLI arguments, JSON/batch protocols,
 and runtime requirements remain compatible, and the Maven CLI launcher is new
 compatible functionality.
@@ -123,7 +144,6 @@ compatible functionality.
   entries and their 27 assets after verifying the live Maven site. Preserve all
   software releases, release assets, and documentation tags; retain private backups.
 
-
 - **Published guide retention:** pin the verified 4.2.1 guide archive so its
   existing routes remain available when 4.3.1 and 4.3.0 are the active guides.
 
@@ -145,6 +165,8 @@ compatible functionality.
 
 ### Commits
 
+- [`0b6eb89`](https://github.com/cs1302uga/cs1302-tracer/commit/0b6eb896b05ab32151a912013d4a9a845241aac7) Prepare the signed 4.4.0 release.
+- [`5b427e3`](https://github.com/cs1302uga/cs1302-tracer/commit/5b427e3d0a2cd90605ced61dc2a9f432cc78cdd8) Exclude release state from launcher resource style checks.
 - [`19f4f2d`](https://github.com/cs1302uga/cs1302-tracer/commit/19f4f2d3b2b5f313e0a28736025ee7e9043dbf1f) Prepare documentation and version for the 4.4.0 release.
 - [`181a396`](https://github.com/cs1302uga/cs1302-tracer/commit/181a3967bcdff3a6b980a5ff9c07097ab17dbf81) Link the static field scope commit in the changelog.
 - [`aee6728`](https://github.com/cs1302uga/cs1302-tracer/commit/aee67281e48357d39e7b3bb57df828b325783a41) Capture each static field once under its declaring class.
