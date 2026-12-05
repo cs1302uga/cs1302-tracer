@@ -312,13 +312,15 @@ public class DebugTraceHelper {
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
 
         inputObservation.start(vm);
+        JobLoaderScope jobLoader = new JobLoaderScope();
         boolean endEventLoop = false;
         while (!endEventLoop) {
             Iterable<Event> events = nextEvents(vm);
             for (Event event : events) {
                 switch (event) {
                 case ClassPrepareEvent cpe -> {
-                    if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())) {
+                    if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())
+                            && jobLoader.admit(cpe.referenceType())) {
                         registerBreakpoints(vm, cpe.referenceType(), breakPoints);
                         loadedClasses.add(cpe.referenceType());
                     } // if
@@ -334,7 +336,8 @@ public class DebugTraceHelper {
                     } // if
                 } // case
                 case MethodExitEvent mee -> {
-                    if (isMainMethodExit(mee.method()) && (snapMainEnd || snapshots.isEmpty())) {
+                    if (isMainMethodExit(mee.method()) && jobLoader.owns(mee.method().declaringType().classLoader())
+                            && (snapMainEnd || snapshots.isEmpty())) {
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(mee.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
                                 JobOutput.fromStart(vmOut, vmErr), null);
@@ -878,6 +881,7 @@ public class DebugTraceHelper {
             InputObservation inputObservation) throws InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         inputObservation.start(vm);
+        JobLoaderScope jobLoader = new JobLoaderScope();
         boolean endEventLoop = false;
         while (!endEventLoop) {
             Iterable<Event> events = nextEvents(vm);
@@ -886,7 +890,8 @@ public class DebugTraceHelper {
                         chronologicalSnapshots);
                 switch (event) {
                 case ClassPrepareEvent cpe -> {
-                    if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())) {
+                    if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())
+                            && jobLoader.admit(cpe.referenceType())) {
                         registerBreakpoints(vm, cpe.referenceType(), breakPoints);
                         loadedClasses.add(cpe.referenceType());
                     } // if
@@ -901,7 +906,8 @@ public class DebugTraceHelper {
                     } // if
                 } // case
                 case MethodExitEvent mee -> {
-                    if (isMainMethodExit(mee.method()) && includeMainExit) {
+                    if (isMainMethodExit(mee.method()) && includeMainExit
+                            && jobLoader.owns(mee.method().declaringType().classLoader())) {
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(mee.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
                                 JobOutput.fromStart(vmOut, vmErr), null);

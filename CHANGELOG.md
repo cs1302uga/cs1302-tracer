@@ -72,8 +72,21 @@ None so far.
   `SourceAnalysis` class, `findClassDeclaration` is removed and
   `findStaticLambdaImplementation` accepts binary names only.
 
+- **Dedicated guest class-loader scope**
+  ([#60](https://github.com/cs1302uga/cs1302-tracer/issues/60)): when guest code
+  defines a submitted class again in another class loader, dedicated guests (the
+  CLI `trace` command in every mode, and multithread Java API and batch jobs) now
+  ignore that copy, as persistent guests already did. Its static fields are no
+  longer listed a second time under the same names, its lines get no breakpoints,
+  and its `main` exit no longer adds a final state or step. The 4.4.0 output
+  reference documented the duplicate names as known dedicated-guest behavior.
+  Uncaught exceptions thrown in the copy are still reported with stop reason
+  `guest_exception` on dedicated guests. The JSON structure is unchanged; only
+  traces of such programs change. No Java API or CLI changes.
+
 ### Commits
 
+- [`5b3d565`](https://github.com/cs1302uga/cs1302-tracer/commit/5b3d565b088424eba4b1686683309367bf832a94) Reconstruct static lambdas declared in member types.
 - [`5838ed3`](https://github.com/cs1302uga/cs1302-tracer/commit/5838ed3d2ae820e4055566111374ed85c1cc459b) Reuse resolved artifacts in the launcher build instead of re-downloading.
 - [`3e8c1aa`](https://github.com/cs1302uga/cs1302-tracer/commit/3e8c1aa604159db48d557c52c70e6d949d944fc2) Finalize the 4.4.0 changelog and pin its published guide.
 - [`1f4078f`](https://github.com/cs1302uga/cs1302-tracer/commit/1f4078fe219ae53ff41d4394a812bb68bf031114) Prepare the next development iteration, 4.4.1-SNAPSHOT.

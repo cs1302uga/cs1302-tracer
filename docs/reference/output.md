@@ -424,16 +424,17 @@ an inherited field through a subclass, such as `Visa.FEE_PERCENTAGE`, need not
 prepare that subclass.
 
 Within a step, names are unique, so Python Tutor `ordered_globals`, `globals`,
-and `globals_attrs` have the same keys in the same order. The one exception
-follows.
+and `globals_attrs` have the same keys in the same order.
 
-On a dedicated guest, guest code can define a submitted class again in its own
-class loader. Entries for two classes with the same binary name keep the order in
-which the classes were prepared, which is not guaranteed, and their fields share
-names. Python Tutor `ordered_globals` then repeats each shared name, while
-`globals` and `globals_attrs` keep one key at the first entry's position, holding
-the later entry's value. A persistent batch guest captures only classes from the
-job's own class loader, so it omits the second definition.
+Each job captures only the submitted classes defined by its own class loader.
+Guest code can define a submitted class again in another class loader. That copy's
+static fields are not listed, its lines get no breakpoints, and an exit from its
+`main` method is not the job's main exit. A persistent guest uses the class loader
+it creates for the job. A dedicated guest uses the loader that defines the first
+submitted class prepared; the launcher prepares the main class before any guest
+code runs. On a dedicated guest, exception reporting is not scoped this way: an
+uncaught exception thrown in the copy is still reported with stop reason
+`guest_exception` and captured where it is thrown. A persistent guest neither reports nor captures it.
 
 This order applies only to the list of static fields. Values are not
 reordered: a set's elements keep the order its `toArray()` returns, as described
@@ -782,8 +783,7 @@ metadata such as `locals_attrs` and `heap_attrs` preserves Java type information
 
 Static fields use `globals` for values, `globals_attrs` for type and finality
 metadata, and `ordered_globals` for names. All three follow the
-[static field order](#static-field-order), and each name appears once except in
-the redefinition case that section describes.
+[static field order](#static-field-order), and each name appears once.
 
 A visible null reference local has an explicit JSON null in `encoded_locals`,
 such as `"label": null`. Its name remains in `ordered_varnames`, with its type and

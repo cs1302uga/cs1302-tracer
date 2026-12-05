@@ -1,0 +1,910 @@
+{
+  "code": "import java.net.URL;\nimport java.net.URLClassLoader;\n\npublic class LoaderScope {\n    public static void main(String[] args) throws Exception {\n        if (args.length > 0) {\n            return;\n        }\n        Counter.value = 7;\n        Class.forName(\"Counter\", true, foreign());\n        Class.forName(\"LoaderScope\", true, foreign()).getMethod(\"main\", String[].class)\n                .invoke(null, (Object) new String[] {\"again\"});\n        System.out.println(Counter.value);\n    }\n\n    static URLClassLoader foreign() {\n        return new URLClassLoader(new URL[] {LoaderScope.class.getProtectionDomain().getCodeSource().getLocation()},\n                ClassLoader.getPlatformClassLoader());\n    }\n}\n\nclass Counter {\n    static int value = 1;\n    static {\n        System.out.println(\"init \" + value);\n    }\n}\n",
+  "entryFile": "LoaderScope.java",
+  "sources": {
+    "LoaderScope.java": "import java.net.URL;\nimport java.net.URLClassLoader;\n\npublic class LoaderScope {\n    public static void main(String[] args) throws Exception {\n        if (args.length > 0) {\n            return;\n        }\n        Counter.value = 7;\n        Class.forName(\"Counter\", true, foreign());\n        Class.forName(\"LoaderScope\", true, foreign()).getMethod(\"main\", String[].class)\n                .invoke(null, (Object) new String[] {\"again\"});\n        System.out.println(Counter.value);\n    }\n\n    static URLClassLoader foreign() {\n        return new URLClassLoader(new URL[] {LoaderScope.class.getProtectionDomain().getCodeSource().getLocation()},\n                ClassLoader.getPlatformClassLoader());\n    }\n}\n\nclass Counter {\n    static int value = 1;\n    static {\n        System.out.println(\"init \" + value);\n    }\n}\n"
+  },
+  "stdin": "",
+  "trace": [
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {},
+      "globals_attrs": {},
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 6,
+      "ordered_globals": [],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:6",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {},
+      "globals_attrs": {},
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 9,
+      "ordered_globals": [],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Counter.value": 0
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 23,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:23",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Counter.value": 1
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 25,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:25",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "Counter.value": 1
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 26,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:9",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "<clinit>:26",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 10,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:10",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "foreign",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 17,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:10",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "foreign:17",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "foreign",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 18,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:10",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "foreign:18",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 11,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "foreign",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 17,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "foreign:17",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "foreign",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 18,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {},
+          "file": "LoaderScope.java",
+          "frame_id": 1,
+          "func_name": "foreign:18",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 12,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:12",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 13,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:13",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n"
+    },
+    {
+      "event": "step_line",
+      "file": "LoaderScope.java",
+      "func_name": "main",
+      "globals": {
+        "Counter.value": 7
+      },
+      "globals_attrs": {
+        "Counter.value": {
+          "final": false,
+          "type": "int"
+        }
+      },
+      "heap": {
+        "1": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 14,
+      "ordered_globals": [
+        "Counter.value"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              1
+            ]
+          },
+          "file": "LoaderScope.java",
+          "frame_id": 0,
+          "func_name": "main:14",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "init 1\ninit 1\n7\n"
+    }
+  ],
+  "userlog": ""
+}
