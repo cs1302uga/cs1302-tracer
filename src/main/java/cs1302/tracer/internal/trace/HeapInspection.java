@@ -41,6 +41,12 @@ import java.util.Set;
  */
 final class HeapInspection {
 
+    /**
+     * Maximum array elements read per JDWP request. Chunking keeps each reply bounded when the elements budget is
+     * unlimited while still replacing one round trip per element with one per chunk.
+     */
+    static final int ARRAY_READ_CHUNK = 4096;
+
     private final ThreadReference mainThread;
     private final ReifiedTypeMetadata metadata;
     private final AstTypeResolver astTypeResolver;
@@ -461,9 +467,12 @@ final class HeapInspection {
             java.lang.String concreteType, java.util.List<Field> objectJdiFields) {
         java.util.Collection<ExecutionSnapshot.Field> objectSnapshotFields = new ArrayList<>();
         TraceSession.elements(objectJdiFields.size());
+        // One JDWP request reads every selected field; an empty selection skips the round trip entirely.
+        java.util.Map<Field, Value> fieldValues = objectJdiFields.isEmpty() ? java.util.Map.of()
+                : or.getValues(objectJdiFields);
         for (Field objectField : objectJdiFields) {
             java.lang.String fieldTypeName = this.resolveFieldTypeName(objectField, concreteType);
-            Value fieldValue = or.getValue(objectField);
+            Value fieldValue = fieldValues.get(objectField);
             switch (fieldValue) {
             case null -> objectSnapshotFields.add(
                     new ExecutionSnapshot.Field(objectField.isFinal(), fieldTypeName, objectField.name(),
@@ -555,19 +564,25 @@ final class HeapInspection {
      * @return A List with the same contents as the ArrayReference.
      */
     private java.util.List<TraceValue> arrayReferenceToList(ArrayReference arrayReference) {
-        TraceSession.elements(arrayReference.length());
-        java.util.List<TraceValue> tvs = new ArrayList<>(arrayReference.length());
+        int length = arrayReference.length();
+        TraceSession.elements(length);
+        java.util.List<TraceValue> tvs = new ArrayList<>(length);
 
-        for (int i = 0; i < arrayReference.length(); i++) {
-            switch (arrayReference.getValue(i)) {
-            case null -> tvs.add(new TraceValue.Null());
-            case PrimitiveValue pv -> tvs.add(primitive(pv));
-            case ObjectReference or -> {
-                this.encounter(or);
-                tvs.add(new TraceValue.Reference(or.uniqueID()));
-            } // case
-            case Value v -> throw new IllegalArgumentException("Unrecognized value type: " + v);
-            } // switch
+        // The elements budget is charged before any element is read, so an over-budget array costs no reads.
+        for (int start = 0; start < length;) {
+            int count = Math.min(ARRAY_READ_CHUNK, length - start);
+            for (Value element : arrayReference.getValues(start, count)) {
+                switch (element) {
+                case null -> tvs.add(new TraceValue.Null());
+                case PrimitiveValue pv -> tvs.add(primitive(pv));
+                case ObjectReference or -> {
+                    this.encounter(or);
+                    tvs.add(new TraceValue.Reference(or.uniqueID()));
+                } // case
+                case Value v -> throw new IllegalArgumentException("Unrecognized value type: " + v);
+                } // switch
+            } // for
+            start += count;
         } // for
 
         return tvs;
