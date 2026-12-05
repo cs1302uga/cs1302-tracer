@@ -37,6 +37,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -192,7 +193,7 @@ public class DebugTraceHelper {
             ExceptionRequest exceptionRequest = vm.eventRequestManager().createExceptionRequest(null, false, true);
             exceptionRequest.enable();
 
-            HashSet<ReferenceType> loadedClasses = new HashSet<>();
+            HashSet<ReferenceType> loadedClasses = new LinkedHashSet<>();
             SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
             processBreakpointsEventLoop(vm, compilationResult, safeSpecs, sourceAnalysis, snapshots, loadedClasses,
                     vmOutDrainer, vmErrDrainer, snapMainEnd, inputObservation);
@@ -835,7 +836,7 @@ public class DebugTraceHelper {
             ExceptionRequest exceptionRequest = vm.eventRequestManager().createExceptionRequest(null, false, true);
             exceptionRequest.enable();
 
-            HashSet<ReferenceType> loadedClasses = new HashSet<>();
+            HashSet<ReferenceType> loadedClasses = new LinkedHashSet<>();
             SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
             Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
             processChronologicalEventLoop(vm, compilationResult, safeSpecs, sourceAnalysis, chronologicalSnapshots,

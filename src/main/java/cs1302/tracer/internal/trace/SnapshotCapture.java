@@ -20,13 +20,14 @@ import cs1302.tracer.internal.trace.ExecutionSnapshot.StackSnapshot.ThisObject;
 import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Assembles complete snapshots, owning prepass ordering and shared heap traversal.
+ * Assembles complete snapshots, owning prepass ordering, static-field presentation order, and shared heap traversal.
  * Execution supplies suspended threads and job observations; the active session retains budget and admission ownership.
  */
 final class SnapshotCapture {
@@ -524,17 +525,36 @@ final class SnapshotCapture {
     } // resolveThisObject
 
     /**
-     * Collects static fields from the supplied loaded classes, applying capture-policy filtering.
+     * Orders loaded classes for static-field presentation, independent of class-prepare order and JDI hashing.
+     * Classes are sorted by binary name using {@link String#compareTo(String)}, which compares UTF-16 code units
+     * without locale rules. The sort is stable, so classes with the same binary name keep their input order. The
+     * supplied collection is not modified.
+     *
+     * @param loadedClasses Loaded reference types in class-prepare order.
+     * @return A new list of the same types in presentation order.
+     */
+    private static List<ReferenceType> staticPresentationOrder(Iterable<ReferenceType> loadedClasses) {
+        List<ReferenceType> ordered = new ArrayList<>();
+        loadedClasses.forEach(ordered::add);
+        ordered.sort(Comparator.comparing(ReferenceType::name));
+        return ordered;
+    } // staticPresentationOrder
+
+    /**
+     * Collects static fields from the supplied loaded classes, applying capture-policy filtering. Classes are visited
+     * in {@linkplain #staticPresentationOrder(Iterable) presentation order}; within each class, fields keep the order
+     * reported by {@link ReferenceType#allFields()}: the class's own fields in class-file order, then fields declared
+     * by its supertypes, including private and hidden ones, all named with the loaded class's binary name.
      *
      * @param loadedClasses Loaded reference types.
      * @param sourceAnalysis Precomputed source analysis.
      * @param heapInspection Snapshot-owned reachable-heap inspection.
-     * @return List of static Field snapshots.
+     * @return List of static Field snapshots in presentation order.
      */
     private static List<ExecutionSnapshot.Field> collectStatics(Iterable<ReferenceType> loadedClasses,
             SourceAnalysis sourceAnalysis, HeapInspection heapInspection) {
         List<ExecutionSnapshot.Field> statics = new ArrayList<>();
-        for (ReferenceType loadedClass : loadedClasses) {
+        for (ReferenceType loadedClass : staticPresentationOrder(loadedClasses)) {
             for (Field f : loadedClass.allFields()) {
                 TraceSession.elements(1);
                 if (!f.isStatic() || !isCapturedClass(f.declaringType())) {

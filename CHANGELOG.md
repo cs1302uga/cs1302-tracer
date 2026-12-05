@@ -55,6 +55,19 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   allowing Windows callers to remove redirected output files immediately.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/ed3cce927d7be5352b7580a51cc292a743eaa1e2).
 
+- **Static field order:** captured static fields now follow a
+  [documented order](docs/reference/output.md#static-field-order) instead of JDI
+  hash order: classes by binary name, compared by UTF-16 code units, then each
+  class's own fields in class-file order followed by static fields its supertypes
+  declare.
+  Modern `statics` and Python Tutor `ordered_globals`, `globals`, and
+  `globals_attrs` no longer change with runtime type IDs, for example between
+  consecutive jobs on a reused batch guest
+  ([#54](https://github.com/cs1302uga/cs1302-tracer/issues/54)). Which classes have
+  been prepared at a step still follows program execution. Field names, values,
+  metadata, capture scope, and JSON structure are unchanged, and guest collection
+  order is not affected. No Java API or CLI changes.
+
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.
   No Java API, CLI, or output changes.
