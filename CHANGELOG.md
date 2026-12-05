@@ -75,6 +75,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   retries removing redirected output files that another Windows process can briefly
   hold. It still requires the CLI child to have exited. Tests only; no Java API,
   CLI, or output changes.
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5).
 
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.
@@ -104,6 +105,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
+- [`3577b7c`](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5) Stabilize CI-sensitive primitive-bits and launcher tests.
 - [`06d7f02`](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718) Order captured static fields deterministically.
 - [`1f992a8`](https://github.com/cs1302uga/cs1302-tracer/commit/1f992a855b411b24dfc8d3c485c8cf13ddc52f1b) Use the latest published Supa skin snapshot.
 - [`f17cdea`](https://github.com/cs1302uga/cs1302-tracer/commit/f17cdeaa083e6dc45cd2ee0a4f69c6dd488505ca) Record verified documentation cutover and archive cleanup.
