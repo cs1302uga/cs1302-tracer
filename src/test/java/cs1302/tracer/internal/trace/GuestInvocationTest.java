@@ -66,7 +66,7 @@ class GuestInvocationTest {
         final AtomicInteger resumes = new AtomicInteger();
         final VirtualMachine vm;
         volatile boolean late;
-        volatile boolean disconnected;
+        private final EventSet gone = fake(EventSet.class, "gone", (name, arguments) -> null);
 
         Guest() {
             EventQueue events = fake(EventQueue.class, "queue", (name, arguments) -> remove(arguments.length == 0
@@ -85,23 +85,32 @@ class GuestInvocationTest {
             });
         }
 
-        /** As JDI's queue: a queued set is returned even to an interrupted caller, which otherwise fails at once. */
+        /**
+         * As JDI's queue: a queued set is returned even to an interrupted caller, which otherwise fails at once, and
+         * every removal after the guest disconnects fails.
+         */
         private EventSet remove(long timeout) throws InterruptedException {
-            if (disconnected) {
-                throw new VMDisconnectedException();
-            } // if
             boolean interrupted = Thread.currentThread().isInterrupted();
             if (late && !interrupted) {
                 new CountDownLatch(1).await();
             } // if
             EventSet next = queue.poll();
-            if (next != null) {
-                return next;
-            } // if
-            if (Thread.interrupted()) {
+            if (next == null && Thread.interrupted()) {
                 throw new InterruptedException();
             } // if
-            return timeout == 0 ? queue.take() : queue.poll(timeout, TimeUnit.MILLISECONDS);
+            if (next == null) {
+                next = timeout == 0 ? queue.take() : queue.poll(timeout, TimeUnit.MILLISECONDS);
+            } // if
+            if (next == gone) {
+                queue.addFirst(gone);
+                throw new VMDisconnectedException();
+            } // if
+            return next;
+        }
+
+        /** Disconnects the guest: removals fail from now on. */
+        void disconnect() {
+            queue.add(gone);
         }
 
         /** Offers a set and waits until the helper has taken it and begun to apply the policy. */
@@ -443,13 +452,15 @@ class GuestInvocationTest {
         Guest late = new Guest();
         late.late = true;
         try (GuestInvocation.Scope scope = GuestInvocation.open(late.vm, IGNORE)) {
-            assertThat(call(scope, new GuestThread("main"), () -> late.disconnected = true)).isSameAs(RESULT);
+            assertThat(call(scope, new GuestThread("main"), late::disconnect)).isSameAs(RESULT);
             assertThat(call(scope, new GuestThread("main"), () -> { })).isSameAs(RESULT);
             assertThat(drainDeferred(late.vm)).isEmpty();
         } // try
+        // The helper waits for the next set during the call and sees the disconnection there.
         Guest waiting = new Guest();
         try (GuestInvocation.Scope scope = GuestInvocation.open(waiting.vm, IGNORE)) {
-            assertThat(call(scope, new GuestThread("main"), () -> waiting.disconnected = true)).isSameAs(RESULT);
+            assertThat(call(scope, new GuestThread("main"), waiting::disconnect)).isSameAs(RESULT);
+            assertThat(call(scope, new GuestThread("main"), () -> { })).isSameAs(RESULT);
             assertThat(drainDeferred(waiting.vm)).isEmpty();
         } // try
     }
