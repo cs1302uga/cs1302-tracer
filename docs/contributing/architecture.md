@@ -308,6 +308,18 @@ the job's other requests, so no identity outlives its job. Capture installs the
 static lambda text only while the field holds that object; any other value takes
 the ordinary static path.
 
+These watchpoints use the `SUSPEND_NONE` policy. A static initializer can run
+inside a guest method that trusted inspection or output flushing invokes while
+the event loop waits for the call; a suspending event would stop the invoking
+thread and stall the trace until its deadline. JDWP queues a thread's store event
+before that thread's next breakpoint, method-exit, or exception event, so the
+loop records the object before it next captures the thread. A store made during
+an invocation is recorded after the capture that made the call, which shows the
+field without the text. Dedicated loops resume once per event set, which is a
+no-op for a non-suspending set; the persistent job loop resumes after each event
+and skips events whose request suspends no thread, so a watchpoint event never
+releases threads that a later queued event suspended.
+
 `SnapshotCapture` constructs complete `ExecutionSnapshot` values from stacks, static
 fields, and a reachable heap. Dedicated and persistent execution call the same capture
 operation with suspended threads, source/input observations, and the job output owner.
@@ -329,12 +341,10 @@ interfaces. Capture preserves the inspected wrapper identity and the element arr
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
 set-specific kind. During the synchronous collection accessor call, heap inspection
-temporarily disables enabled breakpoint, method-exit, exception, and
-field-modification watchpoint requests so source capture
+temporarily disables enabled breakpoint, method-exit, and exception requests so source capture
 does not reenter the accessor and JDI can return its `InvocationException`
-without deadlocking on those requests. A static initializer that the accessor runs
-therefore stores its static lambda fields unobserved, and those fields show no
-reconstructed text. Reader observation is also paused: accessor
+without deadlocking on those requests. Static lambda watchpoints stay enabled
+because they suspend no thread. Reader observation is also paused: accessor
 reads consume guest input without updating the logical cursor, and later observed
 reads do not reliably reconstruct them. Heap inspection restores those requests in
 `finally`; initially disabled requests remain disabled. See the

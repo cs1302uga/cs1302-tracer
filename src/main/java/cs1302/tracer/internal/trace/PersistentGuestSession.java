@@ -700,7 +700,8 @@ public final class PersistentGuestSession implements AutoCloseable {
     } // setupJobRequests
 
     /**
-     * Executes the JDI event processing loop for the active job.
+     * Executes the JDI event processing loop for the active job. The guest is resumed after each handled event that
+     * suspended it; see {@link #suspendsGuest(Event)}.
      *
      * @param ctx Active job context.
      * @throws Exception On event handling error.
@@ -716,10 +717,28 @@ public final class PersistentGuestSession implements AutoCloseable {
                 if (jobComplete) {
                     break;
                 } // if
-                vm.resume();
+                if (suspendsGuest(event)) {
+                    vm.resume();
+                } // if
             } // for
         } // while
     } // executeJobEventLoop
+
+    /**
+     * Returns true when an event's request suspended guest threads that the job loop must resume. A
+     * {@link EventRequest#SUSPEND_NONE} request, such as a static lambda watchpoint, stops no thread; resuming after
+     * its event would release threads that a later, already queued suspending event stopped, so the next capture
+     * would read a running thread. Events without a request are the ones the VM raises itself, such as start, death,
+     * and disconnect; they keep the resume the loop always gave them, although the loop ends at death or disconnect
+     * before resuming and a running guest raises no start event.
+     *
+     * @param event Handled event.
+     * @return False only for an event whose request suspends no thread.
+     */
+    static boolean suspendsGuest(Event event) {
+        EventRequest request = event.request();
+        return request == null || request.suspendPolicy() != EventRequest.SUSPEND_NONE;
+    } // suspendsGuest
 
     /**
      * Dispatches a single JDI event during active job execution.

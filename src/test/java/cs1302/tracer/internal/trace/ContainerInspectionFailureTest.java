@@ -26,12 +26,6 @@ class ContainerInspectionFailureTest {
 
     private static ObjectReference container(String kind, Exception failure,
             List<com.sun.jdi.request.ExceptionRequest> requests) {
-        return container(kind, failure, requests, List.of());
-    }
-
-    private static ObjectReference container(String kind, Exception failure,
-            List<com.sun.jdi.request.ExceptionRequest> requests,
-            List<com.sun.jdi.request.ModificationWatchpointRequest> watchpoints) {
         var contract = mirror(InterfaceType.class, Map.of());
         var name = "java.util.Test" + kind;
         var type = mirror(ClassType.class, Map.of("name", name, "signature", "L" + name.replace('.', '/') + ";",
@@ -42,8 +36,7 @@ class ContainerInspectionFailureTest {
                         method.getName().equals("eventRequestManager")
                                 ? mirror(com.sun.jdi.request.EventRequestManager.class,
                                         Map.of("exceptionRequests", requests, "breakpointRequests", List.of(),
-                                                "methodExitRequests", List.of(),
-                                                "modificationWatchpointRequests", watchpoints))
+                                                "methodExitRequests", List.of()))
                                 : method.getName().equals("classesByName") && args[0].equals("java.util." + kind)
                                 ? List.of(contract) : List.of());
         var attributes = new java.util.HashMap<String, Object>(Map.of("uniqueID", 1L, "referenceType", type,
@@ -76,27 +69,6 @@ class ContainerInspectionFailureTest {
         var object = container("Collection", failure, List.of(enabled, disabled));
         if (mode.equals("disconnect")) assertThatThrownBy(() -> inspect(object)).isSameAs(failure);
         else assertThat(inspect(object)).isEqualTo(new TraceValue.Object("java.util.TestCollection", List.of()));
-        assertThat(calls).containsExactly("disable", "enable");
-    }
-
-    /**
-     * A static initializer that the accessor triggers would otherwise suspend the invoking thread on a static lambda
-     * identity watchpoint while the event consumer waits for this call.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void collectionInvocationPausesStaticLambdaWatchpoints(boolean throwing) {
-        var calls = new java.util.ArrayList<String>();
-        var requestType = com.sun.jdi.request.ModificationWatchpointRequest.class;
-        var watchpoint = (com.sun.jdi.request.ModificationWatchpointRequest) Proxy.newProxyInstance(
-                requestType.getClassLoader(), new Class<?>[] {requestType}, (self, method, args) -> {
-                    if (method.getName().equals("isEnabled")) return true;
-                    calls.add(method.getName());
-                    return null;
-                });
-        Exception failure = throwing ? new InvocationException(mirror(ObjectReference.class, Map.of())) : null;
-        var object = container("Collection", failure, List.of(), List.of(watchpoint));
-        assertThat(inspect(object)).isEqualTo(new TraceValue.Object("java.util.TestCollection", List.of()));
         assertThat(calls).containsExactly("disable", "enable");
     }
 

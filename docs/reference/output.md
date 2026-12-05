@@ -260,9 +260,13 @@ constructors, and nested, local, or anonymous class bodies do not count, because
 they run in other methods. Method-reference initializers, such as
 `Integer::compareTo`, are not reconstructed either.
 
-If a [trusted inspection](../explanation/inspection-policies.md) collection accessor call is what
-initializes the declaring class, the store is not observed: watchpoints are paused
-for that call, like breakpoints, and such a field shows no reconstructed text.
+The watchpoints never pause the guest program. Under
+[trusted inspection](../explanation/inspection-policies.md), capturing a step can
+call guest methods, such as a collection's `toArray`, a map's `entrySet`, or an
+overridden `Color.getRGB` or `PrintStream.flush`. If such a call is what
+initializes the declaring class, the step being captured shows the field without
+reconstructed text, and later steps show the text while the field holds its
+initializer's object.
 HotSpot JDKs, including the Java 21 and 25 releases that CI exercises, support
 these watchpoints; a JVM without them would show these fields as ordinary heap
 objects.

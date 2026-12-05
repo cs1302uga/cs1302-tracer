@@ -83,9 +83,14 @@ class StaticLambdaOriginsTest {
         }
     }
 
+    /**
+     * A stateful watchpoint request. Disabling a disabled request fails, as JDI fails for a deleted one, so a test
+     * detects an event handled after its request was disabled or deleted.
+     */
     private static ModificationWatchpointRequest request(Field field) {
         Map<Object, Object> properties = new HashMap<>();
         boolean[] enabled = { false };
+        int[] policy = { EventRequest.SUSPEND_ALL };
         return (ModificationWatchpointRequest) Proxy.newProxyInstance(
                 ModificationWatchpointRequest.class.getClassLoader(),
                 new Class<?>[] { ModificationWatchpointRequest.class }, (self, method, arguments) -> {
@@ -102,8 +107,18 @@ class StaticLambdaOriginsTest {
                         return null;
                     }
                     case "disable" -> {
+                        if (!enabled[0]) {
+                            throw new com.sun.jdi.request.InvalidRequestStateException("deleted");
+                        } // if
                         enabled[0] = false;
                         return null;
+                    }
+                    case "setSuspendPolicy" -> {
+                        policy[0] = (Integer) arguments[0];
+                        return null;
+                    }
+                    case "suspendPolicy" -> {
+                        return policy[0];
                     }
                     case "isEnabled" -> {
                         return enabled[0];
@@ -170,6 +185,8 @@ class StaticLambdaOriginsTest {
         List<EventRequest> requests = StaticLambdaOrigins.watch(guest.vm, main, ANALYSIS);
         assertThat(requests).containsExactlyElementsOf(guest.requests).hasSize(1);
         assertThat(requests.getFirst().isEnabled()).isTrue();
+        assertThat(requests.getFirst().suspendPolicy()).as("a store must never stop a guest call")
+                .isEqualTo(EventRequest.SUSPEND_NONE);
         assertThat(((ModificationWatchpointRequest) requests.getFirst()).field()).isSameAs(f);
     }
 
@@ -215,5 +232,11 @@ class StaticLambdaOriginsTest {
                 .as("another field's request has its own origin").isFalse();
         assertThat(StaticLambdaOrigins.holdsInitializer(guest.field(main), initializer))
                 .as("an unwatched field").isFalse();
+
+        // Without suspension, another store can be queued before the request is disabled; it changes nothing, and
+        // the disabled (possibly deleted) request is not disabled again.
+        StaticLambdaOrigins.record(store(watch, f, location(main, true, 3), later));
+        assertThat(StaticLambdaOrigins.holdsInitializer(f, initializer)).isTrue();
+        assertThat(StaticLambdaOrigins.holdsInitializer(f, later)).isFalse();
     }
 }

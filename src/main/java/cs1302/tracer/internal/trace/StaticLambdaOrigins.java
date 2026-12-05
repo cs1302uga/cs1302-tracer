@@ -28,15 +28,26 @@ import java.util.Map;
  * keeps as a property before it is disabled, so later stores raise no events. javac attributes that store to the
  * declarator's first line. Stores by other methods or classes have other locations, and source analysis declines to
  * reconstruct a field that its type also assigns on a declarator line in code that may run in the static initializer,
- * so no other static initializer store can be mistaken for the initializer's. Requests use the default
- * {@code SUSPEND_ALL} policy that the event loops' resume handling expects; trusted collection inspection therefore
- * disables them during its guest accessor call, and a static initializer run by that call is not recorded.
+ * so no other static initializer store can be mistaken for the initializer's.
+ *
+ * <p>Watchpoints use {@link EventRequest#SUSPEND_NONE}: the storing thread never stops for them. A static initializer
+ * can run inside a guest method that heap inspection or output flushing invokes while the event loop waits for that
+ * call to return; a suspending watchpoint would stop the invoking thread there and stall the trace. JDWP queues a
+ * thread's events in the order that thread raises them, and a store's event precedes the storing thread's next
+ * breakpoint, method-exit, or exception event, so the event loop records the object before it captures that thread
+ * again. A store made inside such an invocation is recorded when the loop next takes events, after the capture that
+ * made the call. Until the loop has taken a store's event, as in that capture or in a capture of another thread that
+ * raced the store, the field is captured as an ordinary static without the text, never with text on another object.
+ * Event loops resume guest threads only for events that suspended them.
  *
  * <p>The recorded object is held by the job's watchpoint request, so its lifetime is the job's. A dedicated guest
  * discards it with the VM, and a persistent guest deletes it with the job's other event requests; a later job
- * prepares new classes and records its own objects. Without field-modification watchpoints nothing is recorded, and
- * no static lambda text is installed: showing the initializer text on an unverified object is the defect this class
- * prevents. Method-reference initializers are not reconstructed, so they are never watched.
+ * prepares new classes and records its own objects. A request that is already disabled or deleted ignores events
+ * still queued for it. Matching compares JDWP object IDs, which the guest never reuses; the request keeps its mirror,
+ * so the ID stays assigned to the initializer's object for the job even after the guest collects that object, and a
+ * collected initializer object never matches a later value. Without field-modification watchpoints nothing is
+ * recorded, and no static lambda text is installed: showing the initializer text on an unverified object is the
+ * defect this class prevents. Method-reference initializers are not reconstructed, so they are never watched.
  */
 final class StaticLambdaOrigins {
 
@@ -51,8 +62,8 @@ final class StaticLambdaOrigins {
 
     /**
      * Watches the static fields of a newly prepared submitted class whose lambda initializers source analysis
-     * reconstructed. Call before the class's static initializer can run, such as while its class-prepare event holds
-     * the guest suspended.
+     * reconstructed, with requests that suspend no thread. Call before the class's static initializer can run, such as
+     * while its class-prepare event holds the guest suspended.
      *
      * @param vm Guest VM.
      * @param type Newly prepared submitted class.
@@ -72,6 +83,7 @@ final class StaticLambdaOrigins {
                 ModificationWatchpointRequest request = vm.eventRequestManager()
                         .createModificationWatchpointRequest(field);
                 request.putProperty(INITIALIZER, initializer);
+                request.setSuspendPolicy(EventRequest.SUSPEND_NONE);
                 request.enable();
                 requests.add(request);
             } // if
@@ -81,14 +93,16 @@ final class StaticLambdaOrigins {
 
     /**
      * Records the initializer's object when a watched store is the field initializer's own store, then disables the
-     * request. Other stores leave the request waiting. Events from requests that {@link #watch} did not create are
-     * ignored.
+     * request. Other stores leave the request waiting. Events from requests that {@link #watch} did not create, and
+     * events still queued for a request that has since been disabled or deleted, are ignored; a deleted request
+     * cannot be disabled again.
      *
      * @param event Field-modification event.
      */
     static void record(ModificationWatchpointEvent event) {
         EventRequest request = event.request();
-        if (!(request.getProperty(INITIALIZER) instanceof SourceAnalysis.StaticLambda initializer)) {
+        if (!(request.getProperty(INITIALIZER) instanceof SourceAnalysis.StaticLambda initializer)
+                || !request.isEnabled()) {
             return;
         } // if
         Location location = event.location();

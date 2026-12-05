@@ -360,6 +360,7 @@ public class DebugTraceHelper {
 
             } // for
             if (events instanceof com.sun.jdi.event.EventSet set && !endEventLoop) {
+                // A set of SUSPEND_NONE events, such as static lambda watchpoints, resumes nothing.
                 set.resume();
             } // if
         } // while
@@ -939,6 +940,7 @@ public class DebugTraceHelper {
                 } // if
             } // for
             if (events instanceof com.sun.jdi.event.EventSet set && !endEventLoop) {
+                // A set of SUSPEND_NONE events, such as static lambda watchpoints, resumes nothing.
                 set.resume();
             } // if
         } // while

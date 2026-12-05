@@ -452,6 +452,67 @@ class PersistentGuestSessionEventTest {
         } // try
     } // testExecuteJobEventLoop
 
+    private static EventRequest requestWithPolicy(int policy) {
+        return mirror(com.sun.jdi.request.ModificationWatchpointRequest.class, Map.of("suspendPolicy", policy));
+    }
+
+    @Test
+    @DisplayName("only events whose request suspends threads, or that have no request, are resumed")
+    void suspendsGuestFollowsTheRequestPolicy() {
+        assertThat(PersistentGuestSession.suspendsGuest(mirror(VMStartEvent.class, Map.of()))).isTrue();
+        assertThat(PersistentGuestSession.suspendsGuest(mirror(BreakpointEvent.class,
+                Map.of("request", requestWithPolicy(EventRequest.SUSPEND_ALL))))).isTrue();
+        assertThat(PersistentGuestSession.suspendsGuest(mirror(BreakpointEvent.class,
+                Map.of("request", requestWithPolicy(EventRequest.SUSPEND_EVENT_THREAD))))).isTrue();
+        assertThat(PersistentGuestSession.suspendsGuest(mirror(com.sun.jdi.event.ModificationWatchpointEvent.class,
+                Map.of("request", requestWithPolicy(EventRequest.SUSPEND_NONE))))).isFalse();
+    } // suspendsGuestFollowsTheRequestPolicy
+
+    @Test
+    @DisplayName("executeJobEventLoop never resumes the guest for a non-suspending event")
+    void executeJobEventLoopResumesOnlyForSuspendingEvents() throws Exception {
+        Location readyLoc = location("cs1302.tracer.internal.guest.GuestHarness", 69);
+        Location completedLoc = location("cs1302.tracer.internal.guest.GuestHarness", 79);
+        var proc = new FakeProcess(true);
+        // A static lambda watchpoint event, queued before a breakpoint that has already suspended the guest: resuming
+        // after the watchpoint would release the breakpoint's thread before its capture.
+        var watch = mirror(com.sun.jdi.event.ModificationWatchpointEvent.class,
+                Map.of("request", requestWithPolicy(EventRequest.SUSPEND_NONE)));
+        var foreignBreakpoint = mirror(BreakpointEvent.class, Map.of("location", location("Foreign", 3), "request",
+                requestWithPolicy(EventRequest.SUSPEND_ALL)));
+        var vmStart = mirror(VMStartEvent.class, Map.of());
+        var completed = mirror(BreakpointEvent.class, Map.of("location", completedLoc));
+        var eventSets = new ArrayList<EventSet>(List.of(
+                mirror(EventSet.class, Map.of("iterator", List.<Event>of(watch).iterator())),
+                mirror(EventSet.class, Map.of("iterator", List.<Event>of(foreignBreakpoint).iterator())),
+                mirror(EventSet.class, Map.of("iterator", List.<Event>of(watch, vmStart).iterator())),
+                mirror(EventSet.class, Map.of("iterator", List.<Event>of(completed).iterator()))));
+        var queue = (EventQueue) java.lang.reflect.Proxy.newProxyInstance(EventQueue.class.getClassLoader(),
+                new Class<?>[] { EventQueue.class }, (self, m, args) -> eventSets.isEmpty() ? null
+                    : eventSets.removeFirst());
+        List<String> resumes = new ArrayList<>();
+        var delegate = mirror(VirtualMachine.class, Map.of("process", proc, "eventQueue", queue, "classesByName",
+                List.of()));
+        var vm = (VirtualMachine) java.lang.reflect.Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
+                new Class<?>[] { VirtualMachine.class }, (self, m, args) -> {
+                    if (m.getName().equals("resume")) {
+                        resumes.add("resume");
+                        return null;
+                    } // if
+                    return m.invoke(delegate, args);
+                });
+        PersistentGuestSession session = createMockSession(vm, readyLoc, completedLoc, proc);
+        CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Student"), "Student");
+        var ctx = new PersistentGuestSession.JobContext(cr, List.of(), SourceAnalysis.empty(),
+                new InputObservation(""), (line, snap) -> { }, new ArrayList<>(), new HashSet<>(),
+                new AtomicReference<>(), jobOutput(session), true, false);
+
+        session.executeJobEventLoop(ctx);
+
+        assertThat(eventSets).isEmpty();
+        assertThat(resumes).as("the breakpoint and the request-less start event; never a watchpoint").hasSize(2);
+    } // executeJobEventLoopResumesOnlyForSuspendingEvents
+
     @Test
     @DisplayName("isAlive and setAlive verify process lifecycle")
     void testIsAlive() {

@@ -157,9 +157,12 @@ None so far.
   so consecutive jobs on a reusable guest do not share it. A static field whose
   name its declaring type also assigns on one of its declarator's lines, in code
   that may run in the static initializer, is no longer reconstructed, because its
-  initializer's store cannot be told apart. Trusted collection inspection pauses
-  the watchpoints during its accessor call, as it pauses breakpoints, so a static
-  initializer that the call runs is not observed and its fields show no body.
+  initializer's store cannot be told apart. The watchpoints never pause the guest,
+  so a static initializer that trusted inspection runs inside a guest call, such as
+  a collection's `toArray`, a map's `entrySet`, or an overridden `Color.getRGB` or
+  `PrintStream.flush`, neither stalls the trace nor loses the store: the step whose
+  capture made the call shows the field without its body, and later steps show it
+  while the field keeps that object.
   This applies to the CLI and to Java API and batch jobs on dedicated and reusable
   guests, in final-state, selected-breakpoint, chronological, and multithread
   capture, under both inspection policies, and to both formats (Python Tutor
