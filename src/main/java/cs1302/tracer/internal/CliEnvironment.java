@@ -15,7 +15,11 @@ import java.util.regex.Pattern;
 /** Validates the selected CLI tools without changing the running JVM or library callers. */
 final class CliEnvironment {
 
-    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
+    /**
+     * Per-probe limit. A cold JVM start on a heavily loaded CI runner or lab machine can exceed several seconds;
+     * a tool that hangs still fails.
+     */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(30);
     private static final int OUTPUT_LIMIT = 65536;
     private static final String REMEDY = " Set JAVA_HOME to a full stable JDK 21 or later, or unset it and put"
         + " that JDK's bin directory first on PATH.";

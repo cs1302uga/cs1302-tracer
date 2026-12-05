@@ -430,12 +430,14 @@ authoritative: both `bin/java` and `bin/javac` must exist and be executable
 (`java.exe` and `javac.exe` on Windows). An invalid selection never falls back to
 `PATH`. Without `JAVA_HOME`, both executables must be found on `PATH`.
 
-Both tools' version probes must succeed within five seconds each. Their complete
-release numbers must match (for example, `25.0.4.1` differs from `25.0.4`); vendor
-wording and build metadata are ignored. Only stable releases of JDK 21 or later
-are accepted. Early-access and other prerelease versions, unreadable version
-output, failed probes, and timeouts are errors. CI tests JDK 21 and 25; accepting a
-newer stable JDK does not mean that every newer release has been tested.
+Both tools' version probes must succeed within thirty seconds each, which allows
+for a cold JVM start on a heavily loaded machine; a tool that hangs fails at that
+limit. Their complete release numbers must match (for example, `25.0.4.1` differs
+from `25.0.4`); vendor wording and build metadata are ignored. Only stable
+releases of JDK 21 or later are accepted. Early-access and other prerelease
+versions, unreadable version output, failed probes, and timeouts are errors. CI
+tests JDK 21 and 25; accepting a newer stable JDK does not mean that every newer
+release has been tested.
 
 The running JDK must also be the selected JDK, accounting for symlinks and equivalent
 paths. This matters for direct `java -jar` invocation: setting `JAVA_HOME` does not
