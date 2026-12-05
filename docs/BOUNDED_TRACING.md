@@ -134,6 +134,10 @@ budgets. Field-only inspection retains raw traversal for these objects.
 `FIELDS` avoids these method invocations. Objects, including collections and
 wrappers, are inspected through fields; arrays, strings, and colors retain dedicated
 representations. Colors are read from fields without invoking `getRGB`.
+Class objects, class loaders and their subclasses, modules, and module layers are
+not traversed: each becomes a heap entry with its runtime type and no fields, which
+counts one heap object and no elements. Their fields would otherwise reach the
+JDK module graph, thousands of objects, from any reachable instance.
 Collection internals vary by JDK and are not promised to match
 TRUSTED collection presentation. A diagnostic describes this policy in the result.
 Only bytes already emitted to the OS pipes can be captured: guest buffers are not

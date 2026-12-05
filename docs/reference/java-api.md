@@ -119,7 +119,8 @@ can return a completed outcome with an empty step sequence and no diagnostic.
 `InspectionPolicy.TRUSTED` can invoke guest methods for specialized collection,
 map, wrapper, and stream inspection. `FIELDS` reads ordinary objects through fields
 and avoids inspection-time method calls; arrays, strings, and `java.awt.Color` retain dedicated
-representations. Neither policy isolates guest code. `TypeStyle.FQN` preserves
+representations, and class objects, class loaders, modules, and module layers are captured
+without fields. Neither policy isolates guest code. `TypeStyle.FQN` preserves
 qualified type labels; `SIMPLE` removes dotted prefixes for presentation without
 resolving Java types. Both settings also apply to the return and parameter types
 in [reconstructed lambda signatures](output.md#lambda-implementation-types),

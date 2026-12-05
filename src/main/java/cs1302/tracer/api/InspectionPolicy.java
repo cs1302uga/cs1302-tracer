@@ -28,7 +28,9 @@ public enum InspectionPolicy {
      * Arrays, strings, and {@code java.awt.Color} retain dedicated representations. Source discovery uses only
      * submitted sources, and guest buffers are not flushed through method invocation.
      * Collection implementation fields can therefore appear instead of the specialized logical
-     * contents produced by {@link #TRUSTED} inspection.
+     * contents produced by {@link #TRUSTED} inspection. Instances of {@link Class}, {@link ClassLoader} and its
+     * subclasses, {@link Module}, and {@link ModuleLayer} are captured with their runtime type and no fields, as
+     * {@link #TRUSTED} captures JDK platform objects, so capture does not traverse the JDK module graph.
      */
     FIELDS
 
