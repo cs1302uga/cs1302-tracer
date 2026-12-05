@@ -256,7 +256,7 @@ class DebuggerFailureTest {
         assertThat(fields).isEmpty();
         var field = mirror(Field.class, Map.of("isStatic", true, "name", "x"));
         var type = mirror(ReferenceType.class,
-                Map.of("name", "C", "allFields", List.of(field), "getValue", unsupported));
+                Map.of("name", "C", "fields", List.of(field), "getValue", unsupported));
         SourceAnalysis source = SourceAnalysis.from(
                 java.util.Arrays.asList((com.github.javaparser.ast.CompilationUnit) null));
         assertThat((List<?>) captureCall("collectStatics", new Class<?>[] { Iterable.class, SourceAnalysis.class,

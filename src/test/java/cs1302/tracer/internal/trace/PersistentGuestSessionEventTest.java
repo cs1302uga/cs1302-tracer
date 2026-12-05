@@ -165,8 +165,8 @@ class PersistentGuestSessionEventTest {
         assertThat(session.dispatchJobEvent(cpeForeign, ctx, recorded)).isFalse();
 
         // 2. ClassPrepareEvent for student class
-        var studentRef = mirror(ReferenceType.class,
-                Map.of("name", "Student", "allFields", List.of(), "locationsOfLine", List.of(location("Student", 10))));
+        var studentRef = mirror(ReferenceType.class, Map.of("name", "Student", "fields", List.of(), "allFields",
+                List.of(), "locationsOfLine", List.of(location("Student", 10))));
         var cpeStudent = mirror(ClassPrepareEvent.class, Map.of("referenceType", studentRef));
         assertThat(session.dispatchJobEvent(cpeStudent, ctx, recorded)).isFalse();
         assertThat(ctx.loadedClasses()).contains(studentRef);

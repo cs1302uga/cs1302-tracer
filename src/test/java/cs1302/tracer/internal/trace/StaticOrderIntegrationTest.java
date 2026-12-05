@@ -48,9 +48,9 @@ class StaticOrderIntegrationTest {
         } // try
     }
 
-    private static final List<String> EXPECTED = List.of("PayPal.LABEL", "PayPal.FEE_PERCENTAGE",
-            "PaymentProcessor.FEE_PERCENTAGE", "StaticOrder.counter", "StaticOrder$Alpha.A", "StaticOrder$Zeta.Z",
-            "Visa.NETWORK", "Visa.FEE_PERCENTAGE");
+    /** {@code FEE_PERCENTAGE} is listed only under its declaring class, not under {@code PayPal} or {@code Visa}. */
+    static final List<String> EXPECTED = List.of("PayPal.LABEL", "PaymentProcessor.FEE_PERCENTAGE",
+            "StaticOrder.counter", "StaticOrder$Alpha.A", "StaticOrder$Zeta.Z", "Visa.NETWORK");
 
     /** Prepares Zed before Ark, so prepare order is the reverse of the documented order. */
     private static final String OTHER_SOURCE = """
@@ -80,12 +80,17 @@ class StaticOrderIntegrationTest {
         return trace.getAsJsonArray(format == TraceFormat.MODERN ? "steps" : "trace");
     }
 
-    private static List<String> staticNames(JsonElement step, TraceFormat format) {
+    /**
+     * Returns one step's static names. Every caller also checks that the names are unique and, for Python Tutor, that
+     * {@code globals} and {@code globals_attrs} have the same keys in the same order, so no value is lost.
+     */
+    static List<String> staticNames(JsonElement step, TraceFormat format) {
         JsonObject object = step.getAsJsonObject();
         List<String> names = new ArrayList<>();
         if (format == TraceFormat.MODERN) {
             object.getAsJsonArray("statics")
                     .forEach(variable -> names.add(variable.getAsJsonObject().get("name").getAsString()));
+            assertThat(names).as("unique static names").doesNotHaveDuplicates();
             return names;
         } // if
         object.getAsJsonArray("ordered_globals").forEach(name -> names.add(name.getAsString()));
@@ -95,6 +100,7 @@ class StaticOrderIntegrationTest {
             assertThat(List.copyOf(object.getAsJsonObject("globals_attrs").keySet())).as("globals_attrs key order")
                     .containsExactlyElementsOf(names);
         } // if
+        assertThat(names).as("unique static names").doesNotHaveDuplicates();
         return names;
     }
 
@@ -164,7 +170,7 @@ class StaticOrderIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
-    void inheritedStaticsFollowOwnFieldsInJdiTraversalOrder(TraceFormat format) {
+    void supertypeStaticsAppearOnlyUnderTheirDeclaringType(TraceFormat format) {
         String source = """
                 public class Walk {
                     public static void main(String[] args) {
@@ -181,37 +187,7 @@ class StaticOrderIntegrationTest {
                 }
                 """;
         var trace = trace(TraceRequest.builder(source).format(format).build());
-        assertThat(lastStatics(trace, format)).containsExactly("Base.BASE", "Leaf.OWN", "Leaf.SECOND", "Leaf.BASE",
-                "Leaf.SIDES", "Shape.SIDES");
-    }
-
-    @Test
-    void hiddenStaticsKeepDuplicateNamesAndPythonTutorKeepsTheLaterValue() {
-        String source = """
-                public class Hide {
-                    public static void main(String[] args) {
-                        System.out.println(Child.X);
-                    }
-                }
-                class Base { static int X = 1; }
-                class Child extends Base { static int X = 2; }
-                """;
-        var modern = trace(TraceRequest.builder(source).format(TraceFormat.MODERN).build());
-        JsonArray modernSteps = steps(modern, TraceFormat.MODERN);
-        List<String> values = new ArrayList<>();
-        modernSteps.get(modernSteps.size() - 1).getAsJsonObject().getAsJsonArray("statics")
-                .forEach(variable -> values.add(variable.getAsJsonObject().get("name").getAsString() + "="
-                        + variable.getAsJsonObject().get("value").getAsString()));
-        assertThat(values).containsExactly("Base.X=1", "Child.X=2", "Child.X=1");
-
-        var pytutor = trace(TraceRequest.builder(source).format(TraceFormat.PYTUTOR).build());
-        JsonArray pytutorSteps = steps(pytutor, TraceFormat.PYTUTOR);
-        JsonObject last = pytutorSteps.get(pytutorSteps.size() - 1).getAsJsonObject();
-        List<String> ordered = new ArrayList<>();
-        last.getAsJsonArray("ordered_globals").forEach(name -> ordered.add(name.getAsString()));
-        assertThat(ordered).containsExactly("Base.X", "Child.X", "Child.X");
-        assertThat(List.copyOf(last.getAsJsonObject("globals").keySet())).containsExactly("Base.X", "Child.X");
-        assertThat(last.getAsJsonObject("globals").get("Child.X").getAsInt()).isEqualTo(1);
+        assertThat(lastStatics(trace, format)).containsExactly("Base.BASE", "Leaf.OWN", "Leaf.SECOND", "Shape.SIDES");
     }
 
     private static List<String> staticRecords(JsonObject result, TraceFormat format) {

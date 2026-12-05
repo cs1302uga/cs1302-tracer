@@ -322,7 +322,7 @@ that key presence alone identifies a mode.
 | `event` | String | `step_line` for single-stack snapshots, including main exit and terminal exceptions. Multithread capture adds the [thread event labels](#opt-in-thread-capture). |
 | `method` | String | Top captured frame's method name, or an empty string when there is no captured frame. |
 | `callStack` | Array of frames | Captured event-thread stack, bottommost frame first and topmost last. |
-| `statics` | Array of variables | Captured static fields in [static field order](#static-field-order); this is not every static field in the JVM. |
+| `statics` | Array of variables | Static fields declared by submitted classes, each listed once in [static field order](#static-field-order); this is not every static field in the JVM. |
 | `heap` | Object keyed by identity string | Captured reachable objects. A reference `{"ref": 49}` selects `heap["49"]` in that step; IDs are opaque and not stable across runs. |
 | `stdout`, `stderr` | Strings | Captured guest streams, with [mode-specific cumulative output](#input-and-output-observations). |
 | `stdinConsumed` | String | Observed consumed prefix of guest input, subject to the [reader-observation boundary](#input-and-output-observations). |
@@ -361,56 +361,61 @@ envelope, Java, and batch JSON include `"value": null`. Null elements in an arra
 ### Static field order
 
 A captured static field's name is `<binary class name>.<field name>`, such as
-`Main.count`, `Main$Inner.LIMIT`, or `cs1302.shop.Visa.NETWORK`. The binary class
-name is the form `Class.getName()` returns. Both formats list a step's static
-fields in the same order: modern `statics`, and Python Tutor `ordered_globals`,
-`globals`, and `globals_attrs`.
+`Main.count`, `Main$Inner.LIMIT`, or `cs1302.shop.Visa.NETWORK`. The class is the
+one that declares the field, and its binary name is the form `Class.getName()`
+returns. Splitting a name at its last `.` recovers the class and the field;
+`--type-style` does not affect names. Both formats list a step's static fields in
+the same order: modern `statics`, and Python Tutor `ordered_globals`, `globals`,
+and `globals_attrs`.
 
 1. Classes are sorted by binary name. Names are compared by UTF-16 code units,
    as `String.compareTo` does, so the order is case-sensitive and independent of
    locale. For example, `PayPal` precedes `PaymentProcessor` and uppercase `Zulu`
    precedes `apple`. A nested class follows its outer class (`Main`, `Main$Alpha`,
    `MainB`), and numeric suffixes compare as text (`Main$1`, `Main$10`, `Main$2`).
-2. Within one class, the class's own static fields come first, in class-file
-   order. For javac output this matches source declaration order. Static fields
-   declared by its supertypes follow, in the order the JDK debugger interface's
-   `allFields()` reports them. Current JDKs list the superclass hierarchy before
-   directly implemented interfaces.
+2. Within one class, its static fields follow class-file order. For javac output
+   this matches source declaration order.
 
-Each captured class also lists the static fields its supertypes declare, under
-the class's own name. If `Visa` and `PayPal` extend `PaymentProcessor`, one
-`PaymentProcessor.FEE_PERCENTAGE` field produces `PayPal.FEE_PERCENTAGE`,
-`PaymentProcessor.FEE_PERCENTAGE`, and `Visa.FEE_PERCENTAGE`, in that order. All
-three entries refer to the same field. A supertype gets entries under its own name
-only when it is a submitted class.
+Each static field is one storage location and is listed once, under the class
+that declares it. A subclass does not repeat the static fields of its supertypes.
+If `Visa` and `PayPal` extend `PaymentProcessor`, the one field appears only as
+`PaymentProcessor.FEE_PERCENTAGE`, although Java code can also read it as
+`Visa.FEE_PERCENTAGE`. A field that hides a supertype field of the same name is a
+separate field, so `Base.X` and `Child.X` are separate entries. An interface's
+constants are listed under the interface; a class that implements two interfaces
+with same-named constants, such as `I1.K` and `I2.K`, has no entry of its own for
+them. Synthetic static fields that javac generates, such as an enum's `$VALUES` or
+`$assertionsDisabled`, are listed under the class that declares them.
 
-Supertype fields include private and hidden fields that Java code cannot reach
-through the subclass. In single-stack capture, a submitted class that extends a
-JDK or binary-dependency class also lists that class's static fields. For example,
-`class MyEx extends Exception` lists the private statics of `Exception` and
-`Throwable` under `MyEx`. Which fields appear depends on the JDK version.
-[Multithread capture](#opt-in-thread-capture) lists only fields declared by
-submitted classes.
+Only submitted classes are captured. Static fields declared by JDK classes or by
+[binary dependencies](cli.md#binary-dependencies) are never listed, even when a submitted class
+extends or implements them: `class MyEx extends Exception` lists only the static
+fields `MyEx` itself declares. Single-stack and
+[multithread capture](#opt-in-thread-capture) list the same fields.
 
 The order covers the classes the guest program has prepared when a step is
 captured. Which classes those are follows execution, so earlier steps can list
 fewer classes. A newly prepared class's fields appear at its sorted position,
 not at the end of the list. In a multithreaded program, which classes have been
-prepared at a given step can depend on the thread schedule.
+prepared at a given step can depend on the thread schedule. A class can be
+prepared before it is initialized, for example as a supertype or superinterface
+of a prepared class; its static fields then show their default values, except
+compile-time constants such as an interface's `int K = 1;`, which current JDKs set
+when the class is prepared. Reading
+an inherited field through a subclass, such as `Visa.FEE_PERCENTAGE`, need not
+prepare that subclass.
 
-Names are not guaranteed to be unique. Two entries share a name when a class's
-static field hides a supertype's static field of the same name, when two
-supertypes declare same-named static fields, such as the private
-`serialVersionUID` fields of `Exception` and `Throwable`, or when a class inherits
-same-named constants from two interfaces. Python Tutor `ordered_globals` then
-repeats the name. `globals` and `globals_attrs` keep one key at the first entry's
-position, holding the later entry's value.
+Within a step, names are unique, so Python Tutor `ordered_globals`, `globals`,
+and `globals_attrs` have the same keys in the same order. The one exception
+follows.
 
 On a dedicated guest, guest code can define a submitted class again in its own
 class loader. Entries for two classes with the same binary name keep the order in
-which the classes were prepared, which is not guaranteed. A persistent batch guest
-captures only classes from the job's own class loader, so it omits the second
-definition.
+which the classes were prepared, which is not guaranteed, and their fields share
+names. Python Tutor `ordered_globals` then repeats each shared name, while
+`globals` and `globals_attrs` keep one key at the first entry's position, holding
+the later entry's value. A persistent batch guest captures only classes from the
+job's own class loader, so it omits the second definition.
 
 This order applies only to the list of static fields. Values are not
 reordered: a set's elements keep the order its `toArray()` returns, as described
@@ -759,7 +764,8 @@ metadata such as `locals_attrs` and `heap_attrs` preserves Java type information
 
 Static fields use `globals` for values, `globals_attrs` for type and finality
 metadata, and `ordered_globals` for names. All three follow the
-[static field order](#static-field-order).
+[static field order](#static-field-order), and each name appears once except in
+the redefinition case that section describes.
 
 A visible null reference local has an explicit JSON null in `encoded_locals`,
 such as `"label": null`. Its name remains in `ordered_varnames`, with its type and
