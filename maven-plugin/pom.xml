@@ -215,10 +215,13 @@
         <artifactId>maven-checkstyle-plugin</artifactId>
         <configuration>
           <!--
-            The repository root is a resource directory for LICENSE, so resource checks
-            also see the Maven Release Plugin's generated state, which is not authored.
+            The only resource directory is the repository root, used to package LICENSE.
+            Resource checks would scan every properties file under it, including generated
+            state such as release.properties and the resolver status files Maven writes in
+            target/launcher-repository after a failed download. The launcher has no authored
+            resources; the tracer build checks its own.
           -->
-          <resourceExcludes>release.properties</resourceExcludes>
+          <includeResources>false</includeResources>
           <configLocation>${tracer.root}/src/main/resources/cs1302_checks_extended.xml</configLocation>
         </configuration>
         <executions>

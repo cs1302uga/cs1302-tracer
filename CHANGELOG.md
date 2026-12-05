@@ -57,6 +57,18 @@ None so far.
   tests also get the two JUnit BOMs their graph imports from that repository.
   Build and CI only; no Java API, CLI, or output changes.
 
+- **Checkstyle resource scope:** Checkstyle no longer fails the build on
+  properties files Maven generates under `target/`. Both builds use the repository
+  root as a resource directory to package `LICENSE`, so resource checks scanned
+  every properties file beneath it. When a download failed, Maven wrote a resolver
+  status file with long lines under `target/launcher-repository/.meta`, and the
+  line-length rule failed the launcher build; this failed a Windows CI job for
+  [#77](https://github.com/cs1302uga/cs1302-tracer/pull/77), and a later build
+  without `clean` would fail the tracer build too. The tracer build now excludes
+  `target/` along with `release.properties` and still checks its authored
+  resources; the launcher build, which has no authored resources, checks only its
+  Java sources. Build only; no Java API, CLI, or output changes.
+
 - **Static lambda reconstruction**
   ([#59](https://github.com/cs1302uga/cs1302-tracer/issues/59)): static fields
   initialized with lambdas now show their source body when declared in enums,
