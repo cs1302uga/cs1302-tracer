@@ -263,8 +263,8 @@ class TraceSessionLifecycleTest {
             session.awaitGuestExit();
             process.destroyForcibly(); // DebugTraceHelper.cleanupVm
             var result = session.result("modern", null, null);
-            assertThat(process.requestedWait).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
             assertThat(result.counters()).containsEntry("guestExitCode", (long) code);
+            assertThat(process.requestedWait).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
             if (code == 0) {
                 assertThat(result.status()).isEqualTo("completed");
                 assertThat(result.complete()).isTrue();
