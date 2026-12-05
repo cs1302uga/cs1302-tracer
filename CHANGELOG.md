@@ -52,7 +52,8 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   New releases publish both signed artifact families in a frozen Central bundle;
   older releases retain their original library-only publication contract.
   Interrupted launcher cleanup waits for the CLI child to exit before returning,
-  allowing Windows callers to remove redirected output files immediately.
+  so the child no longer holds redirected output files. On Windows, another
+  process such as a malware scanner can still hold a new file briefly.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/ed3cce927d7be5352b7580a51cc292a743eaa1e2).
 
 - **Static field order:** captured static fields now follow a
@@ -68,6 +69,12 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   metadata, capture scope, and JSON structure are unchanged, and guest collection
   order is not affected. No Java API or CLI changes.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718).
+
+- **Test stability:** the primitive-binary snapshot-limit test no longer races a
+  10-second tracing deadline on slow CI runners, and the launcher interruption test
+  retries removing redirected output files that another Windows process can briefly
+  hold. It still requires the CLI child to have exited. Tests only; no Java API,
+  CLI, or output changes.
 
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.

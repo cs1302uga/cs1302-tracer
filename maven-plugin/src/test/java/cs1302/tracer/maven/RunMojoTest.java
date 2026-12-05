@@ -70,8 +70,10 @@ class RunMojoTest {
             owner.join(10000);
             assertFalse(owner.isAlive());
             assertInstanceOf(MojoExecutionException.class, failure.get());
-            Files.delete(directory.resolve("stdout"));
-            Files.delete(directory.resolve("stderr"));
+            assertFalse(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false),
+                "launcher cleanup must return only after the child exits");
+            deleteReleasedFile(directory.resolve("stdout"));
+            deleteReleasedFile(directory.resolve("stderr"));
             assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
                 while (ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false)) {
                     Thread.sleep(20);
@@ -113,6 +115,25 @@ class RunMojoTest {
             });
         } finally {
             RunMojo.terminate(parent);
+        }
+    }
+
+    /**
+     * Deletes a redirected output file after its writer has exited. The child no longer holds the file, but on
+     * Windows another process, such as a malware scanner, can briefly open a newly written file, so retry briefly.
+     */
+    private static void deleteReleasedFile(Path file) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (true) {
+            try {
+                Files.delete(file);
+                return;
+            } catch (java.nio.file.FileSystemException exception) {
+                if (exception instanceof java.nio.file.NoSuchFileException || System.nanoTime() > deadline) {
+                    throw exception;
+                }
+                Thread.sleep(50);
+            }
         }
     }
 
