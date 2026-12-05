@@ -181,6 +181,26 @@ None so far.
   deadline during heap inspection may now finish or stop later. No Java API, CLI,
   or output-format changes.
 
+- **Main in a nested class**
+  ([#87](https://github.com/cs1302uga/cs1302-tracer/issues/87)): a program whose
+  only `main` is declared in a member type, such as `static class Inner` inside
+  `Outer`, now traces. The guest is launched with the binary name `Outer$Inner`
+  (or `pkg.Outer$Inner`), as `java` would launch it. Previously the tracer used the
+  dotted name `Outer.Inner`, which fails before the first step. Dedicated guests
+  (the CLI `trace` command and multithread batch and Java API jobs) stopped with
+  `guest_exit` and `Could not find or load main class Outer.Inner`; reusable
+  guests (single-thread `batch-trace`, `BatchTracer`, and `Tracer` jobs) stopped
+  with `tracer_error` and a `ClassNotFoundException`. A `main` in a local or anonymous class, including an enum
+  constant's body, now fails in the compile phase (`compile_error`) with a
+  diagnostic saying that it must be declared in a top-level or member type; such a
+  `main` could not be launched before either. A compact source file in a delimited
+  bundle, which the guide already lists as unsupported, now also fails in the
+  compile phase instead of at guest launch. The main class name does not appear in
+  trace or envelope output, so the JSON structure is unchanged; only these
+  programs' results change, from failures to completed traces or compile-phase
+  failures. In the internal `CompilationHelper.CompilationResult`, `mainClass` now
+  holds the binary name its documentation already promised. No CLI changes.
+
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
   dependencies from Maven Central. Its wrapper bootstrap still downloads and

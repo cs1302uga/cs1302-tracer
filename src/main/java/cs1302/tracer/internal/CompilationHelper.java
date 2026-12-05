@@ -11,7 +11,6 @@ import com.github.javaparser.ParserConfiguration.LanguageLevel;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
-import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.expr.MethodCallExpr;
@@ -20,10 +19,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -370,7 +367,7 @@ public class CompilationHelper {
                     dependencies.binaryRoots());
             SourceFile entryPoint = findEntryPoint(sourceFiles);
             MethodDeclaration mainMethod = findMain(entryPoint.ast());
-            String mainClass = String.join(".", getAncestorFqn(entryPoint.ast(), mainMethod));
+            String mainClass = getMainBinaryName(entryPoint.ast(), mainMethod, classes);
             return finish.apply(new CompilationResult(workingDir, classes, mainClass,
                     sourceRoot.isPresent() ? sourceRoot : Optional.of(workingDir), previewEnabled,
                     dependencies.entries()));
@@ -571,29 +568,41 @@ public class CompilationHelper {
     } // deleteWorkingDirectory
 
     /**
-     * Get the FQN of a declaration's direct ancestor in a compilation unit as a list.
+     * Gets the binary name (JLS &sect;13.1) of the type that declares the main method, as the launcher and JDI
+     * expect it: the package joined with {@code .} and enclosing member types joined with {@code $}, such as
+     * {@code pkg.Outer$Inner}. Only a chain of named type declarations up to the compilation unit has a
+     * source-derived binary name, so mains in local or anonymous classes are rejected. A compact source file's
+     * implicitly declared class is named by the compiler rather than the source, so it is not among the
+     * compiled classes and is rejected too.
      *
-     * @param compilationUnit The declaration's compilation unit.
-     * @param declaration The declaration.
-     * @return The FQN of the declaration's direct ancestor.
+     * @param compilationUnit The entry file's compilation unit.
+     * @param mainMethod The selected main method.
+     * @param compiledClassNames Binary names of the classes javac produced.
+     * @return The binary name of the main method's declaring type.
+     * @throws IllegalArgumentException If the declaring type has no launchable source-derived binary name.
      */
-    private static List<String> getAncestorFqn(CompilationUnit compilationUnit, BodyDeclaration<?> declaration) {
-        Iterator<Node> parents = new Node.ParentsVisitor(declaration);
-        List<String> ancestorNames = new LinkedList<>();
-        while (parents.hasNext()) {
-            Node parent = parents.next();
-            if (!(parent instanceof TypeDeclaration<?> parentDecl)) {
-                continue;
-            } // if
-            ancestorNames.addFirst(parentDecl.getNameAsString());
+    private static String getMainBinaryName(CompilationUnit compilationUnit, MethodDeclaration mainMethod,
+            Set<String> compiledClassNames) {
+        List<String> typeNames = new LinkedList<>();
+        Node node = mainMethod.getParentNode().orElse(null);
+        while (node instanceof TypeDeclaration<?> type) {
+            typeNames.addFirst(type.getNameAsString());
+            node = type.getParentNode().orElse(null);
         } // while
-
-        compilationUnit.getPackageDeclaration().ifPresent(p -> {
-            ancestorNames.addAll(0, Arrays.asList(p.getNameAsString().split("\\.")));
-        });
-
-        return ancestorNames;
-    } // getAncestorFqn
+        int line = mainMethod.getBegin().map(begin -> begin.line).orElse(-1);
+        if (!(node instanceof CompilationUnit)) {
+            throw new IllegalArgumentException(String.format("The main method on line %d must be declared in a "
+                    + "top-level or member type, not in a local or anonymous class.", line));
+        } // if
+        String nested = String.join("$", typeNames);
+        String binaryName = compilationUnit.getPackageDeclaration().map(p -> p.getNameAsString() + "." + nested)
+                .orElse(nested);
+        if (!compiledClassNames.contains(binaryName)) {
+            throw new IllegalArgumentException(String.format("The main method on line %d must be declared in a "
+                    + "named class. Compact source files are not supported.", line));
+        } // if
+        return binaryName;
+    } // getMainBinaryName
 
     /**
      * Checks whether a declaration is a main-method candidate: named {@code main}, returning {@code void},

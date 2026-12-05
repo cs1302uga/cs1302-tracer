@@ -72,8 +72,82 @@ public class CompilationHelperTest {
                     }
                     """;
             try (CompilationHelper.CompilationResult result = CompilationHelper.compile(source)) {
-                assertThat(result.mainClass()).isEqualTo("com.example.app.OuterClass.InnerStaticClass");
+                assertThat(result.mainClass()).isEqualTo("com.example.app.OuterClass$InnerStaticClass");
+                assertThat(result.compiledClassNames()).contains(result.mainClass());
             }
+        }
+
+        @ParameterizedTest(name = "should use the binary name {1} for a main in a member type")
+        @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "public class Outer { static class Inner { public static void main(String[] args) {} } }|Outer$Inner",
+            "package p.q; public class Outer { static class Mid { static class Inner { "
+                + "public static void main(String[] args) {} } } }|p.q.Outer$Mid$Inner",
+            "public class Outer { record R(int x) { public static void main(String[] args) {} } }|Outer$R",
+            "public class Outer { enum E { A; public static void main(String[] args) {} } }|Outer$E",
+            "public class Outer { interface I { static void main(String[] args) {} } }|Outer$I",
+            "public interface Api { class Impl { public static void main(String[] args) {} } }|Api$Impl" })
+        void shouldUseBinaryNameForMemberTypeMain(String source, String binaryName) throws IOException {
+            try (CompilationHelper.CompilationResult result = CompilationHelper.compile(source)) {
+                assertThat(result.mainClass()).isEqualTo(binaryName);
+                assertThat(result.compiledClassNames()).contains(binaryName);
+            }
+        }
+
+        @ParameterizedTest(name = "should reject a main in a local or anonymous class: {0}")
+        @ValueSource(strings = {
+            """
+            public class LocalMain {
+                static void run() {
+                    class Local {
+                        public static void main(String[] args) {}
+                    }
+                }
+            }
+            """,
+            """
+            public class LocalRecordMain {
+                static void run() {
+                    record Local(int x) {
+                        public static void main(String[] args) {}
+                    }
+                }
+            }
+            """,
+            """
+            public class AnonMain {
+                static Object run() {
+                    return new Object() {
+                        public static void main(String[] args) {}
+                    };
+                }
+            }
+            """,
+            """
+            public enum ConstantBodyMain {
+                A {
+                    void unused() {}
+                    public static void main(String[] args) {}
+                };
+            }
+            """ })
+        void shouldRejectLocalOrAnonymousMain(String source) {
+            assertThatThrownBy(() -> CompilationHelper.compile(source)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The main method on line 4 must be declared in a top-level or member type, "
+                            + "not in a local or anonymous class.");
+        }
+
+        @Test
+        @DisplayName("should reject a compact source file submitted in a bundle")
+        void shouldRejectCompactSourceFile() {
+            String source = """
+                    // --- Compact.java ---
+                    void main() {
+                        System.out.println(5);
+                    }
+                    """;
+            assertThatThrownBy(() -> CompilationHelper.compile(source)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The main method on line 1 must be declared in a named class. "
+                            + "Compact source files are not supported.");
         }
 
         @Test

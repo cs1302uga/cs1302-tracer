@@ -30,7 +30,9 @@ For ordinary single-file input without delimiters, include exactly one public
 top-level type. The tracer derives the temporary source filename from that type;
 the original filename does not replace this requirement. To submit explicitly
 named files, use the [delimited bundle](#submit-multiple-files). Compact source
-files such as a file containing only `void main() { ... }` are not supported.
+files such as a file containing only `void main() { ... }` are not supported; a
+bundle file in that form fails compilation with a diagnostic saying that `main`
+must be declared in a named class.
 
 The entry file is the first submitted file containing a recognized main-method
 candidate. That file must contain exactly one candidate, including candidates
@@ -40,6 +42,13 @@ one `String...` parameter. Source selection does not check access or `static`
 modifiers, so recognition alone does not guarantee that the active JDK can launch
 it. Use `public static void main(String[] args)` for the CLI examples across the
 tested JDKs.
+
+The candidate may be declared in a top-level type or in a member type nested in
+one, such as a `static` class, record, enum, or interface. The guest is launched
+with that type's binary name, as `java` would be: a candidate in `Inner`, declared
+inside `cs1302.demo.Outer`, runs as `cs1302.demo.Outer$Inner`. A candidate in a
+local or anonymous class, including an enum constant's body, fails compilation
+with a diagnostic saying that `main` must be declared in a top-level or member type.
 
 The traced `String[] args` is empty. There is no tracer option for passing program
 arguments, and arguments after `--` are not forwarded to the guest. Adapt an
