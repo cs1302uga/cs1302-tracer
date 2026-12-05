@@ -57,6 +57,23 @@ None so far.
   to report the same error. The CLI's arguments, exit statuses, and output are
   otherwise unchanged; Java API callers do not run the preflight.
 
+- **Process-start diagnostics**
+  ([#84](https://github.com/cs1302uga/cs1302-tracer/issues/84)): when a guest JVM
+  exits before the debugger attaches, the error now includes the guest's exit status
+  (with hexadecimal for Windows status codes such as `0xC0000142`) and the first
+  2,048 bytes of its stderr and stdout. Previously only JDI's `VM initialization
+  failed for: ...` line was reported, so transient Windows CI failures could not be
+  classified. This applies to CLI tracing, batch and `BatchTracer` reusable guests,
+  `Tracer` calls, and multithread capture. The text appears in the existing CLI
+  stderr diagnostic and in the `diagnostics` of envelope, batch, and `Tracer`
+  results; JSON structure is unchanged, and diagnostic text is not a stable
+  identifier. Separately, the CLI's JDK version probes no
+  longer fail when their temporary output file cannot be deleted after the probe
+  finishes. On Windows this produced `JDK environment check failed: ...
+  code-tracer-jdk-....txt: The process cannot access the file because it is being
+  used by another process`. Deletion is retried briefly and otherwise left until the
+  JVM exits. Probe limits and error messages are otherwise unchanged.
+
 - **Launcher build downloads:** the Maven launcher build and the release workflow's
   launcher bundle step read artifacts the root build already resolved from the
   main local repository, read-only, instead of downloading them again from Maven

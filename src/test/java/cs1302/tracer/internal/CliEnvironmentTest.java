@@ -122,6 +122,52 @@ class CliEnvironmentTest {
     }
 
     @Test
+    void probeOutputStillInUseAfterExitDoesNotFailTheProbe() throws Exception {
+        // Windows reports a sharing violation when another process briefly holds the finished probe's file.
+        List<Path> attempts = new ArrayList<>();
+        CliEnvironment.Cleanup heldTwice = file -> {
+            attempts.add(file);
+            if (attempts.size() <= 2) {
+                throw new FileSystemException(file.toString(), null,
+                        "The process cannot access the file because it is being used by another process");
+            }
+            Files.deleteIfExists(file);
+        };
+        Path tool = executable("tool", "echo standard");
+        assertThat(CliEnvironment.probe(List.of(tool.toString()), Duration.ofSeconds(5), heldTwice))
+                .contains("standard");
+        assertThat(attempts).hasSize(3).containsOnly(attempts.get(0));
+        assertThat(attempts.get(0)).doesNotExist();
+    }
+
+    @Test
+    void probeOutputThatStaysInUseIsLeftForExitWithoutChangingTheResult() throws Exception {
+        List<Path> attempts = new ArrayList<>();
+        Set<Path> leftovers = new HashSet<>();
+        CliEnvironment.Cleanup held = file -> {
+            attempts.add(file);
+            leftovers.add(file);
+            throw new FileSystemException(file.toString(), null, "in use");
+        };
+        try {
+            Path tool = executable("tool", "echo standard");
+            assertThat(CliEnvironment.probe(List.of(tool.toString()), Duration.ofSeconds(5), held))
+                    .contains("standard");
+            assertThat(attempts).hasSize(10);
+            assertThat(attempts.get(0)).exists();
+            attempts.clear();
+            executable("tool", "exit 7");
+            assertThatThrownBy(() -> CliEnvironment.probe(List.of(tool.toString()), Duration.ofSeconds(5), held))
+                    .isNotInstanceOf(FileSystemException.class).hasMessageContaining("exit 7");
+            assertThat(attempts).hasSize(10);
+        } finally {
+            for (Path file : leftovers) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+
+    @Test
     void probesRejectExcessiveOutputBeforeAndAfterExit() throws Exception {
         Path data = root.resolve("output");
         Files.writeString(data, "x".repeat(70000));

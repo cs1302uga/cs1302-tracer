@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,6 +22,9 @@ final class CliEnvironment {
      */
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(30);
     private static final int OUTPUT_LIMIT = 65536;
+    /** Attempts to remove a probe's output file, which another process can briefly hold open on Windows. */
+    private static final int CLEANUP_ATTEMPTS = 10;
+    private static final Duration CLEANUP_PAUSE = Duration.ofMillis(50);
     private static final String REMEDY = " Set JAVA_HOME to a full stable JDK 21 or later, or unset it and put"
         + " that JDK's bin directory first on PATH.";
 
@@ -143,6 +147,35 @@ final class CliEnvironment {
      * @throws InterruptedException if the caller is interrupted
      */
     static String probe(List<String> command, Duration timeout) throws IOException, InterruptedException {
+        return probe(command, timeout, Files::deleteIfExists);
+    } // probe
+
+    /** Removes a probe's temporary output file. */
+    @FunctionalInterface
+    interface Cleanup {
+
+        /**
+         * Deletes one file if it exists.
+         *
+         * @param file file to delete
+         * @throws IOException if the file exists and cannot be deleted
+         */
+        void delete(Path file) throws IOException;
+
+    } // Cleanup
+
+    /**
+     * Runs a bounded probe, removing its output file with the supplied operation.
+     *
+     * @param command executable and arguments
+     * @param timeout maximum time per probe
+     * @param cleanup deletes the temporary output file
+     * @return captured output
+     * @throws IOException if startup, exit status, output size, or deadline is invalid
+     * @throws InterruptedException if the caller is interrupted
+     */
+    static String probe(List<String> command, Duration timeout, Cleanup cleanup)
+            throws IOException, InterruptedException {
         Path output = Files.createTempFile("code-tracer-jdk-", ".txt");
         Process process = null;
         try {
@@ -175,10 +208,33 @@ final class CliEnvironment {
                     process.waitFor(1, TimeUnit.SECONDS);
                 } // if
             } finally {
-                Files.deleteIfExists(output);
+                discard(output, cleanup);
             } // try
         } // try
     } // probe
+
+    /**
+     * Deletes a probe's output file without letting cleanup change the probe's result.
+     *
+     * <p>On Windows, a file can stay open briefly after the probe exits, for example while security software
+     * scans it, and deletion then fails with a sharing violation. A few short retries cover that window; a
+     * file that still remains is deleted when the JVM exits. The probe's result, or the exception it already
+     * threw, is reported either way.</p>
+     *
+     * @param output temporary output file
+     * @param cleanup deletes the file
+     */
+    static void discard(Path output, Cleanup cleanup) {
+        for (int attempt = 1; attempt <= CLEANUP_ATTEMPTS; attempt++) {
+            try {
+                cleanup.delete(output);
+                return;
+            } catch (IOException held) {
+                LockSupport.parkNanos(CLEANUP_PAUSE.toNanos());
+            } // try
+        } // for
+        output.toFile().deleteOnExit();
+    } // discard
 
     /**
      * Adds consistent recovery instructions to an environment diagnostic.

@@ -78,6 +78,11 @@ worker scheduling, correlation, and response ordering. Each `BatchTraceWorker`
 executes jobs sequentially and owns guest reuse/recycling. Multithread jobs close
 any reusable guest and use a fresh guest. The CLI batch command uses `BatchTracer`.
 
+Dedicated and reusable guests both start through `GuestLauncher`. When a guest JVM
+exits before the debugger attaches, it adds the guest's exit status and bounded
+prefixes of its stderr and stdout to JDI's startup failure, so every caller's
+diagnostic includes them.
+
 Ordinary and envelope CLI tracing use dedicated guests. Ordinary output preserves
 mode-specific roots, while envelopes contain a sequence root and status metadata.
 `TraceRendering` owns ordinary root selection, sequence payload conversion, and final
