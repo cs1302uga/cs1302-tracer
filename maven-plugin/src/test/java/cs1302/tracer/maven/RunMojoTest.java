@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * Child programs that report a process ID write it to a partial file and atomically rename it, so a test that waits
+ * for the file to exist never reads it while it is still empty.
+ */
 class RunMojoTest {
     @TempDir Path directory;
 
@@ -46,7 +50,9 @@ class RunMojoTest {
             import java.nio.file.*;
             class Waiting {
                 public static void main(String[] args) throws Exception {
-                    Files.writeString(Path.of(args[0]), "" + ProcessHandle.current().pid());
+                    Path partial = Path.of(args[0] + ".partial");
+                    Files.writeString(partial, "" + ProcessHandle.current().pid());
+                    Files.move(partial, Path.of(args[0]), StandardCopyOption.ATOMIC_MOVE);
                     Thread.sleep(60000);
                 }
             }
@@ -95,7 +101,9 @@ class RunMojoTest {
                     if (args.length == 0) { Thread.sleep(60000); return; }
                     Process child = new ProcessBuilder(ProcessHandle.current().info().command().orElseThrow(),
                         args[1]).start();
-                    Files.writeString(Path.of(args[0]), "" + child.pid());
+                    Path partial = Path.of(args[0] + ".partial");
+                    Files.writeString(partial, "" + child.pid());
+                    Files.move(partial, Path.of(args[0]), StandardCopyOption.ATOMIC_MOVE);
                     Thread.sleep(60000);
                 }
             }
