@@ -68,7 +68,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   alone leaves field names, values, metadata, capture scope, and JSON structure
   unchanged; see **Static field scope** for the scope change. Guest collection
   order is not affected. No Java API or CLI changes.
-  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718).
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/bcbaa62456319a496f2fc1b8702751e011fcd8c8).
 
 - **Static field scope:** each captured static field is now listed once, under the
   submitted class that declares it, so names are unique within a step
@@ -96,7 +96,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   retries removing redirected output files that another Windows process can briefly
   hold. It still requires the CLI child to have exited. Tests only; no Java API,
   CLI, or output changes.
-  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5).
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/4b7bebeb4ca5c42a061db8774f7328a5aef7bf25).
 
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.
@@ -126,13 +126,20 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
-- [`3577b7c`](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5) Stabilize CI-sensitive primitive-bits and launcher tests.
-- [`06d7f02`](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718) Order captured static fields deterministically.
+- [`4b7bebe`](https://github.com/cs1302uga/cs1302-tracer/commit/4b7bebeb4ca5c42a061db8774f7328a5aef7bf25) Stabilize CI-sensitive primitive-bits and launcher tests.
+- [`bcbaa62`](https://github.com/cs1302uga/cs1302-tracer/commit/bcbaa62456319a496f2fc1b8702751e011fcd8c8) Order captured static fields deterministically.
+- [`8e7867f`](https://github.com/cs1302uga/cs1302-tracer/commit/8e7867fcab9f1ce60a564c38dcc40dde9fd3e3f7) Wait for an interrupted Maven launcher child to exit.
+- [`02554b9`](https://github.com/cs1302uga/cs1302-tracer/commit/02554b92aaaee4776fd9bc1ab15512e2f154fab3) Preserve repository-root Python version selection.
+- [`41fa2b4`](https://github.com/cs1302uga/cs1302-tracer/commit/41fa2b45d9923732014f35515f7d14ae61d4ee66) Link the Maven launcher implementation in the changelog.
+- [`ed3cce9`](https://github.com/cs1302uga/cs1302-tracer/commit/ed3cce927d7be5352b7580a51cc292a743eaa1e2) Add the project-free Maven CLI launcher and Central release integration.
+- [`88ac1ce`](https://github.com/cs1302uga/cs1302-tracer/commit/88ac1cef330fc7d1d0c5561e6779a1b307807959) Align the navigation CSS test with skin-owned styles.
+- [`39cad29`](https://github.com/cs1302uga/cs1302-tracer/commit/39cad296748ec75b64e807b1ee5baf4ed05e1f4d) Use Supa channel styles from the newly published snapshot.
 - [`1f992a8`](https://github.com/cs1302uga/cs1302-tracer/commit/1f992a855b411b24dfc8d3c485c8cf13ddc52f1b) Use the latest published Supa skin snapshot.
 - [`f17cdea`](https://github.com/cs1302uga/cs1302-tracer/commit/f17cdeaa083e6dc45cd2ee0a4f69c6dd488505ca) Record verified documentation cutover and archive cleanup.
 - [`fe99531`](https://github.com/cs1302uga/cs1302-tracer/commit/fe9953190dfab95f9938717ec1c278cd9cb3e8bb) Link documentation migration commits in the changelog.
 - [`fa269bd`](https://github.com/cs1302uga/cs1302-tracer/commit/fa269bd9f075dd1cbc376eb7f52c04cde1007a8f) Migrate documentation to Maven Site and Supa skin.
 - [`9b94c1b`](https://github.com/cs1302uga/cs1302-tracer/commit/9b94c1b7dc7fe3473883b02b9df3dcbc81923b67) Retain verified 4.2.1 guides after the 4.3.1 release.
+- [`75661b4`](https://github.com/cs1302uga/cs1302-tracer/commit/75661b4d43d64bb1dc751052c06a01224e7f5cf8) Finalize the 4.3.1 publication changelog.
 - [`091fd96`](https://github.com/cs1302uga/cs1302-tracer/commit/091fd96944095f1653db2e886a7bb3ed971d67df) Prepare the next development iteration, 4.3.2-SNAPSHOT.
 
 ## 4.3.1 — 2026-11-07
