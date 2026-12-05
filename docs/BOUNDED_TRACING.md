@@ -231,10 +231,9 @@ With an active trace deadline, the wait counts toward it: a deadline reached
 while waiting stops the job with `timeout`, and any recorded exit code then
 reflects the tracer's termination. Without a deadline (omitted envelope or batch
 limits, `--unlimited`, or a zero `--timeout-ms` / `timeoutMillis`) the wait lasts
-up to 30 seconds.
-A guest still running then is terminated during cleanup, but its status is not
-reported: the result omits `guestExitCode`, adds a diagnostic that the exit
-status is unknown, and does not record `guest_exit`.
+up to 30 seconds. A guest still running then is terminated during cleanup, but
+its status is not reported: the result omits `guestExitCode`, adds a diagnostic
+that the exit status is unknown, and does not record `guest_exit`.
 
 ### Reported phases
 
