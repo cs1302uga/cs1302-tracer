@@ -511,12 +511,15 @@ class GuestCallEventIntegrationTest {
     void chronologicalCaptureKeepsEveryStepAnotherThreadTakesDuringACall() throws Exception {
         TraceFormat format = TraceFormat.MODERN;
         for (String source : List.of(FOREIGN_BREAKPOINT, FOREIGN_EXCEPTION)) {
-            Run fields = api("chronological", source, format, InspectionPolicy.FIELDS, null);
-            List<Integer> expected = fields.lines().stream().sorted().toList();
-            for (Run run : List.of(cli("chronological", source, format, InspectionPolicy.TRUSTED, null),
-                    api("chronological", source, format, InspectionPolicy.TRUSTED, null))) {
-                assertThat(run.stopReason()).as(run.raw()).isEqualTo(fields.stopReason());
-                assertThat(run.lines().stream().sorted().toList()).as(run.label()).isEqualTo(expected);
+            for (Run[] pair : List.of(
+                    new Run[] { cli("chronological", source, format, InspectionPolicy.TRUSTED, null),
+                        cli("chronological", source, format, InspectionPolicy.FIELDS, null) },
+                    new Run[] { api("chronological", source, format, InspectionPolicy.TRUSTED, null),
+                        api("chronological", source, format, InspectionPolicy.FIELDS, null) })) {
+                Run run = pair[0];
+                assertThat(run.stopReason()).as(run.raw()).isEqualTo(pair[1].stopReason());
+                assertThat(run.lines().stream().sorted().toList()).as(run.label())
+                        .isEqualTo(pair[1].lines().stream().sorted().toList());
             } // for
         } // for
     }
