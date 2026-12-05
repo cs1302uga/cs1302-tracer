@@ -100,12 +100,15 @@ None so far.
   fields in one debugger request and reads arrays in chunks of up to 4,096
   elements. It previously made one request per field and one per element. The
   difference matters most for field-only inspection (`--inspection=FIELDS` and
-  multithread capture), which walks JDK objects' internal fields and buffers. For
-  example, a chronological trace of a program holding a `Scanner` took about 7.4 s
-  of the 10-second default deadline under the CLI with `--inspection=FIELDS` and
-  now takes about 0.8 s. Element and heap budgets are charged as before, and an
-  array that exceeds the element budget still stops the trace before any of its
-  elements are read. Traces are unchanged; no Java API, CLI, or output changes.
+  multithread capture), which walks JDK objects' internal fields and buffers. In
+  local measurements on JDK 21, a chronological trace of a program holding a
+  `Scanner` took about 7.4 s of the 10-second default deadline under the CLI with
+  `--inspection=FIELDS` and now takes about 0.8 s. Element and heap budgets are
+  charged as before, and an array that exceeds the element budget still stops the
+  trace before any of its elements are read. The captured values are the same, so
+  a trace that ends the same way is unchanged; a trace that used to reach its
+  deadline during heap inspection may now finish or stop later. No Java API, CLI,
+  or output-format changes.
 
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer

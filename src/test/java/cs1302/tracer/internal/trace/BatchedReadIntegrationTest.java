@@ -14,9 +14,10 @@ class BatchedReadIntegrationTest {
 
     /**
      * Field-only inspection reads every field of a live {@code Scanner} and its buffers through real JDI batch reads.
-     * Request counts are pinned by {@code HeapInspectionTest}; this test checks the batched values against a JDK object
-     * graph. Locally, per-element reads made this trace take about 7 s of the 10-second default deadline; batched
-     * reads take about 1.5 s including compilation.
+     * Request counts are pinned by {@code HeapInspectionTest}; this test checks batched values of a JDK object graph:
+     * a primitive field and two references that must resolve to captured heap objects. Locally on JDK 21, per-element
+     * reads made this trace take about 7 s of the 10-second default deadline; batched reads take about 1.5 s,
+     * including compilation.
      */
     @Test
     void fieldInspectionCapturesLiveScannerWithinDefaultLimits() {
@@ -39,7 +40,14 @@ class BatchedReadIntegrationTest {
         JsonObject heap = JavaTimeIntegrationTest.lastHeap(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(),
                 TraceFormat.MODERN);
         assertThat(JavaTimeIntegrationTest.objects(heap, TraceFormat.MODERN, "java.util.Scanner")).singleElement()
-                .satisfies(fields -> assertThat(fields).containsKeys("buf", "source", "position"));
+                .satisfies(fields -> {
+                    // No input is read, so the cursor is still zero and both buffers are live heap objects.
+                    assertThat(fields.get("position").getAsInt()).isZero();
+                    for (String buffer : new String[] { "buf", "source" }) {
+                        assertThat(heap.has(JavaTimeIntegrationTest.ref(fields.get(buffer), TraceFormat.MODERN)))
+                                .as(buffer).isTrue();
+                    }
+                });
     }
 
     @ParameterizedTest

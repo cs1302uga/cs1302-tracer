@@ -569,8 +569,9 @@ final class HeapInspection {
         java.util.List<TraceValue> tvs = new ArrayList<>(length);
 
         // The elements budget is charged before any element is read, so an over-budget array costs no reads.
-        for (int start = 0; start < length; start += ARRAY_READ_CHUNK) {
-            for (Value element : arrayReference.getValues(start, Math.min(ARRAY_READ_CHUNK, length - start))) {
+        for (int start = 0; start < length;) {
+            int count = Math.min(ARRAY_READ_CHUNK, length - start);
+            for (Value element : arrayReference.getValues(start, count)) {
                 switch (element) {
                 case null -> tvs.add(new TraceValue.Null());
                 case PrimitiveValue pv -> tvs.add(primitive(pv));
@@ -581,6 +582,7 @@ final class HeapInspection {
                 case Value v -> throw new IllegalArgumentException("Unrecognized value type: " + v);
                 } // switch
             } // for
+            start += count;
         } // for
 
         return tvs;
