@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TraceSessionLifecycleTest {
@@ -182,7 +183,7 @@ class TraceSessionLifecycleTest {
             @Override
             public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
                 assertThat(activeDeadline).isFalse();
-                assertThat(timeout).isEqualTo(200);
+                assertThat(timeout).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
                 assertThat(unit).isEqualTo(java.util.concurrent.TimeUnit.MILLISECONDS);
                 waited = true;
                 throw new InterruptedException("guest wait interrupted");
@@ -204,6 +205,189 @@ class TraceSessionLifecycleTest {
             Thread.interrupted();
         }
         assertThat(TraceSession.current()).isNull();
+    }
+
+    /**
+     * A guest that exits on its own {@code exitAfterMillis} after its trace ends. Waits return at once instead of
+     * sleeping: a bounded wait observes the exit only if it would have lasted that long. A forced kill of a live
+     * guest reports 137, like SIGKILL on Unix.
+     */
+    private static class SlowExitProcess extends GuestProcess {
+        final long exitAfterMillis;
+        final int ownExitCode;
+        int exitCode;
+        long requestedWait = -1;
+
+        SlowExitProcess(long exitAfterMillis, int ownExitCode) {
+            this.exitAfterMillis = exitAfterMillis;
+            this.ownExitCode = ownExitCode;
+        }
+
+        @Override
+        public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
+            waited = true;
+            requestedWait = unit.toMillis(timeout);
+            if (alive && requestedWait >= exitAfterMillis) {
+                alive = false;
+                exitCode = ownExitCode;
+            }
+            return !alive;
+        }
+
+        @Override
+        public int exitValue() {
+            super.exitValue();
+            return exitCode;
+        }
+
+        @Override
+        public Process destroyForcibly() {
+            if (alive) {
+                alive = false;
+                exitCode = 137;
+            }
+            return this;
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "7, 0, true", "0, 0, true", "7, 60000, false" })
+    void exitWaitWithoutAnActiveDeadlineReportsTheGuestsOwnStatus(int code, long timeoutMillis, boolean traced) {
+        // Regression for #73: the guest needs a second to exit, which the old 200 ms wait did not allow.
+        var process = new SlowExitProcess(1_000, code);
+        var limits = new TraceLimits(timeoutMillis, 0, 0, 0, 0, 0, 0, 0);
+        try (var session = new TraceSession(limits, InspectionPolicy.FIELDS, true)) {
+            if (traced)
+                session.phase("trace");
+            session.attach(process, true);
+            session.awaitGuestExit();
+            process.destroyForcibly(); // DebugTraceHelper.cleanupVm
+            var result = session.result("modern", null, null);
+            assertThat(result.counters()).containsEntry("guestExitCode", (long) code);
+            assertThat(process.requestedWait).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
+            if (code == 0) {
+                assertThat(result.status()).isEqualTo("completed");
+                assertThat(result.complete()).isTrue();
+            } else {
+                assertThat(result.status()).isEqualTo("failed");
+                assertThat(result.stopReason()).isEqualTo("guest_exit");
+                assertThat(result.diagnostics()).contains("Guest process exited with code " + code);
+            }
+        }
+    }
+
+    @Test
+    void guestStillRunningWhenTheExitWaitEndsHasNoReportedExitStatus() {
+        var process = new SlowExitProcess(Long.MAX_VALUE, 7);
+        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.FIELDS, true)) {
+            session.phase("trace");
+            session.attach(process, true);
+            session.awaitGuestExit();
+            assertThat(process.requestedWait).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
+            process.destroyForcibly(); // DebugTraceHelper.cleanupVm
+            assertThat(process.exitValue()).isEqualTo(137);
+            var result = session.result("modern", null, null);
+            assertThat(result.counters()).doesNotContainKey("guestExitCode");
+            // The tracer terminated the guest, so the run is not reported as a success.
+            assertThat(result.status()).isEqualTo("failed");
+            assertThat(result.stopReason()).isEqualTo("guest_exit");
+            assertThat(result.complete()).isFalse();
+            assertThat(result.diagnostics()).contains("Guest process did not exit within 30000 ms after "
+                    + "tracing ended; its exit status is unknown.");
+            assertThat(result.diagnostics()).noneMatch(message -> message.startsWith("Guest process exited"));
+        }
+    }
+
+    @Test
+    void earlierReasonOutranksAnUnobservedGuestExit() {
+        var process = new SlowExitProcess(Long.MAX_VALUE, 0);
+        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.FIELDS, true)) {
+            session.phase("trace");
+            session.attach(process, true);
+            session.guestException("java.lang.IllegalStateException at Main.java:3");
+            session.awaitGuestExit();
+            process.destroyForcibly(); // DebugTraceHelper.cleanupVm
+            var result = session.result("modern", null, null);
+            assertThat(result.stopReason()).isEqualTo("guest_exception");
+            assertThat(result.status()).isEqualTo("failed");
+            assertThat(result.counters()).doesNotContainKey("guestExitCode");
+            assertThat(result.diagnostics()).anyMatch(message -> message.contains("did not exit"));
+        }
+    }
+
+    @Test
+    void cancellationEndsTheExitWaitWithoutAnActiveDeadline() throws Exception {
+        var waiting = new java.util.concurrent.CountDownLatch(1);
+        var killed = new java.util.concurrent.CountDownLatch(1);
+        var process = new SlowExitProcess(Long.MAX_VALUE, 0) {
+            @Override
+            public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
+                requestedWait = unit.toMillis(timeout);
+                waiting.countDown();
+                return killed.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            }
+
+            @Override
+            public Process destroyForcibly() {
+                super.destroyForcibly();
+                killed.countDown();
+                return this;
+            }
+        };
+        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.FIELDS, true)) {
+            session.phase("trace");
+            session.attach(process, true);
+            Thread canceller = Thread.ofPlatform().start(() -> {
+                try {
+                    waiting.await();
+                    session.cancel();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            session.awaitGuestExit();
+            canceller.join();
+            var result = session.result("modern", null, null);
+            assertThat(process.requestedWait).isEqualTo(TraceSession.GUEST_EXIT_WAIT_MILLIS);
+            assertThat(result.stopReason()).isEqualTo("cancelled");
+            assertThat(result.status()).isEqualTo("stopped");
+            assertThat(result.counters()).containsEntry("guestExitCode", 137L);
+            assertThat(result.diagnostics()).noneMatch(message -> message.contains("did not exit"));
+        }
+    }
+
+    @Test
+    void deadlineExpiringDuringTheExitWaitReportsTimeout() throws Exception {
+        var killed = new java.util.concurrent.CountDownLatch(1);
+        var process = new SlowExitProcess(Long.MAX_VALUE, 0) {
+            @Override
+            public int waitFor() throws InterruptedException {
+                waited = true;
+                assertThat(killed.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                return exitValue();
+            }
+
+            @Override
+            public Process destroyForcibly() {
+                super.destroyForcibly();
+                killed.countDown();
+                return this;
+            }
+        };
+        var limits = new TraceLimits(250, 0, 0, 0, 0, 0, 0, 0);
+        try (var session = new TraceSession(limits, InspectionPolicy.FIELDS, true)) {
+            // Attach first: attach() checks the deadline, which could already have passed on a stalled runner.
+            session.attach(process, true);
+            session.phase("trace");
+            session.awaitGuestExit();
+            var result = session.result("modern", null, null);
+            assertThat(process.waited).isTrue();
+            assertThat(process.requestedWait).isEqualTo(-1);
+            assertThat(result.stopReason()).isEqualTo("timeout");
+            assertThat(result.status()).isEqualTo("stopped");
+            assertThat(result.counters()).containsEntry("guestExitCode", 137L);
+            assertThat(result.diagnostics()).noneMatch(message -> message.contains("did not exit"));
+        }
     }
 
     @Test

@@ -190,6 +190,31 @@ class BoundedExecutionTest {
         assertThat(result.getAsJsonObject("counters").get("guestExitCode").getAsInt()).isEqualTo(7);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "7|modern|", "0|pytutor|--unlimited", "7|pytutor|--timeout-ms 0",
+        "0|modern|--timeout-ms 0", "7|modern|--unlimited --multithread" })
+    void slowGuestExitWithoutADeadlineReportsTheGuestsOwnStatus(int code, String format, String options)
+            throws Exception {
+        // Regression for #73: envelope limits that are omitted, --unlimited, or zero set no deadline.
+        Path source = directory.resolve("Main.java");
+        Files.writeString(source, SlowGuestExit.program(code));
+        List<String> command = new ArrayList<>(List.of("cs1302.tracer.internal.App", "trace", "--result-envelope",
+                "--inspection", "FIELDS", "-f", format, "-i", source.toString()));
+        if (options != null) {
+            command.addAll(List.of(options.split(" ")));
+        }
+        var result = run(command);
+        assertThat(result.getAsJsonObject("counters").get("guestExitCode").getAsInt()).as("result=%s", result)
+                .isEqualTo(code);
+        if (code == 0) {
+            assertThat(result.get("status").getAsString()).isEqualTo("completed");
+            assertThat(result.get("complete").getAsBoolean()).isTrue();
+        } else {
+            assertThat(result.get("status").getAsString()).isEqualTo("failed");
+            assertThat(result.get("stopReason").getAsString()).isEqualTo("guest_exit");
+        }
+    }
+
     @Test
     void permitsNormalCompletionInBothFormats() throws Exception {
         for (String format : List.of("modern", "pytutor")) {

@@ -503,7 +503,9 @@ public class DebugTraceHelper {
     } // cleanupVm
 
     /**
-     * Briefly waits for final guest output without hiding an interrupt.
+     * Waits for the guest to exit after its event loop ends, without hiding an interrupt. A bound session waits as
+     * {@link TraceSession#awaitGuestExit()} describes, so its result reports the guest's own exit status; without a
+     * session, which reports no exit status, the wait is brief and only lets final output arrive.
      *
      * @param vm Guest debugger connection.
      */

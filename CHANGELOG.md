@@ -47,6 +47,27 @@ None so far.
   frozen snapshot digest, so documentation deployment rejects retargeting or
   changes to its retained prose. No Java API, CLI, or output changes.
 
+- **Dedicated-guest exit status without a deadline**
+  ([#73](https://github.com/cs1302uga/cs1302-tracer/issues/73)): with no tracing
+  deadline, the tracer now waits up to thirty seconds, instead of 200 milliseconds,
+  for a dedicated guest to exit after its trace ends. JVM shutdown can outlast the
+  shorter wait (HotSpot waits at least 300 milliseconds for threads blocked in
+  native code), and cleanup's forced termination then won the race. Results reported
+  `stopReason: guest_exit` with `guestExitCode` 137 for a program that exited with
+  status 0 or 7, or omitted the exit code so that a nonzero exit was reported as
+  `completed`. This affected CLI `trace --result-envelope` without `--timeout-ms`,
+  `--unlimited`, or `--timeout-ms 0` in both formats and with `--multithread`, and
+  multithread `Tracer` jobs with a zero timeout (for example
+  `TraceLimits.unlimited()`) and multithread batch jobs whose timeout is omitted or
+  zero. Envelope `status`, `stopReason`, `complete`, `guestExitCode`, diagnostics,
+  and the CLI exit status now reflect the guest's own exit. If a guest is still
+  running after thirty seconds, the tracer terminates it: the result omits
+  `guestExitCode`, adds a diagnostic that its exit status is unknown, and, without
+  an earlier reason, reports `failed` / `guest_exit` with `complete: false` (CLI
+  exit status 1) rather than success. Runs with a finite deadline and
+  reusable single-stack guests are unchanged. JSON structure is unchanged; only these
+  values are corrected, and an affected run can take longer to return.
+
 - **JDK environment preflight timeout**
   ([#74](https://github.com/cs1302uga/cs1302-tracer/issues/74)): the CLI's version
   probes of the selected `java` and `javac` now have thirty seconds each instead of

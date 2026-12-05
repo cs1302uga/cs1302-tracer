@@ -201,7 +201,7 @@ capture or trace-phase work.
 | `elapsedMillis` | Elapsed monotonic milliseconds from entering the trace phase until result construction, including later rendering; zero if that phase was never entered. Excludes source preparation and reusable-guest startup. | Every session result. |
 | `stdoutBytes` | Retained guest stdout bytes, before UTF-8 decoding and replacement of incomplete sequences. | When byte accounting is available for stdout; zero means an observed empty stream. |
 | `stderrBytes` | Retained guest stderr bytes, measured independently of stdout. | When byte accounting is available for stderr; zero means an observed empty stream. |
-| `guestExitCode` | Exit status of the guest process attached to this job's tracing session. | Only when that attached process has terminated by result construction. |
+| `guestExitCode` | Exit status of the guest process attached to this job's tracing session. | Only when that attached process has terminated by result construction; for a dedicated guest without a deadline, only when it exited within the [exit wait](#dedicated-guest-exit-status). |
 
 Results produced before a tracing session is established use `counters: {}`.
 These include batch parse and JSON-nesting failures, Java/batch configuration
@@ -216,6 +216,28 @@ requested by the tracer after a timeout, cancellation, or another stop. Exact
 values depend on the platform and termination path; they do not identify the
 cause independently of `status`, `stopReason`, and diagnostics. A stopped result
 need not include this counter if termination has not completed yet.
+
+### Dedicated-guest exit status
+
+The debugger can observe a dedicated guest's death before its JVM process has
+exited. Shutdown can continue after that point; for example, HotSpot's exit waits
+at least 300 milliseconds for threads blocked in native code. After a dedicated
+guest's trace ends, the tracer therefore waits for the process to exit, so
+`guestExitCode` and any `guest_exit` stop report the guest's own status. This
+applies to CLI tracing in every mode and to multithread jobs from `Tracer` and
+batch; reusable guests normally stay alive and are not waited on.
+
+With an active trace deadline, the wait counts toward it: a deadline reached
+while waiting stops the job with `timeout`, and any recorded exit code then
+reflects the tracer's termination. Without a deadline (omitted envelope or batch
+limits, `--unlimited`, or a zero `--timeout-ms` / `timeoutMillis`, for example
+`TraceLimits.unlimited()`) the wait lasts up to 30 seconds. A guest still running
+then is terminated during cleanup, and the status of that termination is not
+reported as the guest's own: the result omits `guestExitCode` and adds a
+diagnostic that the exit status is unknown. Because the tracer had to terminate
+the guest, the result is not a success: without an earlier stop or failure it
+reports status `failed` with `stopReason: guest_exit` and `complete: false`, and
+CLI `trace --result-envelope` exits with status 1.
 
 ### Reported phases
 
@@ -293,7 +315,7 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 | `json_nesting_limit` | `stopped` | Batch | Request JSON nesting exceeds the fixed parse ceiling; the correlation ID is null. |
 | `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. Consult `phase` and diagnostics. |
 | `guest_exception` | `failed` | CLI, Java, batch | Observed uncaught guest exception, subject to the [reusable-guest recognition limitation](reference/output.md#uncaught-exceptions). |
-| `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
+| `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, a dedicated guest still running when the [exit wait](#dedicated-guest-exit-status) ends (no `guestExitCode`), or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
 | `tracer_error` | `failed` | CLI, Java, batch | Tracing, guest startup, or serialization failure; also malformed Java/batch breakpoint text parsed after successful compilation in phase `trace`. |
 | `parse_error` | `failed` | Batch | Request decoding failure, including negative limits rejected while constructing the decoded request; the correlation ID is null. |
 | `validation_error` | `failed` | Java, batch | Configuration rejected during job validation, such as an incompatible format/capture combination. Deferred breakpoint syntax errors instead use `tracer_error`. |

@@ -1,6 +1,7 @@
 package cs1302.tracer.internal.batch;
 
 import cs1302.tracer.api.TraceLimits;
+import cs1302.tracer.internal.execution.SlowGuestExit;
 import cs1302.tracer.internal.serialize.PyTutorSerializer;
 import cs1302.tracer.internal.trace.PersistentGuestSession;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -753,6 +754,23 @@ class BatchTraceWorkerTest {
             assertThat(resp.result().diagnostics()).anyMatch(d -> d.contains("NoSuchMethodException"));
         } // try
     } // testWorkerReportsHarnessLaunchFailure
+
+    @Test
+    void dedicatedJobWithoutADeadlineReportsASlowGuestsOwnExitStatus() {
+        // Regression for #73: omitted batch limits set no deadline. The next single-stack job uses a reusable guest.
+        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
+            BatchJobRequest dedicated = new BatchJobRequest("slow-exit", SlowGuestExit.program(0), "modern", null,
+                    null, false, false, false, false, false, "simple", null, null, true);
+            var result = worker.execute(dedicated).result();
+            assertThat(result.status()).as("result=%s", result).isEqualTo("completed");
+            assertThat(result.counters()).containsEntry("guestExitCode", 0L);
+            BatchJobRequest reusable = new BatchJobRequest("next", BASIC_SOURCE, "pytutor", null, null, false, false,
+                    false, false, false, "fqn", null, null);
+            var next = worker.execute(reusable).result();
+            assertThat(next.complete()).as("result=%s", next).isTrue();
+            assertThat(next.counters()).doesNotContainKey("guestExitCode");
+        } // try
+    } // dedicatedJobWithoutADeadlineReportsASlowGuestsOwnExitStatus
 
     @Test
     void startupDeathIsReportedAndAReplacementCanRun() throws Exception {

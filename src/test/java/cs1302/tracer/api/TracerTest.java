@@ -153,6 +153,18 @@ class TracerTest {
     }
 
     @Test
+    void multithreadTraceWithoutADeadlineReportsASlowGuestsOwnExitStatus() {
+        // Regression for #73: a dedicated guest that exits slowly after VMDeath with no deadline.
+        TraceRequest request = TraceRequest.builder(cs1302.tracer.internal.execution.SlowGuestExit.program(7))
+                .format(TraceFormat.MODERN).multithread(true).limits(TraceLimits.unlimited())
+                .inspection(InspectionPolicy.FIELDS).build();
+        TraceOutcome outcome = Tracer.trace(request);
+        assertThat(outcome.stopReason()).as("outcome=%s", outcome).isEqualTo("guest_exit");
+        assertThat(outcome.status()).isEqualTo("failed");
+        assertThat(outcome.counters()).containsEntry("guestExitCode", 7L);
+    }
+
+    @Test
     void modernRequestHonorsInputAndChronologicalSelection() {
         TraceRequest request = new TraceRequest("""
                 public class Main {

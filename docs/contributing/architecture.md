@@ -379,6 +379,9 @@ with the execution path.
 output drainers, first stop reason, and access to retained snapshots. Its thread-local
 binding bridges internal extraction helpers; it is not inherited by child threads.
 The independent watchdog can stop a guest while JDI method invocation blocks.
+When a dedicated guest's event loop ends, the session waits for the guest process
+to exit so the result reports the guest's own exit status; the deadline bounds that
+wait, or a fixed 30-second bound when there is no deadline.
 Supported consumers configure `TraceLimits` through requests rather than manipulating
 sessions. Limits and status semantics are documented in [bounded tracing](../BOUNDED_TRACING.md).
 

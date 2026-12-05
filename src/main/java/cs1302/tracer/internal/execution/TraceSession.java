@@ -56,6 +56,14 @@ public final class TraceSession implements AutoCloseable {
     private static final ThreadLocal<Boolean> UNBOUNDED_EVAL_ENUM_HASH = new ThreadLocal<>();
 
     /**
+     * Longest wait for a traced guest to exit when no active deadline can end the wait. HotSpot posts VMDeath before
+     * its exit sequence, which can itself wait about 10 seconds for compiler threads still in native code; this
+     * bound leaves room for that on a loaded host while keeping a guest that never exits from holding the job.
+     */
+    static final long GUEST_EXIT_WAIT_MILLIS = 30_000;
+    private boolean exitUnobserved;
+
+    /**
      * Binds a session to the calling thread until closed.
      *
      * @param limits Effective budgets.
@@ -238,7 +246,13 @@ public final class TraceSession implements AutoCloseable {
         check();
     } // attach
 
-    /** Waits for the attached guest to exit while an active deadline remains enforceable. */
+    /**
+     * Waits for the attached guest to exit after its trace ends, so the result reports the guest's own exit status.
+     * An active deadline bounds the wait through the watchdog. Without one, the wait is bounded by
+     * {@code GUEST_EXIT_WAIT_MILLIS} (30 seconds); if the guest is still running then, its exit status is treated
+     * as unknown, because the status of the later forced termination describes the tracer's cleanup, not the guest.
+     * The result then omits {@code guestExitCode} and, without an earlier reason, reports {@code guest_exit}.
+     */
     public void awaitGuestExit() {
         Process guest = process;
         if (guest == null) {
@@ -247,8 +261,12 @@ public final class TraceSession implements AutoCloseable {
         try {
             if (started != 0 && limits.timeoutMillis() != 0) {
                 guest.waitFor();
-            } else {
-                guest.waitFor(200, TimeUnit.MILLISECONDS);
+                return;
+            } // if
+            if (!guest.waitFor(GUEST_EXIT_WAIT_MILLIS, TimeUnit.MILLISECONDS)) {
+                exitUnobserved = true;
+                diagnostics.add("Guest process did not exit within " + GUEST_EXIT_WAIT_MILLIS
+                        + " ms after tracing ended; its exit status is unknown.");
             } // if
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -477,8 +495,12 @@ public final class TraceSession implements AutoCloseable {
         if (stopped == null && guestFailed) {
             stopped = "guest_exception";
         } // if
+        if (stopped == null && exitUnobserved) {
+            // The tracer terminated a guest that had not exited; that is not a successful run.
+            stopped = "guest_exit";
+        } // if
         Map<String, Long> counts = new LinkedHashMap<>();
-        if (process != null && !process.isAlive()) {
+        if (process != null && !exitUnobserved && !process.isAlive()) {
             int exitCode = process.exitValue();
             counts.put("guestExitCode", (long) exitCode);
             if (stopped == null && exitCode != 0) {
