@@ -23,7 +23,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-/** Configures the JDI argument tokenizer for literal guest classpaths. */
+/** Launches suspended guests with literal classpaths and reports diagnostics when a guest fails to start. */
 final class GuestLauncher {
 
     /** Bytes of each guest output stream retained in a startup-failure diagnostic. */

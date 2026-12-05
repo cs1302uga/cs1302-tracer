@@ -218,8 +218,8 @@ final class CliEnvironment {
      *
      * <p>On Windows, a file can stay open briefly after the probe exits, for example while security software
      * scans it, and deletion then fails with a sharing violation. A few short retries cover that window; a
-     * file that still remains is deleted when the JVM exits. The probe's result, or the exception it already
-     * threw, is reported either way.</p>
+     * file that still remains is registered for best-effort deletion when the JVM exits. The probe's result,
+     * or the exception it already threw, is reported either way.</p>
      *
      * @param output temporary output file
      * @param cleanup deletes the file

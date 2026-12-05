@@ -163,10 +163,11 @@ running after reparenting.
 Temporary files follow the same pattern. The calling JVM writes prepared sources,
 compiled classes, and optional dependency copies under temporary directories in
 its own `java.io.tmpdir`. The CLI's JDK version probes also write a short-lived
-output file. Normal completion and handled failures remove these files; a killed
-process leaves them behind. The guest does not inherit a `-Djava.io.tmpdir`
-setting given to the calling JVM, so temporary files that guest code creates use
-the platform default.
+output file. Normal completion and handled failures remove these files, except
+that a version-probe file another process still holds after a few brief retries is
+left for best-effort removal when the JVM exits. A killed process leaves them
+behind. The guest does not inherit a `-Djava.io.tmpdir` setting given to the
+calling JVM, so temporary files that guest code creates use the platform default.
 
 ## Inspection and reuse are not isolation
 
