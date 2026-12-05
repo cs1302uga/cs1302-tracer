@@ -136,6 +136,53 @@ None so far.
   `SourceAnalysis` class, `findClassDeclaration` is removed and
   `findStaticLambdaImplementation` accepts binary names only.
 
+- **Static lambda identity**
+  ([#67](https://github.com/cs1302uga/cs1302-tracer/issues/67)): a static field
+  whose lambda initializer is reconstructed from source now shows that body only
+  while it holds the object the initializer created. Previously the body was
+  attached to whatever object the field held, so after `F = new Twice()` or
+  `F = y -> y * 3`, later steps still showed `F` as its initializer's lambda.
+  Because the text was attached to the object, other references to it, such as
+  another static field or a local variable, showed the wrong body too: after
+  `static { T = K; }`, both `K` and `T` showed `T`'s initializer. Now any other
+  value is captured like an ordinary static: a named class instance keeps its
+  class label, `null` stays `null`, and a different lambda is captured like any
+  other lambda object. It shows a source body only when other source evidence
+  supplies one, such as another static field's own initializer or a local
+  variable's lambda assignment, and is otherwise labeled as an ordinary lambda heap
+  object. Reassigning the original object restores the text. A local variable that
+  keeps the initializer's object after the field is reassigned no longer shows its
+  body. The tracer records the initializer's object with a field-modification
+  watchpoint while the declaring class initializes; the record belongs to the job,
+  so consecutive jobs on a reusable guest do not share it. A static field whose
+  name its declaring type also assigns on one of its declarator's lines, in code
+  that may run in the static initializer, is no longer reconstructed, because its
+  initializer's store cannot be told apart. The watchpoints do not suspend guest
+  threads. Under trusted inspection, a capture can run a static initializer inside
+  a guest call, such as a collection's `toArray`, a map's `entrySet`, or an
+  overridden `Color.getRGB` or `PrintStream.flush`. If the declaring class was
+  loaded before that call, the store is still recorded and the trace does not
+  stall. The step whose capture made the call shows the field without its body,
+  even when the field is never reassigned, and later steps show the body while the
+  field keeps that object. A guest call that is the first to load a submitted class
+  still stalls until the tracing deadline, as before. A trace now also stalls until
+  its deadline if such a call stores to a watched field more than about 10,000
+  times before that field's initializer runs; the released version completes it.
+  This applies to the CLI and to Java API and batch jobs on dedicated and reusable
+  guests, in final-state, selected-breakpoint, chronological, and multithread
+  capture, under both inspection policies, and to both formats (Python Tutor
+  `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged. Values change
+  only for reassigned static lambda fields, for objects that such a field shared,
+  and, under trusted inspection, for a static lambda field at the step whose
+  capture ran its static initializer through a guest call, which could previously
+  show the body there. Regenerate cached traces of such programs. Raw heap object
+  IDs, which are not stable across runs, can also differ in traces with
+  reconstructed static lambdas. Method-reference initializers are still not
+  reconstructed. No supported
+  Java API or CLI changes; in the internal `SourceAnalysis` class,
+  `findStaticLambdaImplementation` returns no text for a field excluded by the
+  same-line rule.
+
 - **Reusable-guest initialization frames**
   ([#76](https://github.com/cs1302uga/cs1302-tracer/issues/76)): single-stack Java
   API and batch jobs no longer show the reusable guest harness's `Class.forName`

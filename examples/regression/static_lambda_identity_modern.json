@@ -1,0 +1,1050 @@
+{
+  "code": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaIdentity {\n    static IntUnaryOperator K = x -> x * 5, H = x -> x - 1;\n    static IntUnaryOperator T = x -> x + 10;\n    static { T = K; }\n    static IntUnaryOperator F = x -> x + 1;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = F;\n        F = new Twice();\n        F = H;\n        F = null;\n        H = K;\n        F = original;\n        System.out.println(F.applyAsInt(1) + \" \" + H.applyAsInt(1) + \" \" + T.applyAsInt(1));\n    }\n}\n\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return 2 * x;\n    }\n}\n",
+  "entryFile": "StaticLambdaIdentity.java",
+  "format": "modern",
+  "sources": {
+    "StaticLambdaIdentity.java": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaIdentity {\n    static IntUnaryOperator K = x -> x * 5, H = x -> x - 1;\n    static IntUnaryOperator T = x -> x + 10;\n    static { T = K; }\n    static IntUnaryOperator F = x -> x + 1;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = F;\n        F = new Twice();\n        F = H;\n        F = null;\n        H = K;\n        F = original;\n        System.out.println(F.applyAsInt(1) + \" \" + H.applyAsInt(1) + \" \" + T.applyAsInt(1));\n    }\n}\n\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return 2 * x;\n    }\n}\n"
+  },
+  "stdin": "",
+  "steps": [
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 6,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 10;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 6,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 1
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 10,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 10,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 2
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 11,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 11,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 3
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": false,
+          "line": 11,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        },
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 20,
+          "locals": [],
+          "methodName": "<init>",
+          "this": {
+            "ref": 6
+          }
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "fields": [],
+          "id": 6,
+          "kind": "object",
+          "type": "Twice"
+        }
+      },
+      "line": 20,
+      "method": "<init>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 4
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 12,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "fields": [],
+          "id": 5,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        },
+        "6": {
+          "fields": [],
+          "id": 6,
+          "kind": "object",
+          "type": "Twice"
+        }
+      },
+      "line": 12,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 6
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 5
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 13,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "fields": [],
+          "id": 5,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        }
+      },
+      "line": 13,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 6
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 14,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x - 1;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "fields": [],
+          "id": 5,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        }
+      },
+      "line": 14,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 7
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 15,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "fields": [],
+          "id": 5,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        }
+      },
+      "line": 15,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 8
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 16,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 16,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 9
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": false,
+          "line": 16,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        },
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 7,
+          "locals": [
+            {
+              "final": false,
+              "name": "x",
+              "type": "int",
+              "value": 1
+            }
+          ],
+          "methodName": "lambda$static$3"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 7,
+      "method": "lambda$static$3",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 10
+    },
+    {
+      "callStack": [
+        {
+          "file": "StaticLambdaIdentity.java",
+          "isHighlighted": true,
+          "line": 17,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 4
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 5
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x * 5;\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "elements": [],
+          "id": 4,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int x) {\n    return x + 1;\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 17,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.K",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.H",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.T",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticLambdaIdentity.F",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 5
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "2 5 5\n",
+      "step": 11
+    }
+  ]
+}

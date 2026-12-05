@@ -92,6 +92,14 @@ the guest process, which also ends a call blocked inside it. The job reports
 the completed snapshots. A reusable batch guest terminated this way is replaced
 before its worker runs another job.
 
+A call can also block when it is the first to load a class that the job compiled.
+The tracer pauses the guest whenever such a class loads and cannot handle that
+pause while it waits for the call, so the call ends at the deadline. A call that
+initializes a class with a
+[reconstructed static lambda](../reference/output.md#static-lambda-fields) and
+stores to that field more than about 10,000 times before its initializer runs
+blocks the same way.
+
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for
 batch requests. In those jobs, the deadline cannot end a `TRUSTED` call that never

@@ -362,7 +362,9 @@ final class HeapInspection {
      * Invokes a collection accessor with source, reader, and exception observation paused.
      * JDI reports accessor exceptions through InvocationException; suspending events would deadlock
      * the event consumer waiting for this call. Accessor reads consume input without advancing its
-     * logical cursor. Restore only requests that were enabled before inspection, even on failure.
+     * logical cursor. Restore only requests that were enabled before inspection, even on failure. Static lambda
+     * watchpoints stay enabled: they suspend no thread, and {@link StaticLambdaOrigins} must still record a static
+     * initializer store that the accessor makes.
      *
      * @param object Collection being inspected.
      * @param method Zero-argument array accessor.

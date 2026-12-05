@@ -260,7 +260,11 @@ argument types, and source line. Method matching and location-sensitive lambda
 selection remain with source analysis, including the first-assignment fallback.
 Static-field lambda text is indexed by the declaring type's binary name and field
 name, the identity JDI reports for a loaded class; local, anonymous, and enum
-constant body types, and types nested inside them, are not indexed.
+constant body types, and types nested inside them, are not indexed. Each entry
+keeps its declarator's source lines; a field whose name its type also assigns on
+one of those lines, in code that may run in the static initializer, is not
+indexed. Assignments in lambda bodies, methods, constructors, and other types'
+bodies do not count.
 Lambda rendering uses a call-local parser, so independent workers do not share
 mutable parser state. `AstTypeResolver` holds source-derived type indexes and lazily
 supplements them with immutable class-file descriptors and signatures supplied by
@@ -294,6 +298,34 @@ jobs keep that loader in their job context; each dedicated loop keeps a
 execution and `ThreadCapture`; it observes application threads and invokes no guest
 methods during inspection.
 
+When an event loop admits a submitted class, `StaticLambdaOrigins` gives each of
+its fields with reconstructed static lambda text a field-modification watchpoint,
+before the class's static initializer runs. The store from that initializer at
+the field's declarator lines identifies the initializer's object, which the
+request keeps as a property before it is disabled. The request is the job's: a
+dedicated guest discards it with the VM, and a persistent guest deletes it with
+the job's other requests, so no identity outlives its job. Capture installs the
+static lambda text only while the field holds that object; any other value takes
+the ordinary static path.
+
+These watchpoints use the `SUSPEND_NONE` policy. A static initializer can run
+inside a guest method that trusted inspection or output flushing invokes while
+the event loop waits for the call; a suspending event would stop the invoking
+thread and stall the trace until its deadline. JDWP queues a thread's store event
+before that thread's next breakpoint, method-exit, or exception event, so the
+loop records the object before it next captures the thread. A store made during
+an invocation is recorded after the capture that made the call, which shows the
+field without the text. The loop takes no events during the call, so stores that
+precede the initializer's own store queue up; past JDI's overload threshold of
+10,000 queued event sets, JDI holds events and the storing thread blocks until the
+deadline. JDI watchpoint requests have no location filter that could limit events
+to the initializer's store. Class-prepare requests keep the default `SUSPEND_ALL`
+policy, so a guest call that first loads a submitted class also stalls.
+Dedicated loops resume once per event set, which is a
+no-op for a non-suspending set; the persistent job loop resumes after each event
+and skips events whose request suspends no thread, so a watchpoint event never
+releases threads that a later queued event suspended.
+
 `SnapshotCapture` constructs complete `ExecutionSnapshot` values from stacks, static
 fields, and a reachable heap. Dedicated and persistent execution call the same capture
 operation with suspended threads, source/input observations, and the job output owner.
@@ -317,7 +349,8 @@ for that object. Serializers consume the existing collection value without a new
 set-specific kind. During the synchronous collection accessor call, heap inspection
 temporarily disables enabled breakpoint, method-exit, and exception requests so source capture
 does not reenter the accessor and JDI can return its `InvocationException`
-without deadlocking on those requests. Reader observation is also paused: accessor
+without deadlocking on those requests. Static lambda watchpoints stay enabled
+because they suspend no thread. Reader observation is also paused: accessor
 reads consume guest input without updating the logical cursor, and later observed
 reads do not reliably reconstruct them. Heap inspection restores those requests in
 `finally`; initially disabled requests remain disabled. See the

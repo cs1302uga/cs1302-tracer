@@ -202,6 +202,87 @@ class SourceAnalysisTest {
                 text -> assertThat(text).contains("x + 1"));
     } // sameSimpleNameDoesNotBorrowAnotherClassLambda
 
+    @Test
+    @DisplayName("static lambdas record their declarator lines and skip fields also assigned on those lines")
+    void staticLambdasRecordDeclaratorLinesAndRejectSameLineStores() {
+        String code = """
+                import java.util.function.IntUnaryOperator;
+                class Main {
+                    static int[] slots = new int[1];
+                    static { F = x -> x; slots[0] = 1; }
+                    static IntUnaryOperator F
+                        = x -> x + 1, G = x -> x + 2;
+                    static { G = F; }
+                    static IntUnaryOperator S = x -> x + 3; static { S = F; }
+                    static IntUnaryOperator B = x -> x + 4;
+                    static { other.B = null; }
+                    static IntUnaryOperator A = x -> x + 5; static { Main.A = F; }
+                    static Main other;
+                }
+                """;
+        SourceAnalysis analysis = SourceAnalysis.from(List.of(parse(code)));
+        var lambdas = analysis.staticLambdas("Main");
+
+        // Assignments before (line 4) and after (line 7) the declarators, to other names, and to array elements.
+        assertThat(lambdas.get("F")).satisfies(f -> {
+            assertThat(f.implementation()).contains("x + 1");
+            assertThat(f.firstLine()).isEqualTo(5);
+            assertThat(f.lastLine()).isEqualTo(6);
+        });
+        assertThat(lambdas.get("G")).satisfies(g -> {
+            assertThat(g.firstLine()).isEqualTo(6);
+            assertThat(g.lastLine()).isEqualTo(6);
+        });
+        assertThat(lambdas.get("B").firstLine()).isEqualTo(9);
+        // A simple-name or field-access store on a declarator line makes the initializer's store ambiguous.
+        assertThat(lambdas).doesNotContainKeys("S", "A");
+        assertThat(analysis.findStaticLambdaImplementation("Main", "S")).isEmpty();
+        assertThat(analysis.staticLambdas("Other")).isEmpty();
+
+        var f = lambdas.get("F");
+        assertThat(f.declares(4)).isFalse();
+        assertThat(f.declares(5)).isTrue();
+        assertThat(f.declares(6)).isTrue();
+        assertThat(f.declares(7)).isFalse();
+    } // staticLambdasRecordDeclaratorLinesAndRejectSameLineStores
+
+    @Test
+    @DisplayName("same-line stores outside the static initializer do not hide a static lambda")
+    void sameLineStoresOutsideTheStaticInitializerAreIgnored() {
+        String code = """
+                import java.util.function.IntBinaryOperator;
+                import java.util.function.IntUnaryOperator;
+                class Main {
+                    static IntBinaryOperator M = (a, b) -> {
+                        int M = a; if (b > M) M = b; return M; };
+                    static Runnable R = () -> { R = null; };
+                    static IntUnaryOperator Q = x -> x + 1; void q() { Q = null; }
+                    static IntUnaryOperator P = x -> x + 2; Main() { P = null; }
+                    static IntUnaryOperator N = x -> x + 3; static class In { static { N = null; } }
+                    static IntUnaryOperator O = x -> x + 4; static Object o = new Object() { { O = null; } };
+                    static IntUnaryOperator E = x -> x + 5; int e = (E = null) == null ? 0 : 1;
+                }
+                """;
+        var lambdas = SourceAnalysis.from(List.of(parse(code))).staticLambdas("Main");
+
+        // Lambda bodies, a method, a constructor, a member type, and an anonymous class run outside <clinit>.
+        assertThat(lambdas.get("M").implementation()).contains("M = b");
+        assertThat(lambdas).containsKeys("R", "Q", "P", "N", "O");
+        // An instance field initializer of the declaring type still counts, conservatively.
+        assertThat(lambdas).doesNotContainKey("E");
+    } // sameLineStoresOutsideTheStaticInitializerAreIgnored
+
+    @Test
+    @DisplayName("a static lambda declarator without a source range is not indexed")
+    void staticLambdaWithoutSourceRangeIsSkipped() {
+        CompilationUnit unit = parse("""
+                import java.util.function.IntUnaryOperator;
+                class Main { static IntUnaryOperator F = x -> x + 1; }
+                """);
+        unit.findFirst(com.github.javaparser.ast.body.VariableDeclarator.class).orElseThrow().setRange(null);
+        assertThat(SourceAnalysis.from(List.of(unit)).staticLambdas("Main")).isEmpty();
+    } // staticLambdaWithoutSourceRangeIsSkipped
+
     /**
      * Parses Java 21 source with reflection-based symbol resolution.
      *
