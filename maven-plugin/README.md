@@ -3,6 +3,9 @@
 Build this artifact through the repository root. Maven Invoker copies this project
 into `target/maven-plugin`, substitutes the root project version in its POM, and
 installs the tracer into `target/launcher-repository` before building the launcher.
+That repository is searched first and receives everything the build writes. Your
+main local repository is passed as a read-only `maven.repo.local.tail`, so artifacts
+the root build already resolved are not downloaded again.
 The checked-in POM is a template, not a standalone build entry point.
 
 ```sh
@@ -29,8 +32,12 @@ For local use, install the generated plugin into that same isolated repository:
 ```sh
 ./mvnw -B -ntp -f target/maven-plugin/pom.xml \
   -Dmaven.repo.local="$PWD/target/launcher-repository" \
+  -Dmaven.repo.local.tail="$HOME/.m2/repository" \
   -Dtracer.root="$PWD" -DskipTests install
 ```
+
+Use your main local repository as the tail (default `$HOME/.m2/repository`).
+Without it, the build downloads its plugins again into the isolated repository.
 
 From another directory, invoke the fully qualified plugin goal and add
 `-Dmaven.repo.local=/absolute/path/to/target/launcher-repository`.

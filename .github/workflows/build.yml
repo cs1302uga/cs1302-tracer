@@ -429,6 +429,7 @@ jobs:
         run: >-
           ./mvnw -B -ntp -f target/maven-plugin/pom.xml
           -Dmaven.repo.local="$PWD/target/launcher-repository"
+          -Dmaven.repo.local.tail="$HOME/.m2/repository"
           -Dtracer.root="$PWD" -Prelease-central -DskipTests deploy
       - name: Freeze Central bundle and restore shared artifacts
         env:

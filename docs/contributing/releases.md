@@ -349,9 +349,14 @@ bundle rehearsal, from a stable checkout with a configured signing key:
 ```sh
 ./mvnw -B -ntp -Prelease-javadoc,release-central deploy
 ./mvnw -B -ntp -f target/maven-plugin/pom.xml \
-  -Dmaven.repo.local="$PWD/target/launcher-repository" -Dtracer.root="$PWD" \
+  -Dmaven.repo.local="$PWD/target/launcher-repository" \
+  -Dmaven.repo.local.tail="$HOME/.m2/repository" -Dtracer.root="$PWD" \
   -Prelease-central -DskipTests deploy
 ```
+
+The tail is your main local repository (default `$HOME/.m2/repository`), read-only.
+It supplies the build plugins the first command already resolved, as in the release
+workflow; the launcher repository still provides the tracer it installed.
 
 Inspect `target/central-publishing/central-bundle.zip` and
 `target/maven-plugin/target/central-publishing/central-bundle.zip`. These commands
