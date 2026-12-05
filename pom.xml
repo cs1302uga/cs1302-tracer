@@ -946,8 +946,12 @@ git.dirty=${git.dirty}
           </execution>
         </executions>
         <configuration>
-          <!-- Maven Release Plugin state is generated, not an authored resource. -->
-          <resourceExcludes>release.properties</resourceExcludes>
+          <!--
+            The repository root is a resource directory for LICENSE, so resource checks also see
+            generated files beneath it: Maven Release Plugin state and everything under target/,
+            such as resolver status files Maven writes there after a failed download.
+          -->
+          <resourceExcludes>release.properties,target/**</resourceExcludes>
           <logViolationsToConsole>true</logViolationsToConsole>
           <failOnViolation>true</failOnViolation>
           <configLocation>${project.basedir}/src/main/resources/cs1302_checks_extended.xml</configLocation>
