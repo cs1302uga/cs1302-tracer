@@ -17,6 +17,7 @@ import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
+import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.BreakpointRequest;
@@ -740,10 +741,12 @@ public final class PersistentGuestSession implements AutoCloseable {
                     List<BreakpointRequest> bprs = DebugTraceHelper.registerBreakpoints(vm, cpe.referenceType(),
                             ctx.safeSpecs());
                     ctx.jobRequests().addAll(bprs);
+                    ctx.jobRequests().addAll(StaticLambdaOrigins.watch(vm, cpe.referenceType(), ctx.sourceAnalysis()));
                     ctx.loadedClasses().add(cpe.referenceType());
                 } // if
             } // if
         } // case
+        case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
         case BreakpointEvent bpe -> {
             if (handleBreakpointEvent(bpe, ctx, recorded)) {
                 return true;

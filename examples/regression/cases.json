@@ -31,6 +31,8 @@
   {"name":"static_scope_modern","input":"examples/regression/sources/StaticScope.java","options":["-a","-f","modern"]},
   {"name":"static_lambda_scope_pytutor","input":"examples/regression/sources/StaticLambdaScope.java","options":["-a","-f","pytutor","--no-eval-enum-hash"]},
   {"name":"static_lambda_scope_modern","input":"examples/regression/sources/StaticLambdaScope.java","options":["-a","-f","modern","--no-eval-enum-hash"]},
+  {"name":"static_lambda_identity_pytutor","input":"examples/regression/sources/StaticLambdaIdentity.java","options":["-a","-f","pytutor","--no-eval-enum-hash"]},
+  {"name":"static_lambda_identity_modern","input":"examples/regression/sources/StaticLambdaIdentity.java","options":["-a","-f","modern","--no-eval-enum-hash"]},
   {"name":"loader_scope_final","input":"examples/regression/sources/LoaderScope.java","options":["-f","modern"]},
   {"name":"loader_scope_breakpoint","input":"examples/regression/sources/LoaderScope.java","options":["-b","25","--accumulate-breakpoints","-f","pytutor"]},
   {"name":"loader_scope_pytutor","input":"examples/regression/sources/LoaderScope.java","options":["-a","-f","pytutor"]},

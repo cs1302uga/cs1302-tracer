@@ -2,6 +2,7 @@ package cs1302.tracer.internal.trace;
 
 import org.apiguardian.api.API;
 
+import com.github.javaparser.Range;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
@@ -25,6 +26,7 @@ import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.LambdaExpr;
 import com.github.javaparser.ast.expr.VariableDeclarationExpr;
+import com.github.javaparser.ast.nodeTypes.NodeWithSimpleName;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.resolution.MethodUsage;
 import com.github.javaparser.resolution.logic.FunctionalInterfaceLogic;
@@ -55,11 +57,34 @@ public final class SourceAnalysis {
     private record LambdaAssignment(String variableName, int lineNumber,
             String lambdaImplementation) {} // LambdaAssignment
 
+    /**
+     * A static field's reconstructed lambda initializer and the source lines of its declarator. javac attributes the
+     * initializer's store in the static initializer to the declarator's first line, so these lines identify that
+     * store at run time.
+     *
+     * @param implementation Lambda method implementation text.
+     * @param firstLine First source line of the field's declarator.
+     * @param lastLine Last source line of the field's declarator.
+     */
+    record StaticLambda(String implementation, int firstLine, int lastLine) {
+
+        /**
+         * Returns true when a source line falls within the declarator.
+         *
+         * @param line Source line number.
+         * @return True for a line from {@code firstLine} through {@code lastLine}.
+         */
+        boolean declares(int line) {
+            return line >= firstLine && line <= lastLine;
+        } // declares
+
+    } // StaticLambda
+
     private final List<CompilationUnit> parsedSources;
     private final AstTypeResolver astTypeResolver;
     private final Map<String, List<LambdaAssignment>> lambdaMethodAssignments;
     private final Map<String, Set<String>> finalMethodVariables;
-    private final Map<String, String> staticLambdaImplementations;
+    private final Map<String, Map<String, StaticLambda>> staticLambdas;
 
     /**
      * Constructs a SourceAnalysis instance holding precomputed AST indexes.
@@ -68,13 +93,12 @@ public final class SourceAnalysis {
      * @param astTypeResolver Precomputed type resolver.
      * @param lambdaMethodAssignments Map of method signatures to lambda assignments.
      * @param finalMethodVariables Map of method signatures to final variable names.
-     * @param staticLambdaImplementations Static lambda implementation text keyed by
-     *     {@code binaryName#field}.
+     * @param staticLambdas Static lambda initializers keyed by declaring binary name, then field name.
      */
     private SourceAnalysis(List<CompilationUnit> parsedSources, AstTypeResolver astTypeResolver,
             Map<String, List<LambdaAssignment>> lambdaMethodAssignments,
             Map<String, Set<String>> finalMethodVariables,
-            Map<String, String> staticLambdaImplementations) {
+            Map<String, Map<String, StaticLambda>> staticLambdas) {
         this.parsedSources = Collections.unmodifiableList(new ArrayList<>(parsedSources));
         this.astTypeResolver = astTypeResolver;
         Map<String, List<LambdaAssignment>> unmodifiableLambdaMap = new HashMap<>();
@@ -85,7 +109,9 @@ public final class SourceAnalysis {
         finalMethodVariables
                 .forEach((k, v) -> unmodifiableFinalMap.put(k, Collections.unmodifiableSet(new HashSet<>(v))));
         this.finalMethodVariables = Collections.unmodifiableMap(unmodifiableFinalMap);
-        this.staticLambdaImplementations = Collections.unmodifiableMap(new HashMap<>(staticLambdaImplementations));
+        Map<String, Map<String, StaticLambda>> unmodifiableStaticLambdas = new HashMap<>();
+        staticLambdas.forEach((k, v) -> unmodifiableStaticLambdas.put(k, Map.copyOf(v)));
+        this.staticLambdas = Collections.unmodifiableMap(unmodifiableStaticLambdas);
     } // SourceAnalysis
 
     /** Shared analysis containing no source evidence. */
@@ -122,7 +148,7 @@ public final class SourceAnalysis {
         Map<String, Set<String>> finalMap = new HashMap<>();
         buildLambdaAndFinalMaps(nonNull, lambdaMap, finalMap);
 
-        Map<String, String> staticLambdas = new HashMap<>();
+        Map<String, Map<String, StaticLambda>> staticLambdas = new HashMap<>();
         for (CompilationUnit cu : nonNull) {
             for (TypeDeclaration<?> decl : cu.findAll(TypeDeclaration.class)) {
                 binaryName(decl).ifPresent(owner -> indexStaticLambdas(decl, owner, staticLambdas));
@@ -135,13 +161,16 @@ public final class SourceAnalysis {
     /**
      * Indexes the reconstructable lambda initializers of one type's static fields. Annotation interface fields are
      * implicitly static, but JavaParser reports them as static only through an explicit modifier. A compiled job
-     * cannot declare two types with one binary name, so keys never collide.
+     * cannot declare two types with one binary name, so keys never collide. A field that the type also assigns on one
+     * of its declarator's lines is skipped: {@link StaticLambdaOrigins} identifies the initializer's store by line,
+     * and another store on those lines would make it ambiguous.
      *
      * @param decl Type declaring the fields.
      * @param owner Binary name of {@code decl}.
-     * @param staticLambdas Index receiving {@code owner#field} entries.
+     * @param staticLambdas Index receiving {@code owner}'s entries, keyed by field name.
      */
-    private static void indexStaticLambdas(TypeDeclaration<?> decl, String owner, Map<String, String> staticLambdas) {
+    private static void indexStaticLambdas(TypeDeclaration<?> decl, String owner,
+            Map<String, Map<String, StaticLambda>> staticLambdas) {
         boolean implicitlyStatic = decl instanceof AnnotationDeclaration;
         for (FieldDeclaration fieldDecl : decl.getFields()) {
             if (!implicitlyStatic && !fieldDecl.isStatic()) {
@@ -150,14 +179,38 @@ public final class SourceAnalysis {
             for (VariableDeclarator vd : fieldDecl.getVariables()) {
                 vd.getInitializer().filter(Expression::isLambdaExpr).map(Expression::asLambdaExpr).flatMap(lambda -> {
                     try {
-                        return tryImplementLambdaSam(lambda);
+                        Range lines = vd.getRange().orElseThrow();
+                        if (assignedWithin(decl, vd.getNameAsString(), lines)) {
+                            return Optional.empty();
+                        } // if
+                        return tryImplementLambdaSam(lambda)
+                                .map(impl -> new StaticLambda(impl, lines.begin.line, lines.end.line));
                     } catch (RuntimeException e) {
                         return Optional.empty();
                     } // try
-                }).ifPresent(impl -> staticLambdas.put(owner + "#" + vd.getNameAsString(), impl));
+                }).ifPresent(lambda -> staticLambdas.computeIfAbsent(owner, key -> new HashMap<>())
+                        .put(vd.getNameAsString(), lambda));
             } // for
         } // for
     } // indexStaticLambdas
+
+    /**
+     * Returns true when the type's source assigns a field of the given name, by simple name or field access, in an
+     * expression that shares a line with the given declarator lines. The check is lexical and conservative: an
+     * assignment to a same-named local or another object's field also counts.
+     *
+     * @param decl Type declaring the field.
+     * @param field Field name.
+     * @param lines Declarator lines.
+     * @return True when such an assignment overlaps {@code lines}.
+     */
+    private static boolean assignedWithin(TypeDeclaration<?> decl, String field, Range lines) {
+        return decl.findAll(AssignExpr.class).stream()
+                .filter(assign -> assign.getTarget() instanceof NodeWithSimpleName<?> target
+                        && target.getNameAsString().equals(field))
+                .map(assign -> assign.getRange().orElseThrow())
+                .anyMatch(range -> range.begin.line <= lines.end.line && range.end.line >= lines.begin.line);
+    } // assignedWithin
 
     /**
      * Derives the JVM binary name (JLS 13.1) of a top-level or member type from the source structure, matching
@@ -267,8 +320,19 @@ public final class SourceAnalysis {
         if (className == null || fieldName == null) {
             return Optional.empty();
         } // if
-        return Optional.ofNullable(staticLambdaImplementations.get(className + "#" + fieldName));
+        return Optional.ofNullable(staticLambdas(className).get(fieldName)).map(StaticLambda::implementation);
     } // findStaticLambdaImplementation
+
+    /**
+     * Returns the reconstructed static lambda initializers declared by one type, indexed as described for
+     * {@link #findStaticLambdaImplementation(String, String)}.
+     *
+     * @param className Binary name of the declaring type, as JDI's {@code ReferenceType.name()} reports it.
+     * @return Unmodifiable initializers keyed by field name; empty when the type declares none.
+     */
+    Map<String, StaticLambda> staticLambdas(String className) {
+        return staticLambdas.getOrDefault(className, Map.of());
+    } // staticLambdas
 
     /**
      * Convert a lambda expression in the AST into an implementation.

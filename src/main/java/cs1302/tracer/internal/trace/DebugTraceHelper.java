@@ -20,6 +20,7 @@ import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.Event;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
+import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.BreakpointRequest;
@@ -322,9 +323,11 @@ public class DebugTraceHelper {
                     if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())
                             && jobLoader.admit(cpe.referenceType())) {
                         registerBreakpoints(vm, cpe.referenceType(), breakPoints);
+                        StaticLambdaOrigins.watch(vm, cpe.referenceType(), sourceAnalysis);
                         loadedClasses.add(cpe.referenceType());
                     } // if
                 } // case
+                case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
                 case BreakpointEvent bpe -> {
                     Location loc = bpe.location();
                     if (compilationResult.compiledClassNames().contains(loc.declaringType().name())) {
@@ -895,9 +898,11 @@ public class DebugTraceHelper {
                     if (compilationResult.compiledClassNames().contains(cpe.referenceType().name())
                             && jobLoader.admit(cpe.referenceType())) {
                         registerBreakpoints(vm, cpe.referenceType(), breakPoints);
+                        StaticLambdaOrigins.watch(vm, cpe.referenceType(), sourceAnalysis);
                         loadedClasses.add(cpe.referenceType());
                     } // if
                 } // case
+                case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
                 case BreakpointEvent bpe -> {
                     Location breakLocation = bpe.location();
                     if (compilationResult.compiledClassNames().contains(breakLocation.declaringType().name())) {

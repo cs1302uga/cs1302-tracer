@@ -136,6 +136,32 @@ None so far.
   `SourceAnalysis` class, `findClassDeclaration` is removed and
   `findStaticLambdaImplementation` accepts binary names only.
 
+- **Static lambda identity**
+  ([#67](https://github.com/cs1302uga/cs1302-tracer/issues/67)): a static field
+  whose lambda initializer is reconstructed from source now shows that body only
+  while it holds the object the initializer created. Previously the body was
+  attached to whatever object the field held, so after `F = new Twice()` or
+  `F = y -> y * 3`, later steps still showed `F` as its initializer's lambda.
+  Because the text was attached to the object, other references to it, such as
+  another static field or a local variable, showed the wrong body too: after
+  `static { T = K; }`, both `K` and `T` showed `T`'s initializer. Now any other
+  value is captured like an ordinary static: a named class instance keeps its
+  class label, `null` stays `null`, another reconstructed static's lambda shows
+  that static's body, and any other lambda is an ordinary heap object with its
+  JVM-generated class name. Reassigning the original object restores the text.
+  The tracer records the initializer's object with a field-modification
+  watchpoint while the declaring class initializes; the record belongs to the job,
+  so consecutive jobs on a reusable guest do not share it. A static field that its
+  declaring type also assigns on one of its declarator's lines is no longer
+  reconstructed, because its initializer's store cannot be told apart. This
+  applies to the CLI and to Java API and batch jobs on dedicated and reusable
+  guests, in final-state, selected-breakpoint, chronological, and multithread
+  capture, under both inspection policies, and to both formats (Python Tutor
+  `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged; only the values
+  of reassigned static lambda fields, and of objects that such a field shared,
+  change, so regenerate cached traces of such programs. Method-reference
+  initializers are still not reconstructed. No Java API or CLI changes.
+
 - **Reusable-guest initialization frames**
   ([#76](https://github.com/cs1302uga/cs1302-tracer/issues/76)): single-stack Java
   API and batch jobs no longer show the reusable guest harness's `Class.forName`

@@ -222,6 +222,35 @@ no static source evidence. Their lambda
 values remain ordinary heap objects, labeled as described in
 [lambda heap object labels](#lambda-heap-object-labels).
 
+The reconstructed text belongs to the object the initializer created, not to the
+field. While the declaring class is initialized, the tracer records that object;
+the field shows the text only while it holds that object, so reassigning the
+original object restores it. Any other value is captured like any other static
+field: `null` stays `null`, an instance of a named class keeps its class label,
+and a different lambda, even one written in the same class or on the same line,
+is an ordinary heap object. That object shows reconstructed text only when
+another static field holds it as its own initializer's object. A hidden lambda
+object reached only through static fields keeps its JVM-generated class name as
+its type label. For example:
+
+```java
+static IntUnaryOperator F = x -> x + 1, G = x -> x * 2;
+...
+F = new Twice();  // F: a Twice object
+F = G;            // F and G: G's text, x * 2
+F = y -> y * 3;   // F: an ordinary heap object
+F = null;         // F: null
+```
+
+The initializer's store is identified by a field-modification watchpoint at the
+declarator's lines in the class's static initializer. A field that its declaring
+type also assigns on one of those lines, as in
+`static IntUnaryOperator F = x -> x; static { F = y -> y; }` written on one line,
+is therefore not reconstructed. Method-reference initializers, such as
+`Integer::compareTo`, are not reconstructed either. HotSpot JDKs, including the
+Java 21 and 25 releases that CI exercises, support these watchpoints; a JVM
+without them would show these fields as ordinary heap objects.
+
 ## Lambda heap object labels
 
 A lambda returned by a binary dependency may have no source implementation to

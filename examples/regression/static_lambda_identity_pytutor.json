@@ -1,0 +1,1308 @@
+{
+  "code": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaIdentity {\n    static IntUnaryOperator K = x -> x * 5, H = x -> x - 1;\n    static IntUnaryOperator T = x -> x + 10;\n    static { T = K; }\n    static IntUnaryOperator F = x -> x + 1;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = F;\n        F = new Twice();\n        F = H;\n        F = null;\n        H = K;\n        F = original;\n        System.out.println(F.applyAsInt(1) + \" \" + H.applyAsInt(1) + \" \" + T.applyAsInt(1));\n    }\n}\n\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return 2 * x;\n    }\n}\n",
+  "entryFile": "StaticLambdaIdentity.java",
+  "sources": {
+    "StaticLambdaIdentity.java": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaIdentity {\n    static IntUnaryOperator K = x -> x * 5, H = x -> x - 1;\n    static IntUnaryOperator T = x -> x + 10;\n    static { T = K; }\n    static IntUnaryOperator F = x -> x + 1;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = F;\n        F = new Twice();\n        F = H;\n        F = null;\n        H = K;\n        F = original;\n        System.out.println(F.applyAsInt(1) + \" \" + H.applyAsInt(1) + \" \" + T.applyAsInt(1));\n    }\n}\n\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return 2 * x;\n    }\n}\n"
+  },
+  "stdin": "",
+  "trace": [
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticLambdaIdentity.F": null,
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          3
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 10;\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 6,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:6",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 10,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:10",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 11,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "<init>",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ],
+        "6": [
+          "INSTANCE",
+          "Twice"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        },
+        "6": {
+          "type": []
+        }
+      },
+      "line": 20,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:11",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "this": [
+              "REF",
+              6
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 1,
+          "func_name": "<init>:20",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "this": {
+              "final": true,
+              "type": "Twice"
+            }
+          },
+          "ordered_varnames": [
+            "this"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          6
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "5": [
+          "LIST"
+        ],
+        "6": [
+          "INSTANCE",
+          "Twice"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": []
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        },
+        "6": {
+          "type": []
+        }
+      },
+      "line": 12,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:12",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": []
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 13,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:13",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": null,
+        "StaticLambdaIdentity.H": [
+          "REF",
+          1
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "1": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x - 1;\n}"
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "lambda"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": []
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 14,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:14",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": null,
+        "StaticLambdaIdentity.H": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": []
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 15,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:15",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 16,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:16",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "lambda$static$3",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 7,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:16",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "x": 1
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 1,
+          "func_name": "lambda$static$3:7",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticLambdaIdentity.java",
+      "func_name": "main",
+      "globals": {
+        "StaticLambdaIdentity.F": [
+          "REF",
+          4
+        ],
+        "StaticLambdaIdentity.H": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.K": [
+          "REF",
+          2
+        ],
+        "StaticLambdaIdentity.T": [
+          "REF",
+          2
+        ]
+      },
+      "globals_attrs": {
+        "StaticLambdaIdentity.F": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.H": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.K": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticLambdaIdentity.T": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        }
+      },
+      "heap": {
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x * 5;\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int x) {\n    return x + 1;\n}"
+        ],
+        "5": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "2": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 17,
+      "ordered_globals": [
+        "StaticLambdaIdentity.K",
+        "StaticLambdaIdentity.H",
+        "StaticLambdaIdentity.T",
+        "StaticLambdaIdentity.F"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              5
+            ],
+            "original": [
+              "REF",
+              4
+            ]
+          },
+          "file": "StaticLambdaIdentity.java",
+          "frame_id": 0,
+          "func_name": "main:17",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "2 5 5\n"
+    }
+  ],
+  "userlog": ""
+}

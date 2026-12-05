@@ -617,7 +617,9 @@ final class SnapshotCapture {
      * supertypes are never listed. Classes are visited in {@linkplain #staticPresentationOrder(Iterable) presentation
      * order}; within each class, fields keep the class-file order reported by {@link ReferenceType#fields()}. Names
      * are therefore unique unless two loaded classes share one binary name, which the event loops prevent by admitting
-     * only the job class loader's definitions.
+     * only the job class loader's definitions. A field with a reconstructed lambda initializer shows that source text
+     * only while it holds the object the initializer stored, as {@link StaticLambdaOrigins} recorded; any other value
+     * is captured like an ordinary static.
      *
      * @param loadedClasses Loaded submitted reference types.
      * @param sourceAnalysis Precomputed source analysis.
@@ -641,7 +643,8 @@ final class SnapshotCapture {
                 switch (loadedClass.getValue(f)) {
                 case PrimitiveValue pv -> statics.add(new ExecutionSnapshot.Field(f.isFinal(), f.typeName(), fieldName,
                         HeapInspection.primitive(pv)));
-                case ObjectReference or when lambdaImplementation.isPresent() -> {
+                case ObjectReference or when lambdaImplementation.isPresent()
+                        && StaticLambdaOrigins.holdsInitializer(f, or) -> {
                     heapInspection.sourceLambda(or, lambdaImplementation.get());
                     statics.add(new ExecutionSnapshot.Field(f.isFinal(), f.typeName(), fieldName,
                             new TraceValue.Reference(or.uniqueID())));

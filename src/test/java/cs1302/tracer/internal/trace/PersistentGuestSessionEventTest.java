@@ -171,6 +171,11 @@ class PersistentGuestSessionEventTest {
         assertThat(session.dispatchJobEvent(cpeStudent, ctx, recorded)).isFalse();
         assertThat(ctx.loadedClasses()).contains(studentRef);
 
+        // 2b. A watchpoint event from a request that static lambda identity did not create is ignored
+        var foreignWatch = mirror(com.sun.jdi.event.ModificationWatchpointEvent.class,
+                Map.of("request", mirror(com.sun.jdi.request.ModificationWatchpointRequest.class, Map.of())));
+        assertThat(session.dispatchJobEvent(foreignWatch, ctx, recorded)).isFalse();
+
         // 3. BreakpointEvent at onJobCompleted
         var bpeCompleted = mirror(BreakpointEvent.class, Map.of("location", completedLoc));
         assertThat(session.dispatchJobEvent(bpeCompleted, ctx, recorded)).isTrue();

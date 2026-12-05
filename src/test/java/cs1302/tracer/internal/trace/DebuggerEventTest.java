@@ -59,6 +59,8 @@ class DebuggerEventTest {
                     mirror(MethodExitEvent.class, Map.of("method", mainMethod("(I)V"))),
                     mirror(ExceptionEvent.class, Map.of()),
                     mirror(ExceptionEvent.class, Map.of("location", location("Foreign"))),
+                    mirror(ModificationWatchpointEvent.class,
+                            Map.of("request", mirror(com.sun.jdi.request.ModificationWatchpointRequest.class, Map.of()))),
                     mirror(VMStartEvent.class, Map.of()), mirror(VMDisconnectEvent.class, Map.of()));
             if (chronological) {
                 List<ExecutionSnapshot> snapshots = new ArrayList<>();

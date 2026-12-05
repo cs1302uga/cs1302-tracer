@@ -260,7 +260,9 @@ argument types, and source line. Method matching and location-sensitive lambda
 selection remain with source analysis, including the first-assignment fallback.
 Static-field lambda text is indexed by the declaring type's binary name and field
 name, the identity JDI reports for a loaded class; local, anonymous, and enum
-constant body types, and types nested inside them, are not indexed.
+constant body types, and types nested inside them, are not indexed. Each entry
+keeps its declarator's source lines; a field that its type also assigns on one of
+those lines is not indexed.
 Lambda rendering uses a call-local parser, so independent workers do not share
 mutable parser state. `AstTypeResolver` holds source-derived type indexes and lazily
 supplements them with immutable class-file descriptors and signatures supplied by
@@ -293,6 +295,16 @@ jobs keep that loader in their job context; each dedicated loop keeps a
 `JobLoaderScope`. Exception reporting stays name-based on dedicated guests. Multithread capture uses dedicated
 execution and `ThreadCapture`; it observes application threads and invokes no guest
 methods during inspection.
+
+When an event loop admits a submitted class, `StaticLambdaOrigins` gives each of
+its fields with reconstructed static lambda text a field-modification watchpoint,
+before the class's static initializer runs. The store from that initializer at
+the field's declarator lines identifies the initializer's object, which the
+request keeps as a property before it is disabled. The request is the job's: a
+dedicated guest discards it with the VM, and a persistent guest deletes it with
+the job's other requests, so no identity outlives its job. Capture installs the
+static lambda text only while the field holds that object; any other value takes
+the ordinary static path.
 
 `SnapshotCapture` constructs complete `ExecutionSnapshot` values from stacks, static
 fields, and a reachable heap. Dedicated and persistent execution call the same capture
