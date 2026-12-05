@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "releases": {
+    "4.4.0": {
+      "releaseCommit": "0b6eb896b05ab32151a912013d4a9a845241aac7",
+      "sourceDigest": "e8a9e4b62729d394ddcb3494377eebf212414c59aeea4f9c711fc6f5849039b8",
+      "documentationCommit": "0b6eb896b05ab32151a912013d4a9a845241aac7"
+    },
     "4.3.1": {
       "releaseCommit": "9125142b95053f20016d13702dfb9855abe49406",
       "sourceDigest": "e0f14c47d180f1ee19cd26d0f5d543451257a7fc8a37e4898c3dc2fb7a2034e3",
