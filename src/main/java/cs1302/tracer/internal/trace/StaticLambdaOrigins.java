@@ -27,8 +27,10 @@ import java.util.Map;
  * the field's declarator is the initializer's own store; its value is the initializer's object, which the request
  * keeps as a property before it is disabled, so later stores raise no events. javac attributes that store to the
  * declarator's first line. Stores by other methods or classes have other locations, and source analysis declines to
- * reconstruct a field that its type also assigns on a declarator line, so no other static initializer store can be
- * mistaken for the initializer's.
+ * reconstruct a field that its type also assigns on a declarator line in code that may run in the static initializer,
+ * so no other static initializer store can be mistaken for the initializer's. Requests use the default
+ * {@code SUSPEND_ALL} policy that the event loops' resume handling expects; trusted collection inspection therefore
+ * disables them during its guest accessor call, and a static initializer run by that call is not recorded.
  *
  * <p>The recorded object is held by the job's watchpoint request, so its lifetime is the job's. A dedicated guest
  * discards it with the VM, and a persistent guest deletes it with the job's other event requests; a later job
