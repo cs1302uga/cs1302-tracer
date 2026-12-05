@@ -225,6 +225,8 @@ None so far.
 
 ### Commits
 
+- [`30a1523`](https://github.com/cs1302uga/cs1302-tracer/commit/30a1523142643ce57af17992e1e75425559b30f0) Launch a nested main by its binary name.
+- [`74d6fcd`](https://github.com/cs1302uga/cs1302-tracer/commit/74d6fcd1c9bbdd369941573f20c7b618449df2d0) Publish launcher test PIDs atomically.
 - [`166f164`](https://github.com/cs1302uga/cs1302-tracer/commit/166f1640fad7ab26d93eafbe733a39a361aeb3bf) Keep runtime class objects opaque under field-only inspection.
 - [`c1f0644`](https://github.com/cs1302uga/cs1302-tracer/commit/c1f064491148d52c9999893ba03d360bc63c8b94) Report guest start failures and tolerate held probe files.
 - [`bdc9258`](https://github.com/cs1302uga/cs1302-tracer/commit/bdc92585e4bed59b34dbb311fdf9113f406d7021) Link the merged commits in the Unreleased changelog.
