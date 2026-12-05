@@ -277,22 +277,18 @@ final class GuestInvocation {
          */
         private static Value result(Future<Value> pending) throws InvalidTypeException, ClassNotLoadedException,
                 IncompatibleThreadStateException, InvocationException {
-            try {
-                return pending.get();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while a guest call was running", interrupted);
-            } catch (ExecutionException failed) {
-                switch (failed.getCause()) {
-                case InvalidTypeException e -> throw e;
-                case ClassNotLoadedException e -> throw e;
-                case IncompatibleThreadStateException e -> throw e;
-                case InvocationException e -> throw e;
-                case RuntimeException e -> throw e;
-                case Error e -> throw e;
-                default -> throw new IllegalStateException("Guest call failed", failed.getCause());
-                } // switch
-            } // try
+            if (pending.state() == Future.State.SUCCESS) {
+                return pending.resultNow();
+            } // if
+            switch (pending.exceptionNow()) {
+            case InvalidTypeException e -> throw e;
+            case ClassNotLoadedException e -> throw e;
+            case IncompatibleThreadStateException e -> throw e;
+            case InvocationException e -> throw e;
+            case RuntimeException e -> throw e;
+            case Error e -> throw e;
+            case Throwable e -> throw new IllegalStateException("Guest call failed", e);
+            } // switch
         } // result
 
         /** Restores the previous scope and stops the helper thread. */
