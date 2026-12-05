@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -46,10 +47,14 @@ class JavaTimeIntegrationTest {
             }
             """;
 
+    // A cold guest spends seconds loading time-zone rules for ZoneId.of, so on slow CI runners the 10 s default
+    // deadline can stop this trace before main exits. Keep every other default budget; guard hangs with JUnit.
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
+    @Timeout(180)
     void coreAndAdditionalTypesRetainValuesAndIdentity(TraceFormat format) {
-        var outcome = Tracer.trace(TraceRequest.builder(SOURCE).format(format).build());
+        var outcome = Tracer.trace(TraceRequest.builder(SOURCE).format(format)
+                .limits(TraceLimits.instructorDefaults().toBuilder().timeoutMillis(0).build()).build());
         assertThat(outcome.complete()).as(outcome.diagnostics().toString()).isTrue();
         JsonObject heap = lastHeap(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(), format);
         assertValues(heap, format);

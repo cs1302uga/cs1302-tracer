@@ -102,6 +102,14 @@ None so far.
   verifies the Maven distribution in a fresh directory on every run. CI only; no
   Java API, CLI, or output changes.
 
+- **Test stability:** `JavaTimeIntegrationTest` no longer races the 10-second
+  default tracing deadline. A cold guest can spend several seconds loading
+  time-zone rules for `ZoneId.of`, which exceeded the deadline on a slow macOS CI
+  runner. The test keeps every other default budget and uses a JUnit timeout as
+  its hang guard. The underlying cold-guest cost is tracked in
+  [#75](https://github.com/cs1302uga/cs1302-tracer/issues/75). Tests only; no Java
+  API, CLI, or output changes.
+
 ### Commits
 
 - [`73bf7bd`](https://github.com/cs1302uga/cs1302-tracer/commit/73bf7bd7980557e3e6b7385edbb1aa25c386066e) Scope dedicated-guest capture to the job's class loader.
