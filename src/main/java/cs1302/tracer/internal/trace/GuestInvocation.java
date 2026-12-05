@@ -249,12 +249,11 @@ final class GuestInvocation {
     /**
      * Returns true for a class-prepare set.
      *
-     * @param set Event set.
+     * @param set Event set with an event thread, and so with at least one event.
      * @return Whether the set's first event is a class-prepare event.
      */
     private static boolean classPrepare(EventSet set) {
-        Iterator<Event> events = set.iterator();
-        return events.hasNext() && events.next() instanceof ClassPrepareEvent;
+        return set.iterator().next() instanceof ClassPrepareEvent;
     } // classPrepare
 
     /** A set that the event loop takes after the capture, and whether its thread is held. */
