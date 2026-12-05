@@ -201,7 +201,7 @@ capture or trace-phase work.
 | `elapsedMillis` | Elapsed monotonic milliseconds from entering the trace phase until result construction, including later rendering; zero if that phase was never entered. Excludes source preparation and reusable-guest startup. | Every session result. |
 | `stdoutBytes` | Retained guest stdout bytes, before UTF-8 decoding and replacement of incomplete sequences. | When byte accounting is available for stdout; zero means an observed empty stream. |
 | `stderrBytes` | Retained guest stderr bytes, measured independently of stdout. | When byte accounting is available for stderr; zero means an observed empty stream. |
-| `guestExitCode` | Exit status of the guest process attached to this job's tracing session. | Only when that attached process has terminated by result construction. |
+| `guestExitCode` | Exit status of the guest process attached to this job's tracing session. | Only when that attached process has terminated by result construction; for a dedicated guest without a deadline, only when it exited within the [exit wait](#dedicated-guest-exit-status). |
 
 Results produced before a tracing session is established use `counters: {}`.
 These include batch parse and JSON-nesting failures, Java/batch configuration
@@ -216,6 +216,25 @@ requested by the tracer after a timeout, cancellation, or another stop. Exact
 values depend on the platform and termination path; they do not identify the
 cause independently of `status`, `stopReason`, and diagnostics. A stopped result
 need not include this counter if termination has not completed yet.
+
+### Dedicated-guest exit status
+
+The debugger can observe a dedicated guest's death before its JVM process has
+exited. Shutdown can continue after that point; for example, HotSpot's exit waits
+at least 300 milliseconds for threads blocked in native code. After a dedicated
+guest's trace ends, the tracer therefore waits for the process to exit, so
+`guestExitCode` and any `guest_exit` stop report the guest's own status. This
+applies to CLI tracing in every mode and to multithread jobs from `Tracer` and
+batch; reusable guests normally stay alive and are not waited on.
+
+With an active trace deadline, the wait counts toward it: a deadline reached
+while waiting stops the job with `timeout`, and any recorded exit code then
+reflects the tracer's termination. Without a deadline (omitted envelope or batch
+limits, `--unlimited`, or a zero `--timeout-ms` / `timeoutMillis`) the wait lasts
+up to 30 seconds.
+A guest still running then is terminated during cleanup, but its status is not
+reported: the result omits `guestExitCode`, adds a diagnostic that the exit
+status is unknown, and does not record `guest_exit`.
 
 ### Reported phases
 

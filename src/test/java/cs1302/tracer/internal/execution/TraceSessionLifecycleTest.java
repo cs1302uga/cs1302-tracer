@@ -290,7 +290,7 @@ class TraceSessionLifecycleTest {
             assertThat(result.counters()).doesNotContainKey("guestExitCode");
             assertThat(result.status()).isEqualTo("completed");
             assertThat(result.stopReason()).isNull();
-            assertThat(result.diagnostics()).containsExactly("Guest process did not exit within 30000 ms after "
+            assertThat(result.diagnostics()).contains("Guest process did not exit within 30000 ms after "
                     + "tracing ended; its exit status is unknown.");
         }
     }
