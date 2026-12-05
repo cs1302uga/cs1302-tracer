@@ -261,8 +261,10 @@ selection remain with source analysis, including the first-assignment fallback.
 Static-field lambda text is indexed by the declaring type's binary name and field
 name, the identity JDI reports for a loaded class; local, anonymous, and enum
 constant body types, and types nested inside them, are not indexed. Each entry
-keeps its declarator's source lines; a field that its type also assigns on one of
-those lines is not indexed.
+keeps its declarator's source lines; a field whose name its type also assigns on
+one of those lines, in code that may run in the static initializer, is not
+indexed. Assignments in lambda bodies, methods, constructors, and other types'
+bodies do not count.
 Lambda rendering uses a call-local parser, so independent workers do not share
 mutable parser state. `AstTypeResolver` holds source-derived type indexes and lazily
 supplements them with immutable class-file descriptors and signatures supplied by
@@ -327,9 +329,12 @@ interfaces. Capture preserves the inspected wrapper identity and the element arr
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
 set-specific kind. During the synchronous collection accessor call, heap inspection
-temporarily disables enabled breakpoint, method-exit, and exception requests so source capture
+temporarily disables enabled breakpoint, method-exit, exception, and
+field-modification watchpoint requests so source capture
 does not reenter the accessor and JDI can return its `InvocationException`
-without deadlocking on those requests. Reader observation is also paused: accessor
+without deadlocking on those requests. A static initializer that the accessor runs
+therefore stores its static lambda fields unobserved, and those fields show no
+reconstructed text. Reader observation is also paused: accessor
 reads consume guest input without updating the logical cursor, and later observed
 reads do not reliably reconstruct them. Heap inspection restores those requests in
 `finally`; initially disabled requests remain disabled. See the

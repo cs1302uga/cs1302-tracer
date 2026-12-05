@@ -146,21 +146,31 @@ None so far.
   another static field or a local variable, showed the wrong body too: after
   `static { T = K; }`, both `K` and `T` showed `T`'s initializer. Now any other
   value is captured like an ordinary static: a named class instance keeps its
-  class label, `null` stays `null`, another reconstructed static's lambda shows
-  that static's body, and any other lambda is an ordinary heap object with its
-  JVM-generated class name. Reassigning the original object restores the text.
-  The tracer records the initializer's object with a field-modification
+  class label, `null` stays `null`, and a different lambda is captured like any
+  other lambda object. It shows a source body only when other source evidence
+  supplies one, such as another static field's own initializer or a local
+  variable's lambda assignment, and is otherwise labeled as an ordinary lambda heap
+  object. Reassigning the original object restores the text. A local variable that
+  keeps the initializer's object after the field is reassigned no longer shows its
+  body. The tracer records the initializer's object with a field-modification
   watchpoint while the declaring class initializes; the record belongs to the job,
-  so consecutive jobs on a reusable guest do not share it. A static field that its
-  declaring type also assigns on one of its declarator's lines is no longer
-  reconstructed, because its initializer's store cannot be told apart. This
-  applies to the CLI and to Java API and batch jobs on dedicated and reusable
+  so consecutive jobs on a reusable guest do not share it. A static field whose
+  name its declaring type also assigns on one of its declarator's lines, in code
+  that may run in the static initializer, is no longer reconstructed, because its
+  initializer's store cannot be told apart. Trusted collection inspection pauses
+  the watchpoints during its accessor call, as it pauses breakpoints, so a static
+  initializer that the call runs is not observed and its fields show no body.
+  This applies to the CLI and to Java API and batch jobs on dedicated and reusable
   guests, in final-state, selected-breakpoint, chronological, and multithread
   capture, under both inspection policies, and to both formats (Python Tutor
   `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged; only the values
   of reassigned static lambda fields, and of objects that such a field shared,
-  change, so regenerate cached traces of such programs. Method-reference
-  initializers are still not reconstructed. No Java API or CLI changes.
+  change, so regenerate cached traces of such programs. Raw heap object IDs, which
+  are not stable across runs, can also differ in traces with reconstructed static
+  lambdas. Method-reference initializers are still not reconstructed. No supported
+  Java API or CLI changes; in the internal `SourceAnalysis` class,
+  `findStaticLambdaImplementation` returns no text for a field excluded by the
+  same-line rule.
 
 - **Reusable-guest initialization frames**
   ([#76](https://github.com/cs1302uga/cs1302-tracer/issues/76)): single-stack Java
