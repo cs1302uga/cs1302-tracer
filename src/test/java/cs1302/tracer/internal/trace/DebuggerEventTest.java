@@ -96,6 +96,50 @@ class DebuggerEventTest {
         }
     }
 
+    /** Runs one loop over the events with the given class set and returns how many final or chronological states it kept. */
+    private static int runScoped(boolean chronological, List<Event> events, HashSet<ReferenceType> loaded)
+            throws Exception {
+        try (StreamDrainer out = new StreamDrainer(java.io.InputStream.nullInputStream());
+                StreamDrainer err = new StreamDrainer(java.io.InputStream.nullInputStream())) {
+            out.waitForEof(1000);
+            err.waitForEof(1000);
+            var result = new CompilationResult(null, Set.of("C"), "C");
+            if (chronological) {
+                List<ExecutionSnapshot> snapshots = new ArrayList<>();
+                DebugTraceHelper.processChronologicalEventLoop(vm(events), result, List.of(),
+                        SourceAnalysis.from(List.of()), snapshots, loaded, out, err, true, new InputObservation(""));
+                return snapshots.size();
+            } // if
+            Map<Integer, List<ExecutionSnapshot>> snapshots = new HashMap<>();
+            DebugTraceHelper.processBreakpointsEventLoop(vm(events), result, List.of(), SourceAnalysis.from(List.of()),
+                    snapshots, loaded, out, err, true, new InputObservation(""));
+            return snapshots.size();
+        } // try
+    }
+
+    @Test
+    void dedicatedLoopsAdmitOnlyTheFirstSubmittedLoader() throws Exception {
+        var jobLoader = mirror(ClassLoaderReference.class, Map.of());
+        var otherLoader = mirror(ClassLoaderReference.class, Map.of());
+        var own = mirror(ReferenceType.class, Map.of("name", "C", "classLoader", jobLoader, "fields", List.of()));
+        var copy = mirror(ReferenceType.class, Map.of("name", "C", "classLoader", otherLoader, "fields", List.of()));
+        var thread = thread();
+        java.util.function.Function<ReferenceType, Event> mainExit = owner -> mirror(MethodExitEvent.class,
+                Map.of("thread", thread, "method", mirror(com.sun.jdi.Method.class, Map.of("name", "main",
+                        "signature", "()V", "isPrivate", false, "declaringType", owner))));
+        Event prepareOwn = mirror(ClassPrepareEvent.class, Map.of("referenceType", own));
+        Event prepareCopy = mirror(ClassPrepareEvent.class, Map.of("referenceType", copy));
+        Event stop = mirror(VMDisconnectEvent.class, Map.of());
+        for (boolean chronological : List.of(false, true)) {
+            var loaded = new HashSet<ReferenceType>();
+            assertThat(runScoped(chronological, List.of(prepareOwn, prepareCopy, mainExit.apply(copy), stop), loaded))
+                    .as("a foreign main exit adds no state").isZero();
+            assertThat(loaded).containsExactly(own);
+            assertThat(runScoped(chronological, List.of(prepareOwn, prepareCopy, mainExit.apply(own), stop),
+                    new HashSet<>())).as("the job's own main exit is kept").isEqualTo(1);
+        }
+    }
+
     @Test
     void repeatedMainExitAndExceptionEventsDoNotDuplicateFinalStates() throws Exception {
         var thread = thread();

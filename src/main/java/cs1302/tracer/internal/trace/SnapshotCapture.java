@@ -40,7 +40,7 @@ final class SnapshotCapture {
      *
      * @param mainThread The main thread reference.
      * @param loadedClasses Prepared submitted reference types; every supplied type's declared static fields are
-     *     captured, so callers pass only classes compiled for the job.
+     *     captured, so callers pass only classes compiled for the job and defined by its class loader.
      * @param sourceAnalysis Precomputed source analysis.
      * @param inputObservation Input observation.
      * @param output Per-job output owner.
@@ -547,7 +547,8 @@ final class SnapshotCapture {
      * it. Supertype statics are not repeated under subclasses, and statics declared by JDK or binary-dependency
      * supertypes are never listed. Classes are visited in {@linkplain #staticPresentationOrder(Iterable) presentation
      * order}; within each class, fields keep the class-file order reported by {@link ReferenceType#fields()}. Names
-     * are therefore unique unless two loaded classes share one binary name.
+     * are therefore unique unless two loaded classes share one binary name, which the event loops prevent by admitting
+     * only the job class loader's definitions.
      *
      * @param loadedClasses Loaded submitted reference types.
      * @param sourceAnalysis Precomputed source analysis.

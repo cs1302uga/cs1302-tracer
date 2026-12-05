@@ -281,7 +281,11 @@ Dependency versions are selected in `pom.xml`.
 
 `TraceDispatch` selects final-state, selected-breakpoint, or chronological capture
 without rendering output. Its dedicated and persistent adapters retain distinct
-launch, event-loop, cleanup, and reuse rules. Multithread capture uses dedicated
+launch, event-loop, cleanup, and reuse rules. Both event loops admit a submitted
+class for capture and breakpoints, and recognize a `main` exit, only from the job's
+class loader: the first submitted class prepared in the job pins it. Persistent
+jobs keep that loader in their job context; each dedicated loop keeps a
+`JobLoaderScope`. Exception reporting stays name-based on dedicated guests. Multithread capture uses dedicated
 execution and `ThreadCapture`; it observes application threads and invokes no guest
 methods during inspection.
 
