@@ -214,37 +214,226 @@ class StaticLambdaIdentityIntegrationTest {
         assertThat(label(steps.get(steps.size() - 1).getAsJsonObject(), "Main.max", format)).startsWith("λ");
     }
 
+    /** A deadline short enough that a stalled guest call fails the trace quickly instead of hanging the test. */
+    private static final TraceLimits STALL_DEADLINE = TraceLimits.unlimited().toBuilder().timeoutMillis(20_000)
+            .build();
+
     /**
-     * Trusted inspection calls {@code toArray} on the collection, which runs {@code Ops}'s static initializer inside
-     * the guest call. The watchpoint is paused with the other requests for that call, so the trace neither stalls
-     * until its deadline nor records the store; {@code Ops.F} then shows no reconstructed text.
+     * Trusted collection inspection calls {@code toArray} on {@code Bag}, whose {@code get} first reads
+     * {@code Ops.F}, so {@code Ops}'s static initializer runs inside that guest call. The watchpoint does not suspend
+     * the guest, so the call completes; its event waits in the queue until the capture ends, and later steps show the
+     * text because {@code F} keeps the initializer's object. Main never touches {@code Ops} itself.
      */
-    @Test
-    void aStaticInitializerRunByTrustedCollectionInspectionDoesNotStallTheTrace() {
-        String source = """
-                import java.util.AbstractList;
-                import java.util.function.IntUnaryOperator;
-                public class Main {
-                    public static void main(String[] args) {
-                        Bag bag = new Bag();
-                        System.out.println(bag.size());
-                    }
+    private static final String COLLECTION_SOURCE = """
+            import java.util.AbstractList;
+            import java.util.function.IntUnaryOperator;
+            public class Main {
+                public static void main(String[] args) {
+                    Bag bag = new Bag();
+                    int size = bag.size();
+                    System.out.println(size);
                 }
-                interface Ops { IntUnaryOperator F = x -> x + 1; }
-                class Bag extends AbstractList<Integer> implements Ops {
-                    public Integer get(int i) { return F.applyAsInt(i); }
-                    public int size() { return 2; }
-                }
-                """;
-        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(source).format(TraceFormat.MODERN)
-                .chronological(true).inspection(InspectionPolicy.TRUSTED)
-                .limits(TraceLimits.unlimited().toBuilder().timeoutMillis(60_000).build()).build());
+            }
+            interface Ops { IntUnaryOperator F = x -> x + 1; }
+            class Bag extends AbstractList<Integer> implements Ops {
+                public Integer get(int i) { return F.applyAsInt(i); }
+                public int size() { return 2; }
+            }
+            """;
+
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aStaticInitializerRunByTrustedCollectionInspectionIsRecordedWithoutStalling(TraceFormat format) {
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(COLLECTION_SOURCE).format(format)
+                .chronological(true).inspection(InspectionPolicy.TRUSTED).limits(STALL_DEADLINE).build());
         assertThat(outcome.complete()).as(outcome.json()).isTrue();
         assertThat(outcome.stdout()).isEqualTo("2" + System.lineSeparator());
-        JsonObject trace = JsonParser.parseString(outcome.traceJson()).getAsJsonObject();
-        JsonArray steps = StaticScopeIntegrationTest.steps(trace, TraceFormat.MODERN);
-        assertThat(label(steps.get(steps.size() - 1).getAsJsonObject(), "Ops.F", TraceFormat.MODERN))
-                .doesNotStartWith("λ");
+        assertCollectionInitializerRecorded(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(), format);
+    }
+
+    /** Before inspection first meets the bag, {@code Ops.F} has no text; once it has run, every step shows it. */
+    private static void assertCollectionInitializerRecorded(JsonObject trace, TraceFormat format) {
+        List<String> f = new ArrayList<>();
+        for (JsonElement step : StaticScopeIntegrationTest.steps(trace, format)) {
+            if (StaticScopeIntegrationTest.records(step, format).stream().anyMatch(r -> r.startsWith("Ops.F="))) {
+                f.add(label(step.getAsJsonObject(), "Ops.F", format));
+            } // if
+        } // for
+        int shown = f.indexOf(lambda("x + 1"));
+        assertThat(shown).as("%s: %s", format, f).isPositive();
+        assertThat(f.subList(0, shown)).as("%s: %s", format, f).noneMatch(label -> label.startsWith("λ"));
+        assertThat(f.subList(shown, f.size())).as("%s: %s", format, f).containsOnly(lambda("x + 1"));
+    }
+
+    /**
+     * Trusted inspection of {@code Main}'s locals calls guest methods that {@code TRIGGER} selects: a user map's
+     * {@code entrySet}, its entry set's {@code toArray}, an entry's {@code getKey} or {@code getValue}, the
+     * {@code getRGB} override of a {@link java.awt.Color} subclass whose own {@code value} field hides
+     * {@code Color}'s, or the {@code flush} of a {@code PrintStream} subclass installed with {@code System.setOut}.
+     * The selected method reads {@code Ops.F} first, so {@code Ops}'s static initializer runs inside the guest call
+     * made while capturing line A. Every class is prepared before that capture, and breakpoints stop only in
+     * {@code main}, so the static lambda watchpoint is the only request those calls can raise. The capture at A
+     * reads {@code F} before or after the call but before its event is handled, so it shows no reconstructed text;
+     * B and C, after {@code main} has used {@code F}'s initializer object, show it.
+     */
+    private static final String INVOCATION_SOURCE = """
+            import java.awt.Color;
+            import java.io.FileDescriptor;
+            import java.io.FileOutputStream;
+            import java.io.PrintStream;
+            import java.util.AbstractMap;
+            import java.util.AbstractSet;
+            import java.util.Iterator;
+            import java.util.List;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.function.IntUnaryOperator;
+            public class Main {
+                static final String TRIGGER = "@";
+                public static void main(String[] args) {
+                    Table table = new Table();
+                    Tint tint = TRIGGER.equals("getRGB") ? new Tint() : null;
+                    if (TRIGGER.equals("flush")) System.setOut(new Out());
+                    int before = 1; // A
+                    int after = Ops.F.applyAsInt(before); // B
+                    System.out.println(after); // C
+                }
+            }
+            interface Ops { IntUnaryOperator F = x -> x + 1; }
+            class Table extends AbstractMap<String, Integer> implements Ops {
+                private final Cells cells = new Cells();
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    if (Main.TRIGGER.equals("entrySet")) F.applyAsInt(0);
+                    return cells;
+                }
+            }
+            class Cells extends AbstractSet<Map.Entry<String, Integer>> {
+                private final Cell cell = new Cell();
+                public Iterator<Map.Entry<String, Integer>> iterator() { return List.of((Map.Entry<String, Integer>) cell).iterator(); }
+                public int size() { return 1; }
+                public Object[] toArray() {
+                    if (Main.TRIGGER.equals("toArray")) Ops.F.applyAsInt(0);
+                    return new Object[] { cell };
+                }
+            }
+            class Cell implements Map.Entry<String, Integer> {
+                public String getKey() { if (Main.TRIGGER.equals("getKey")) Ops.F.applyAsInt(0); return "k"; }
+                public Integer getValue() { if (Main.TRIGGER.equals("getValue")) Ops.F.applyAsInt(0); return 1; }
+                public Integer setValue(Integer value) { return value; }
+            }
+            class Tint extends Color implements Ops {
+                final Object value = "shade";
+                Tint() { super(1, 2, 3); }
+                @Override public int getRGB() { if (Main.TRIGGER.equals("getRGB")) F.applyAsInt(0); return super.getRGB(); }
+            }
+            class Out extends PrintStream implements Ops {
+                Out() { super(new FileOutputStream(FileDescriptor.out), true); }
+                @Override public void flush() { if (Main.TRIGGER.equals("flush")) F.applyAsInt(0); super.flush(); }
+            }
+            """;
+
+    private static final List<String> TRIGGERS = List.of("entrySet", "toArray", "getKey", "getValue", "getRGB",
+            "flush");
+
+    private static String invocationSource(String trigger) {
+        return INVOCATION_SOURCE.replace("\"@\"", "\"" + trigger + "\"");
+    }
+
+    /** Returns the one-based line of the first source line containing a marker. */
+    private static int lineOf(String marker) {
+        List<String> lines = INVOCATION_SOURCE.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains(marker)) {
+                return i + 1;
+            } // if
+        } // for
+        throw new AssertionError(marker);
+    }
+
+    private static List<String> invocationBreakpoints() {
+        return List.of(lineOf("// A"), lineOf("// B"), lineOf("// C")).stream().map(String::valueOf).toList();
+    }
+
+    /** Selected breakpoints on both dedicated event loops: latest-hit selection and chronological selection. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = { "entrySet", "toArray", "getKey", "getValue", "getRGB",
+        "flush" })
+    void aStaticInitializerRunByAnyTrustedGuestCallIsRecordedWithoutStalling(String trigger) {
+        for (TraceFormat format : TraceFormat.values()) {
+            for (boolean chronological : new boolean[] { false, true }) {
+                TraceOutcome outcome = Tracer.trace(TraceRequest.builder(invocationSource(trigger)).format(format)
+                        .breakpoints(invocationBreakpoints()).accumulate(true).chronological(chronological)
+                        .inspection(InspectionPolicy.TRUSTED).limits(STALL_DEADLINE).build());
+                String context = trigger + " " + format + (chronological ? " chronological" : " selected");
+                assertThat(outcome.complete()).as("%s: %s", context, outcome.json()).isTrue();
+                assertThat(outcome.stdout()).as(context).isEqualTo("2" + System.lineSeparator());
+                assertInvocationInitializerRecorded(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(),
+                        format, context);
+            } // for
+        } // for
+    }
+
+    private static void assertInvocationInitializerRecorded(JsonObject trace, TraceFormat format, String context) {
+        JsonArray steps = StaticScopeIntegrationTest.steps(trace, format);
+        List<Integer> lines = new ArrayList<>();
+        List<String> f = new ArrayList<>();
+        for (JsonElement step : steps) {
+            lines.add(step.getAsJsonObject().get("line").getAsInt());
+            f.add(label(step.getAsJsonObject(), "Ops.F", format));
+        } // for
+        assertThat(lines).as(context).containsExactly(lineOf("// A"), lineOf("// B"), lineOf("// C"));
+        assertThat(f.get(0)).as("%s, the capture whose guest call stored F: %s", context, f)
+                .matches(label -> label.equals("null") || label.startsWith("Ops$$Lambda"));
+        assertThat(f.subList(1, f.size())).as("%s: %s", context, f).containsOnly(lambda("x + 1"));
+    }
+
+    /**
+     * The same guest calls on a reused batch guest, one job per trigger in alternating formats, then the collection
+     * case and the identity program: each job completes, records its own initializer object, and later jobs are not
+     * affected by earlier ones.
+     */
+    @Test
+    @Timeout(400)
+    void aStaticInitializerRunByATrustedGuestCallOnAReusedGuestIsRecordedWithoutStalling() throws Exception {
+        List<JsonObject> jobs = new ArrayList<>();
+        JsonObject limits = new JsonObject();
+        limits.addProperty("timeoutMillis", STALL_DEADLINE.timeoutMillis());
+        for (int i = 0; i < TRIGGERS.size(); i++) {
+            JsonObject job = new JsonObject();
+            job.addProperty("id", TRIGGERS.get(i));
+            job.addProperty("source", invocationSource(TRIGGERS.get(i)));
+            job.addProperty("format", i % 2 == 0 ? "modern" : "pytutor");
+            JsonArray breakpoints = new JsonArray();
+            invocationBreakpoints().forEach(breakpoints::add);
+            job.add("breakpoints", breakpoints);
+            job.addProperty("accumulateBreakpoints", true);
+            job.add("limits", limits);
+            jobs.add(job);
+        } // for
+        JsonObject collection = StaticScopeIntegrationTest.job("collection", COLLECTION_SOURCE, "pytutor");
+        collection.add("limits", limits);
+        jobs.add(collection);
+        jobs.add(StaticScopeIntegrationTest.job("identity", SOURCE, "modern"));
+        StringBuilder input = new StringBuilder();
+        jobs.forEach(job -> input.append(job).append('\n'));
+
+        StringWriter output = new StringWriter();
+        try (BatchTracer batch = new BatchTracer(1, 100, 1, false)) {
+            batch.processStream(new ByteArrayInputStream(input.toString().getBytes(StandardCharsets.UTF_8)), output);
+        } // try
+        List<JsonObject> results = output.toString().lines()
+                .map(line -> JsonParser.parseString(line).getAsJsonObject().getAsJsonObject("result")).toList();
+        assertThat(results).hasSize(jobs.size());
+        results.forEach(result -> assertThat(result.get("complete").getAsBoolean()).as(result.toString()).isTrue());
+        for (int i = 0; i < TRIGGERS.size(); i++) {
+            TraceFormat format = i % 2 == 0 ? TraceFormat.MODERN : TraceFormat.PYTUTOR;
+            assertInvocationInitializerRecorded(results.get(i).getAsJsonObject("trace"), format,
+                    TRIGGERS.get(i) + " batch");
+        } // for
+        assertCollectionInitializerRecorded(results.get(TRIGGERS.size()).getAsJsonObject("trace"),
+                TraceFormat.PYTUTOR);
+        assertThat(states(results.get(TRIGGERS.size() + 1).getAsJsonObject("trace"), TraceFormat.MODERN))
+                .isEqualTo(expected(TraceFormat.MODERN));
     }
 
     /** Returns a static's lambda text or its heap type label, including hidden lambda class names. */
