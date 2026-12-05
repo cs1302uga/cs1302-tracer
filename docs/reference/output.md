@@ -79,9 +79,12 @@ capture includes **JDK** and binary-library frames between submitted frames; the
 debug paths, such as `java/util/Collections.java`, are not supplied source files.
 Frames can also lack debug source information. Consumers must handle frames
 without available source. The library frames and their line numbers depend on the
-JDK version and build. Multithread capture filters stacks to submitted application
-frames. Discovered dependencies outside the submitted bundle are not included in
-`sources`.
+JDK version and build. Frames that the reusable guest harness uses to load and
+start the program are never included: a main class's static initializer appears
+with no `Class.forName` frames beneath it, as it does in a dedicated guest. JDK
+frames that submitted code calls, including its own `Class.forName`, remain.
+Multithread capture filters stacks to submitted application frames. Discovered
+dependencies outside the submitted bundle are not included in `sources`.
 
 Source-backed line numbers are 1-based. A multithread step whose triggering thread
 has no submitted frame uses `line: 0`, `method: ""`, and an empty top-level
