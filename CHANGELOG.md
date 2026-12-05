@@ -47,8 +47,19 @@ None so far.
   frozen snapshot digest, so documentation deployment rejects retargeting or
   changes to its retained prose. No Java API, CLI, or output changes.
 
+- **Launcher build downloads:** the Maven launcher build and the release workflow's
+  launcher bundle step read artifacts the root build already resolved from the
+  main local repository, read-only, instead of downloading them again from Maven
+  Central ([#64](https://github.com/cs1302uga/cs1302-tracer/issues/64)). This
+  reduces the HTTP 429 rate-limit failures seen in CI and documentation deployment.
+  The launcher repository is still searched first and receives every write, so the
+  freshly installed tracer and launcher take precedence. The launcher integration
+  tests also get the two JUnit BOMs their graph imports from that repository.
+  Build and CI only; no Java API, CLI, or output changes.
+
 ### Commits
 
+- [`3e8c1aa`](https://github.com/cs1302uga/cs1302-tracer/commit/3e8c1aa604159db48d557c52c70e6d949d944fc2) Finalize the 4.4.0 changelog and pin its published guide.
 - [`1f4078f`](https://github.com/cs1302uga/cs1302-tracer/commit/1f4078fe219ae53ff41d4394a812bb68bf031114) Prepare the next development iteration, 4.4.1-SNAPSHOT.
 
 ## 4.4.0 — 2026-12-05

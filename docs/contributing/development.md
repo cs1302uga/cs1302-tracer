@@ -458,7 +458,10 @@ qualifiers, including in its Maven-requirement summary. It also ignores
 JDK-targeted variants such as Byte Buddy's `-jdk5` build; Guava's `-jre` releases
 remain visible. Do not adopt other alternate artifact variants it lists. Review release notes and the resolved graph, including
 transitive dependencies. Reassess overrides when upgrading their owning libraries;
-do not add unused direct dependencies merely to control versions. Plugin-owned
+do not add unused direct dependencies merely to control versions. When upgrading
+JavaParser, set `javaparser-junit-bom.version` to the JUnit BOM version that the new
+`javaparser-parent` imports; the [Maven CLI launcher](#maven-cli-launcher) build
+installs it for its integration tests. Plugin-owned
 libraries are a separate graph: prefer upgrading the owning plugin to overriding
 its internals.
 
@@ -532,6 +535,21 @@ and replaces only the `@project.version@` token in its POM. The root POM remains
 the release version authority. Do not edit a generated POM or independently bump
 the launcher template. The library coordinates and ordinary JAR packaging remain
 independent of the Maven plugin artifact.
+
+The launcher repository is the nested build's writable local repository and is
+searched first, so the freshly installed tracer and launcher take precedence.
+Invoker also passes your main local repository as a read-only
+`maven.repo.local.tail`, so the nested build reuses artifacts the outer build
+already resolved instead of downloading them again from Maven Central; it never
+writes there. Only launcher-only artifacts, such as the Maven APIs,
+`maven-plugin-plugin`, and Failsafe, still come from Central. The launcher
+integration tests start child Maven processes against the launcher repository
+alone, so Invoker also installs the two JUnit BOMs their runtime graph imports:
+`junit-bom.version` and `javaparser-junit-bom.version`. If the launcher repository
+lacks the tracer but the main local repository holds the same version, for
+example after `./mvnw install` and further edits, the nested build uses that copy.
+After deleting `target/launcher-repository`, run the root `package` again rather
+than only `invoker:run`.
 
 The launcher has its own pinned build plugins, Maven API provided dependencies,
 JUnit/Gson test dependencies, Checkstyle, and 100% production line/branch coverage.
