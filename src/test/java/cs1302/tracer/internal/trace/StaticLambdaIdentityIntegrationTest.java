@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.FieldSource;
 
 /**
  * Real-guest tests for static lambda identity: a static field shows its reconstructed lambda initializer text only
@@ -332,6 +333,7 @@ class StaticLambdaIdentityIntegrationTest {
             }
             """;
 
+    /** Guest calls that {@code TRIGGER} can select in {@link #INVOCATION_SOURCE}. */
     private static final List<String> TRIGGERS = List.of("entrySet", "toArray", "getKey", "getValue", "getRGB",
             "flush");
 
@@ -354,11 +356,13 @@ class StaticLambdaIdentityIntegrationTest {
         return List.of(lineOf("// A"), lineOf("// B"), lineOf("// C")).stream().map(String::valueOf).toList();
     }
 
-    /** Selected breakpoints on both dedicated event loops: latest-hit selection and chronological selection. */
+    /**
+     * Selected breakpoints on both dedicated event loops, latest-hit selection and chronological selection, for each
+     * guest call in {@link #TRIGGERS}. {@code Ops} is already prepared when the call runs its static initializer.
+     */
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = { "entrySet", "toArray", "getKey", "getValue", "getRGB",
-        "flush" })
-    void aStaticInitializerRunByAnyTrustedGuestCallIsRecordedWithoutStalling(String trigger) {
+    @FieldSource("TRIGGERS")
+    void aStaticInitializerRunByATrustedGuestCallOnAPreparedClassIsRecordedWithoutStalling(String trigger) {
         for (TraceFormat format : TraceFormat.values()) {
             for (boolean chronological : new boolean[] { false, true }) {
                 TraceOutcome outcome = Tracer.trace(TraceRequest.builder(invocationSource(trigger)).format(format)
@@ -368,12 +372,13 @@ class StaticLambdaIdentityIntegrationTest {
                 assertThat(outcome.complete()).as("%s: %s", context, outcome.json()).isTrue();
                 assertThat(outcome.stdout()).as(context).isEqualTo("2" + System.lineSeparator());
                 assertInvocationInitializerRecorded(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(),
-                        format, context);
+                        format, chronological, context);
             } // for
         } // for
     }
 
-    private static void assertInvocationInitializerRecorded(JsonObject trace, TraceFormat format, String context) {
+    private static void assertInvocationInitializerRecorded(JsonObject trace, TraceFormat format,
+            boolean chronological, String context) {
         JsonArray steps = StaticScopeIntegrationTest.steps(trace, format);
         List<Integer> lines = new ArrayList<>();
         List<String> f = new ArrayList<>();
@@ -381,10 +386,11 @@ class StaticLambdaIdentityIntegrationTest {
             lines.add(step.getAsJsonObject().get("line").getAsInt());
             f.add(label(step.getAsJsonObject(), "Ops.F", format));
         } // for
-        // Chronological capture adds main's exit, on the line after C.
-        List<Integer> selected = List.of(lineOf("// A"), lineOf("// B"), lineOf("// C"));
-        assertThat(lines).as(context).isIn(selected, java.util.stream.Stream.concat(selected.stream(),
-                java.util.stream.Stream.of(lineOf("// C") + 1)).toList());
+        List<Integer> expected = new ArrayList<>(List.of(lineOf("// A"), lineOf("// B"), lineOf("// C")));
+        if (chronological) {
+            expected.add(lineOf("// C") + 1); // Chronological capture adds main's exit, on the line after C.
+        } // if
+        assertThat(lines).as(context).isEqualTo(expected);
         assertThat(f.get(0)).as("%s, the capture whose guest call stored F: %s", context, f)
                 .matches(label -> label.equals("null") || label.startsWith("Ops$$Lambda"));
         assertThat(f.subList(1, f.size())).as("%s: %s", context, f).containsOnly(lambda("x + 1"));
@@ -397,7 +403,7 @@ class StaticLambdaIdentityIntegrationTest {
      */
     @Test
     @Timeout(400)
-    void aStaticInitializerRunByATrustedGuestCallOnAReusedGuestIsRecordedWithoutStalling() throws Exception {
+    void aPreparedClassInitializedByATrustedGuestCallOnAReusedGuestIsRecordedWithoutStalling() throws Exception {
         List<JsonObject> jobs = new ArrayList<>();
         JsonObject limits = new JsonObject();
         limits.addProperty("timeoutMillis", STALL_DEADLINE.timeoutMillis());
@@ -430,7 +436,7 @@ class StaticLambdaIdentityIntegrationTest {
         results.forEach(result -> assertThat(result.get("complete").getAsBoolean()).as(result.toString()).isTrue());
         for (int i = 0; i < TRIGGERS.size(); i++) {
             TraceFormat format = i % 2 == 0 ? TraceFormat.MODERN : TraceFormat.PYTUTOR;
-            assertInvocationInitializerRecorded(results.get(i).getAsJsonObject("trace"), format,
+            assertInvocationInitializerRecorded(results.get(i).getAsJsonObject("trace"), format, false,
                     TRIGGERS.get(i) + " batch");
         } // for
         assertCollectionInitializerRecorded(results.get(TRIGGERS.size()).getAsJsonObject("trace"),

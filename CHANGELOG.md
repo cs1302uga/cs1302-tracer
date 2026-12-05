@@ -157,20 +157,28 @@ None so far.
   so consecutive jobs on a reusable guest do not share it. A static field whose
   name its declaring type also assigns on one of its declarator's lines, in code
   that may run in the static initializer, is no longer reconstructed, because its
-  initializer's store cannot be told apart. The watchpoints never pause the guest,
-  so a static initializer that trusted inspection runs inside a guest call, such as
-  a collection's `toArray`, a map's `entrySet`, or an overridden `Color.getRGB` or
-  `PrintStream.flush`, neither stalls the trace nor loses the store: the step whose
-  capture made the call shows the field without its body, and later steps show it
-  while the field keeps that object.
+  initializer's store cannot be told apart. The watchpoints do not suspend guest
+  threads. Under trusted inspection, a capture can run a static initializer inside
+  a guest call, such as a collection's `toArray`, a map's `entrySet`, or an
+  overridden `Color.getRGB` or `PrintStream.flush`. If the declaring class was
+  loaded before that call, the store is still recorded and the trace does not
+  stall. The step whose capture made the call shows the field without its body,
+  even when the field is never reassigned, and later steps show the body while the
+  field keeps that object. A guest call that is the first to load a submitted class
+  still stalls until the tracing deadline, as before. A trace now also stalls until
+  its deadline if such a call stores to a watched field more than about 10,000
+  times before that field's initializer runs; the released version completes it.
   This applies to the CLI and to Java API and batch jobs on dedicated and reusable
   guests, in final-state, selected-breakpoint, chronological, and multithread
   capture, under both inspection policies, and to both formats (Python Tutor
-  `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged; only the values
-  of reassigned static lambda fields, and of objects that such a field shared,
-  change, so regenerate cached traces of such programs. Raw heap object IDs, which
-  are not stable across runs, can also differ in traces with reconstructed static
-  lambdas. Method-reference initializers are still not reconstructed. No supported
+  `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged. Values change
+  only for reassigned static lambda fields, for objects that such a field shared,
+  and, under trusted inspection, for a static lambda field at the step whose
+  capture ran its static initializer through a guest call, which could previously
+  show the body there. Regenerate cached traces of such programs. Raw heap object
+  IDs, which are not stable across runs, can also differ in traces with
+  reconstructed static lambdas. Method-reference initializers are still not
+  reconstructed. No supported
   Java API or CLI changes; in the internal `SourceAnalysis` class,
   `findStaticLambdaImplementation` returns no text for a field excluded by the
   same-line rule.

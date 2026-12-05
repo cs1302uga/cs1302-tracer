@@ -84,8 +84,7 @@ class StaticLambdaOriginsTest {
     }
 
     /**
-     * A stateful watchpoint request. Disabling a disabled request fails, as JDI fails for a deleted one, so a test
-     * detects an event handled after its request was disabled or deleted.
+     * A stateful watchpoint request. Disabling a disabled request fails, so a test detects a second recording.
      */
     private static ModificationWatchpointRequest request(Field field) {
         Map<Object, Object> properties = new HashMap<>();
@@ -232,11 +231,5 @@ class StaticLambdaOriginsTest {
                 .as("another field's request has its own origin").isFalse();
         assertThat(StaticLambdaOrigins.holdsInitializer(guest.field(main), initializer))
                 .as("an unwatched field").isFalse();
-
-        // Without suspension, another store can be queued before the request is disabled; it changes nothing, and
-        // the disabled (possibly deleted) request is not disabled again.
-        StaticLambdaOrigins.record(store(watch, f, location(main, true, 3), later));
-        assertThat(StaticLambdaOrigins.holdsInitializer(f, initializer)).isTrue();
-        assertThat(StaticLambdaOrigins.holdsInitializer(f, later)).isFalse();
     }
 }

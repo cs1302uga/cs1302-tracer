@@ -315,7 +315,13 @@ thread and stall the trace until its deadline. JDWP queues a thread's store even
 before that thread's next breakpoint, method-exit, or exception event, so the
 loop records the object before it next captures the thread. A store made during
 an invocation is recorded after the capture that made the call, which shows the
-field without the text. Dedicated loops resume once per event set, which is a
+field without the text. The loop takes no events during the call, so stores that
+precede the initializer's own store queue up; past JDI's overload threshold of
+10,000 queued event sets, JDI holds events and the storing thread blocks until the
+deadline. JDI watchpoint requests have no location filter that could limit events
+to the initializer's store. Class-prepare requests keep the default `SUSPEND_ALL`
+policy, so a guest call that first loads a submitted class also stalls.
+Dedicated loops resume once per event set, which is a
 no-op for a non-suspending set; the persistent job loop resumes after each event
 and skips events whose request suspends no thread, so a watchpoint event never
 releases threads that a later queued event suspended.
