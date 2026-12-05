@@ -155,6 +155,12 @@ None so far.
 
 ### Commits
 
+- [`089c5bf`](https://github.com/cs1302uga/cs1302-tracer/commit/089c5bfd849e0fa063533ab0c752623ee6d5a6b2) Allow thirty seconds for each JDK environment probe.
+- [`71b976c`](https://github.com/cs1302uga/cs1302-tracer/commit/71b976cf08cff13cf959b4981e317faa1f117045) Hide the reusable guest harness's startup frames.
+- [`e87e2e2`](https://github.com/cs1302uga/cs1302-tracer/commit/e87e2e28c401241efab0d61bec069325119b3de5) Batch JDWP reads during heap inspection.
+- [`4db33ea`](https://github.com/cs1302uga/cs1302-tracer/commit/4db33ea052fcbeace442ab7eda8ffbc5cafff937) Stop JavaTimeIntegrationTest from racing the default deadline.
+- [`4b3dc3f`](https://github.com/cs1302uga/cs1302-tracer/commit/4b3dc3fe04202460b0af320ef63af195cb963b52) Keep generated files out of Checkstyle resource checks.
+- [`0464806`](https://github.com/cs1302uga/cs1302-tracer/commit/04648062660f11cee1ca02b10b88e2bd18672ed5) Cache Maven dependencies in the Windows CI job.
 - [`73bf7bd`](https://github.com/cs1302uga/cs1302-tracer/commit/73bf7bd7980557e3e6b7385edbb1aa25c386066e) Scope dedicated-guest capture to the job's class loader.
 - [`5b3d565`](https://github.com/cs1302uga/cs1302-tracer/commit/5b3d565b088424eba4b1686683309367bf832a94) Reconstruct static lambdas declared in member types.
 - [`5838ed3`](https://github.com/cs1302uga/cs1302-tracer/commit/5838ed3d2ae820e4055566111374ed85c1cc459b) Reuse resolved artifacts in the launcher build instead of re-downloading.
