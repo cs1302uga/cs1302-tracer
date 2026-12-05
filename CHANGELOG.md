@@ -84,6 +84,25 @@ None so far.
   `SourceAnalysis` class, `findClassDeclaration` is removed and
   `findStaticLambdaImplementation` accepts binary names only.
 
+- **Reusable-guest initialization frames**
+  ([#76](https://github.com/cs1302uga/cs1302-tracer/issues/76)): single-stack Java
+  API and batch jobs no longer show the reusable guest harness's `Class.forName`
+  frames beneath a main class's static initializer. Previously, every snapshot taken
+  while a non-constant static initializer ran, chronologically or at a breakpoint on
+  one of its lines, had one or two `java.lang.Class` frames below `<clinit>` that
+  the CLI trace of the same program does not have. Under field-only inspection those
+  frames exposed the job class loader, so even a program with
+  `static int count = 0;` walked the JDK module graph and, with default limits,
+  stopped at `element_limit` without a trace; with unlimited budgets such traces
+  reached tens of megabytes. Call stacks during main-class initialization now match
+  the dedicated guest's. Only JDK frames the harness uses to load and start the
+  program are omitted; JDK frames that submitted code calls, including its own
+  `Class.forName`, and those under the harness's uncaught-exception reporting, such
+  as callers of an overridden `getMessage`, are unchanged. The JSON
+  structure is unchanged; affected traces lose those frames, so regenerate cached
+  traces of such programs. The CLI and multithread capture are unaffected. No Java
+  API or CLI changes.
+
 - **Dedicated guest class-loader scope**
   ([#60](https://github.com/cs1302uga/cs1302-tracer/issues/60)): when guest code
   defines a submitted class again in another class loader, dedicated guests (the

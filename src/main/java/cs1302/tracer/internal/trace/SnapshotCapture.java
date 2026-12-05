@@ -203,12 +203,76 @@ final class SnapshotCapture {
                 || declaringClassFqn.equals("java.lang.Thread")) {
             return true;
         } // if
-        if (declaringClassFqn.equals("cs1302.tracer.internal.guest.GuestHarness")
-                || declaringClassFqn.startsWith("cs1302.tracer.internal.guest.GuestHarness$")) {
-            return harnessClassLoader != null && harnessClassLoader.equals(declaringType.classLoader());
+        return isHarnessClass(declaringType, harnessClassLoader);
+    } // isGuestHarnessOrReflect
+
+    /**
+     * Returns true for the internal guest harness or one of its nested or hidden classes, loaded by the harness loader.
+     *
+     * @param type Declaring type.
+     * @param harnessClassLoader Internal harness class loader, or null for ordinary tracing.
+     * @return True when the type belongs to the reusable guest harness.
+     */
+    private static boolean isHarnessClass(ReferenceType type, ClassLoaderReference harnessClassLoader) {
+        String name = type.name();
+        if (name.equals("cs1302.tracer.internal.guest.GuestHarness")
+                || name.startsWith("cs1302.tracer.internal.guest.GuestHarness$")) {
+            return harnessClassLoader != null && harnessClassLoader.equals(type.classLoader());
         } // if
         return false;
-    } // isGuestHarnessOrReflect
+    } // isHarnessClass
+
+    /**
+     * Marks JDK frames that the reusable guest harness uses to load and start the submitted program, such as
+     * {@code Class.forName} while it initializes the main class. A marked frame belongs to a contiguous run of
+     * bootstrap-loaded frames whose nearest outer frame not loaded by the bootstrap loader is the harness, and whose
+     * outermost frame, the harness's direct callee, is a {@linkplain #isStartupCall startup call}. JDK frames that
+     * submitted code calls have that submitted code as their nearest such outer frame and stay unmarked, as do JDK
+     * frames under other harness calls, such as uncaught-exception printing that reaches an overridden
+     * {@code getMessage}. Dedicated guests have no harness loader, so nothing is marked.
+     *
+     * @param frames Suspended frames, newest first.
+     * @param harnessClassLoader Internal harness class loader, or null for ordinary tracing.
+     * @return Per-frame flags, indexed like {@code frames}; true marks a frame to omit.
+     */
+    static boolean[] harnessCalledFrames(List<StackFrame> frames, ClassLoaderReference harnessClassLoader) {
+        boolean[] hidden = new boolean[frames.size()];
+        if (harnessClassLoader == null) {
+            return hidden;
+        } // if
+        boolean callerIsHarness = false;
+        boolean startupRun = false;
+        for (int i = frames.size() - 1; i >= 0; i--) {
+            Method method = frames.get(i).location().method();
+            ReferenceType type = method.declaringType();
+            if (type.classLoader() != null) {
+                callerIsHarness = isHarnessClass(type, harnessClassLoader);
+                startupRun = false;
+            } else {
+                if (callerIsHarness) {
+                    startupRun = isStartupCall(method);
+                    callerIsHarness = false;
+                } // if
+                hidden[i] = startupRun;
+            } // if
+        } // for
+        return hidden;
+    } // harnessCalledFrames
+
+    /**
+     * Returns true for the JDK entry points the harness calls to load and start a job: {@code Class.forName}, which
+     * initializes the main class, and the reflective {@code Method.invoke} and {@code Constructor.newInstance}.
+     *
+     * @param method Harness's direct JDK callee.
+     * @return True when the call loads or starts the submitted program.
+     */
+    private static boolean isStartupCall(Method method) {
+        String owner = method.declaringType().name();
+        String name = method.name();
+        return owner.equals("java.lang.Class") && name.equals("forName")
+                || owner.equals("java.lang.reflect.Method") && name.equals("invoke")
+                || owner.equals("java.lang.reflect.Constructor") && name.equals("newInstance");
+    } // isStartupCall
 
     /**
      * Restricts multithread frames to submitted classes.
@@ -239,10 +303,12 @@ final class SnapshotCapture {
 
         List<StackFrame> frameList = mainThread.frames();
         ReifiedTypeMetadata.FrameBindings contexts = metadata.frames(frameList);
+        boolean[] harnessCalled = harnessCalledFrames(frameList, harnessClassLoader);
         for (int i = 0; i < frameList.size(); i++) {
             StackFrame frame = frameList.get(i);
             ReferenceType declaringType = frame.location().method().declaringType();
-            if (isGuestHarnessOrReflect(declaringType, harnessClassLoader) || !isCapturedClass(declaringType)) {
+            if (harnessCalled[i] || isGuestHarnessOrReflect(declaringType, harnessClassLoader)
+                    || !isCapturedClass(declaringType)) {
                 continue;
             } // if
             String declaringClassFqn = declaringType.name();
@@ -395,10 +461,13 @@ final class SnapshotCapture {
         List<StackSnapshot> stackSnapshots = new LinkedList<>();
         List<StackFrame> frames = mainThread.frames();
         ReifiedTypeMetadata.FrameBindings contexts = metadata.frames(frames);
-        for (StackFrame frame : frames) {
+        boolean[] harnessCalled = harnessCalledFrames(frames, harnessClassLoader);
+        for (int i = 0; i < frames.size(); i++) {
+            StackFrame frame = frames.get(i);
             Method frameMethod = frame.location().method();
             ReferenceType declaringType = frameMethod.declaringType();
-            if (isGuestHarnessOrReflect(declaringType, harnessClassLoader) || !isCapturedClass(declaringType)) {
+            if (harnessCalled[i] || isGuestHarnessOrReflect(declaringType, harnessClassLoader)
+                    || !isCapturedClass(declaringType)) {
                 continue;
             } // if
             TraceSession.elements(1);
