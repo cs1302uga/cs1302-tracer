@@ -10,6 +10,9 @@ wrapper's agreement with the POM. CI and the pre-push hook use the wrapper.
 A separate Windows job
 bootstraps the wrapper, packages the project, and checks both Windows launchers on Java 21 and 25;
 the full execution/fixture matrix remains Linux and macOS.
+Like the other Maven jobs, it restores the `setup-java` Maven cache. Its bootstrap
+step sets `MAVEN_USER_HOME` to a new temporary directory, so the wrapper still
+downloads and verifies the Maven distribution on every run.
 Each Maven-running job in CI / Release logs the OS version and architecture,
 `JAVA_HOME`, and Java runtime/compiler paths and versions before invoking the wrapper.
 
