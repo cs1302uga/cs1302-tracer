@@ -4,7 +4,10 @@ import org.apiguardian.api.API;
 
 import com.github.javaparser.Range;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
+import com.github.javaparser.ast.body.BodyDeclaration;
+import com.github.javaparser.ast.body.CallableDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -162,8 +165,9 @@ public final class SourceAnalysis {
      * Indexes the reconstructable lambda initializers of one type's static fields. Annotation interface fields are
      * implicitly static, but JavaParser reports them as static only through an explicit modifier. A compiled job
      * cannot declare two types with one binary name, so keys never collide. A field that the type also assigns on one
-     * of its declarator's lines is skipped: {@link StaticLambdaOrigins} identifies the initializer's store by line,
-     * and another store on those lines would make it ambiguous.
+     * of its declarator's lines, in code that may run in its static initializer, is skipped:
+     * {@link StaticLambdaOrigins} identifies the initializer's store by line, and another static initializer store on
+     * those lines would make it ambiguous.
      *
      * @param decl Type declaring the fields.
      * @param owner Binary name of {@code decl}.
@@ -196,8 +200,11 @@ public final class SourceAnalysis {
 
     /**
      * Returns true when the type's source assigns a field of the given name, by simple name or field access, in an
-     * expression that shares a line with the given declarator lines. The check is lexical and conservative: an
-     * assignment to a same-named local or another object's field also counts.
+     * expression that shares a line with the given declarator lines and may run in the type's static initializer.
+     * The check is lexical and conservative: an assignment to a same-named local or another object's field also
+     * counts. Assignments inside lambda bodies, methods, constructors, and nested, local, or anonymous type bodies are
+     * ignored, because they run in other methods, whose stores {@link StaticLambdaOrigins} never takes for the
+     * initializer's.
      *
      * @param decl Type declaring the field.
      * @param field Field name.
@@ -207,10 +214,30 @@ public final class SourceAnalysis {
     private static boolean assignedWithin(TypeDeclaration<?> decl, String field, Range lines) {
         return decl.findAll(AssignExpr.class).stream()
                 .filter(assign -> assign.getTarget() instanceof NodeWithSimpleName<?> target
-                        && target.getNameAsString().equals(field))
+                        && target.getNameAsString().equals(field) && mayRunInStaticInitializer(assign, decl))
                 .map(assign -> assign.getRange().orElseThrow())
                 .anyMatch(range -> range.begin.line <= lines.end.line && range.end.line >= lines.begin.line);
     } // assignedWithin
+
+    /**
+     * Returns true unless a node lies in a lambda body, a method or constructor, or a member of a type other than
+     * {@code decl}. Anything else, such as a static field initializer, a static block, or an enum constant's
+     * arguments, belongs to one of {@code decl}'s own members; instance initializers are kept, conservatively.
+     *
+     * @param node Node inside {@code decl}.
+     * @param decl Type whose static initializer is considered.
+     * @return False when the node cannot run in {@code decl}'s static initializer.
+     */
+    private static boolean mayRunInStaticInitializer(Node node, TypeDeclaration<?> decl) {
+        for (Node current = node.getParentNode().orElseThrow();; current = current.getParentNode().orElseThrow()) {
+            if (current instanceof LambdaExpr || current instanceof CallableDeclaration<?>) {
+                return false;
+            } // if
+            if (current instanceof BodyDeclaration<?> member) {
+                return member.getParentNode().orElseThrow() == decl;
+            } // if
+        } // for
+    } // mayRunInStaticInitializer
 
     /**
      * Derives the JVM binary name (JLS 13.1) of a top-level or member type from the source structure, matching
@@ -310,7 +337,11 @@ public final class SourceAnalysis {
     /**
      * Finds the cached static lambda implementation text for a static field. Fields of top-level and member classes,
      * interfaces, enums, records, and annotation interfaces are indexed; local and anonymous types, enum constant
-     * bodies, and types nested inside any of them are not.
+     * bodies, and types nested inside any of them are not. A field is also not indexed when its declaring type
+     * assigns that name on one of the field's declarator lines in code that may run in the type's static initializer,
+     * such as a one-line {@code static} block after the declaration; assignments inside lambda bodies, methods,
+     * constructors, and other types' bodies do not count. The runtime identity of the initializer's object, which
+     * decides whether capture shows this text, belongs to {@code StaticLambdaOrigins}.
      *
      * @param className Binary name of the declaring type, as JDI's {@code ReferenceType.name()} reports it.
      * @param fieldName Field name.

@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import cs1302.tracer.api.BatchTracer;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceFormat;
+import cs1302.tracer.api.TraceLimits;
 import cs1302.tracer.api.TraceOutcome;
 import cs1302.tracer.api.TraceRequest;
 import cs1302.tracer.api.Tracer;
@@ -152,8 +153,98 @@ class StaticLambdaIdentityIntegrationTest {
         // Main stores a lambda from another line, then one with identical text: neither is the initializer's object.
         assertThat(f.subList(reassigned, f.size())).allMatch(label -> label.startsWith(hidden));
         assertThat(f.subList(reassigned, f.size()).stream().distinct()).hasSize(2);
-        // The static block reassigns G on its declarator's line, so G's store cannot be identified and gets no text.
+        // The static block replaces G's initializer object before main starts, so no captured step shows its text.
         assertThat(g).isNotEmpty().allMatch(label -> label.startsWith(hidden));
+    }
+
+    /**
+     * A static block on {@code F}'s declarator line stores another lambda before the initializer's store. Both are
+     * static initializer stores at that line, so the watchpoint could not tell them apart; source analysis therefore
+     * does not reconstruct {@code F}, and {@code F = SAVED} does not show {@code x + 1} on the block's object.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void anEarlierStoreOnTheDeclaratorLineIsNeverTakenForTheInitializers(TraceFormat format) {
+        String source = """
+                import java.util.function.IntUnaryOperator;
+                public class Main {
+                    static IntUnaryOperator SAVED;
+                    static { Main.F = y -> y * 3; SAVED = Main.F; } static IntUnaryOperator F = x -> x + 1;
+                    public static void main(String[] args) {
+                        F = SAVED;
+                        System.out.println(F.applyAsInt(1));
+                    }
+                }
+                """;
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(source).format(format).chronological(true).build());
+        assertThat(outcome.complete()).as(outcome.json()).isTrue();
+        assertThat(outcome.stdout()).isEqualTo("3" + System.lineSeparator());
+        JsonObject trace = JsonParser.parseString(outcome.traceJson()).getAsJsonObject();
+        List<String> f = new ArrayList<>();
+        for (JsonElement step : StaticScopeIntegrationTest.steps(trace, format)) {
+            f.add(label(step.getAsJsonObject(), "Main.F", format));
+        } // for
+        assertThat(f).isNotEmpty().allMatch(label -> label.startsWith("Main$$Lambda"));
+    }
+
+    /**
+     * Assignments inside a static lambda's own body run in its implementation method, not the static initializer, so
+     * they neither hide the field's text nor make its initializer's store ambiguous.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void assignmentsInsideTheInitializerLambdaKeepItsText(TraceFormat format) {
+        String source = """
+                import java.util.function.IntBinaryOperator;
+                public class Main {
+                    static IntBinaryOperator max = (a, b) -> {
+                        int max = a;
+                        if (b > max) max = b;
+                        return max;
+                    };
+                    public static void main(String[] args) {
+                        System.out.println(max.applyAsInt(1, 2));
+                    }
+                }
+                """;
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(source).format(format).build());
+        assertThat(outcome.complete()).as(outcome.json()).isTrue();
+        JsonObject trace = JsonParser.parseString(outcome.traceJson()).getAsJsonObject();
+        JsonArray steps = StaticScopeIntegrationTest.steps(trace, format);
+        assertThat(label(steps.get(steps.size() - 1).getAsJsonObject(), "Main.max", format)).startsWith("λ");
+    }
+
+    /**
+     * Trusted inspection calls {@code toArray} on the collection, which runs {@code Ops}'s static initializer inside
+     * the guest call. The watchpoint is paused with the other requests for that call, so the trace neither stalls
+     * until its deadline nor records the store; {@code Ops.F} then shows no reconstructed text.
+     */
+    @Test
+    void aStaticInitializerRunByTrustedCollectionInspectionDoesNotStallTheTrace() {
+        String source = """
+                import java.util.AbstractList;
+                import java.util.function.IntUnaryOperator;
+                public class Main {
+                    public static void main(String[] args) {
+                        Bag bag = new Bag();
+                        System.out.println(bag.size());
+                    }
+                }
+                interface Ops { IntUnaryOperator F = x -> x + 1; }
+                class Bag extends AbstractList<Integer> implements Ops {
+                    public Integer get(int i) { return F.applyAsInt(i); }
+                    public int size() { return 2; }
+                }
+                """;
+        TraceOutcome outcome = Tracer.trace(TraceRequest.builder(source).format(TraceFormat.MODERN)
+                .chronological(true).inspection(InspectionPolicy.TRUSTED)
+                .limits(TraceLimits.unlimited().toBuilder().timeoutMillis(60_000).build()).build());
+        assertThat(outcome.complete()).as(outcome.json()).isTrue();
+        assertThat(outcome.stdout()).isEqualTo("2" + System.lineSeparator());
+        JsonObject trace = JsonParser.parseString(outcome.traceJson()).getAsJsonObject();
+        JsonArray steps = StaticScopeIntegrationTest.steps(trace, TraceFormat.MODERN);
+        assertThat(label(steps.get(steps.size() - 1).getAsJsonObject(), "Ops.F", TraceFormat.MODERN))
+                .doesNotStartWith("λ");
     }
 
     /** Returns a static's lambda text or its heap type label, including hidden lambda class names. */

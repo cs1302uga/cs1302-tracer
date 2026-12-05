@@ -247,6 +247,32 @@ class SourceAnalysisTest {
     } // staticLambdasRecordDeclaratorLinesAndRejectSameLineStores
 
     @Test
+    @DisplayName("same-line stores outside the static initializer do not hide a static lambda")
+    void sameLineStoresOutsideTheStaticInitializerAreIgnored() {
+        String code = """
+                import java.util.function.IntBinaryOperator;
+                import java.util.function.IntUnaryOperator;
+                class Main {
+                    static IntBinaryOperator M = (a, b) -> {
+                        int M = a; if (b > M) M = b; return M; };
+                    static Runnable R = () -> { R = null; };
+                    static IntUnaryOperator Q = x -> x + 1; void q() { Q = null; }
+                    static IntUnaryOperator P = x -> x + 2; Main() { P = null; }
+                    static IntUnaryOperator N = x -> x + 3; static class In { static { N = null; } }
+                    static IntUnaryOperator O = x -> x + 4; static Object o = new Object() { { O = null; } };
+                    static IntUnaryOperator E = x -> x + 5; int e = (E = null) == null ? 0 : 1;
+                }
+                """;
+        var lambdas = SourceAnalysis.from(List.of(parse(code))).staticLambdas("Main");
+
+        // Lambda bodies, a method, a constructor, a member type, and an anonymous class run outside <clinit>.
+        assertThat(lambdas.get("M").implementation()).contains("M = b");
+        assertThat(lambdas).containsKeys("R", "Q", "P", "N", "O");
+        // An instance field initializer of the declaring type still counts, conservatively.
+        assertThat(lambdas).doesNotContainKey("E");
+    } // sameLineStoresOutsideTheStaticInitializerAreIgnored
+
+    @Test
     @DisplayName("a static lambda declarator without a source range is not indexed")
     void staticLambdaWithoutSourceRangeIsSkipped() {
         CompilationUnit unit = parse("""

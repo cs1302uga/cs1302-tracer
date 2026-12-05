@@ -72,7 +72,8 @@ class ValueMetadataTest {
                     if (method.getName().equals("eventRequestManager"))
                         return mirror(com.sun.jdi.request.EventRequestManager.class,
                                 Map.of("exceptionRequests", List.of(), "breakpointRequests", List.of(),
-                                        "methodExitRequests", List.of()));
+                                        "methodExitRequests", List.of(), "modificationWatchpointRequests",
+                                        List.of()));
                     if (!method.getName().equals("classesByName"))
                         return null;
                     return args[0].equals("java.util." + kind)

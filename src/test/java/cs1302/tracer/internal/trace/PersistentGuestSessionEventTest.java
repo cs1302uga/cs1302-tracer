@@ -287,6 +287,45 @@ class PersistentGuestSessionEventTest {
     } // testDispatchJobEvents
 
     @Test
+    @DisplayName("static lambda identity watchpoints belong to the job and are deleted at its teardown")
+    void staticLambdaWatchpointsAreJobRequests() throws Exception {
+        Location readyLoc = location("cs1302.tracer.internal.guest.GuestHarness", 69);
+        Location completedLoc = location("cs1302.tracer.internal.guest.GuestHarness", 79);
+        var proc = new FakeProcess(true);
+        var watch = mirror(com.sun.jdi.request.ModificationWatchpointRequest.class, Map.of());
+        List<Object> deleted = new ArrayList<>();
+        var erm = (EventRequestManager) java.lang.reflect.Proxy.newProxyInstance(
+                EventRequestManager.class.getClassLoader(), new Class<?>[] { EventRequestManager.class },
+                (self, method, args) -> switch (method.getName()) {
+                case "createModificationWatchpointRequest" -> watch;
+                case "deleteEventRequest" -> deleted.add(args[0]);
+                default -> throw new AssertionError(method.getName());
+                });
+        var vm = mirror(VirtualMachine.class, Map.of("process", proc, "eventRequestManager", erm,
+                "canWatchFieldModification", true));
+        PersistentGuestSession session = createMockSession(vm, readyLoc, completedLoc, proc);
+        var unit = new com.github.javaparser.JavaParser(new com.github.javaparser.ParserConfiguration()
+                .setLanguageLevel(com.github.javaparser.ParserConfiguration.LanguageLevel.JAVA_21)
+                .setSymbolResolver(new com.github.javaparser.symbolsolver.JavaSymbolSolver(
+                        new com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver())))
+                .parse("class Student { static java.util.function.IntUnaryOperator F = x -> x + 1; }")
+                .getResult().orElseThrow();
+        CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Student"), "Student");
+        var ctx = new PersistentGuestSession.JobContext(cr, List.of(), SourceAnalysis.from(List.of(unit)),
+                new InputObservation(""), (line, snap) -> { }, new ArrayList<>(), new HashSet<>(),
+                new AtomicReference<>(), jobOutput(session), true, false);
+
+        var studentRef = mirror(ReferenceType.class, Map.of("name", "Student", "fieldByName",
+                mirror(Field.class, Map.of())));
+        var cpe = mirror(ClassPrepareEvent.class, Map.of("referenceType", studentRef));
+        assertThat(session.dispatchJobEvent(cpe, ctx, new boolean[] { false })).isFalse();
+        // A request left behind would keep the job's class and identity alive on the reused guest.
+        assertThat(ctx.jobRequests()).containsExactly(watch);
+        session.teardownJobRequests(ctx.jobRequests());
+        assertThat(deleted).containsExactly(watch);
+    } // staticLambdaWatchpointsAreJobRequests
+
+    @Test
     @DisplayName("handleCleanupFailure correctly unwraps or suppresses exceptions")
     void testHandleCleanupFailure() throws Exception {
         Location readyLoc = location("cs1302.tracer.internal.guest.GuestHarness", 69);
