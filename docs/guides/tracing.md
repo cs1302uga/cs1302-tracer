@@ -30,9 +30,9 @@ For ordinary single-file input without delimiters, include exactly one public
 top-level type. The tracer derives the temporary source filename from that type;
 the original filename does not replace this requirement. To submit explicitly
 named files, use the [delimited bundle](#submit-multiple-files). Compact source
-files such as a file containing only `void main() { ... }` are not supported; a
-bundle file in that form fails compilation with a diagnostic saying that `main`
-must be declared in a named class.
+files such as a file containing only `void main() { ... }` are not supported. If
+a bundle's entry file is in that form, compilation fails with a diagnostic saying
+that `main` must be declared in a named class.
 
 The entry file is the first submitted file containing a recognized main-method
 candidate. That file must contain exactly one candidate, including candidates

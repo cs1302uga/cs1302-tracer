@@ -190,16 +190,17 @@ None so far.
   (the CLI `trace` command and multithread batch and Java API jobs) stopped with
   `guest_exit` and `Could not find or load main class Outer.Inner`; reusable
   guests (single-thread `batch-trace`, `BatchTracer`, and `Tracer` jobs) stopped
-  with `tracer_error` and a `ClassNotFoundException`. A `main` in a local or anonymous class, including an enum
-  constant's body, now fails in the compile phase (`compile_error`) with a
-  diagnostic saying that it must be declared in a top-level or member type; such a
-  `main` could not be launched before either. A compact source file in a delimited
-  bundle, which the guide already lists as unsupported, now also fails in the
-  compile phase instead of at guest launch. The main class name does not appear in
-  trace or envelope output, so the JSON structure is unchanged; only these
-  programs' results change, from failures to completed traces or compile-phase
-  failures. In the internal `CompilationHelper.CompilationResult`, `mainClass` now
-  holds the binary name its documentation already promised. No CLI changes.
+  with `tracer_error` and a `ClassNotFoundException`. A `main` in a local or
+  anonymous class, including an enum constant's body, now fails in the compile
+  phase (`compile_error`) with a diagnostic saying that it must be declared in a
+  top-level or member type; such a `main` could not be launched before either. A
+  compact source file that is a delimited bundle's entry file, a form the guide
+  already lists as unsupported, now also fails in the compile phase instead of at
+  guest launch. The main class name does not appear in trace or envelope output, so
+  the JSON structure is unchanged; only these programs' results change, from
+  failures to completed traces or compile-phase failures. In the internal
+  `CompilationHelper.CompilationResult`, `mainClass` now holds the binary name its
+  documentation already promised. No CLI changes.
 
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer

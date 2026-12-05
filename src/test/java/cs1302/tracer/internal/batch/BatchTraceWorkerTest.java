@@ -18,7 +18,7 @@ class BatchTraceWorkerTest {
 
     @ParameterizedTest(name = "multithread={0}")
     @ValueSource(booleans = { false, true })
-    @DisplayName("Reusable guest launches a nested main by binary name and captures its exit (issue #87)")
+    @DisplayName("Batch worker launches a nested main by binary name across consecutive jobs (issue #87)")
     void nestedMainCompletesAcrossConsecutiveJobs(boolean multithread) {
         String body = """
 
@@ -32,7 +32,8 @@ class BatchTraceWorkerTest {
                 }
                 """;
         try (var worker = new BatchTraceWorker(10)) {
-            // The same guest runs both names in turn, so each job's main-exit filter must use its own class.
+            // Single-thread jobs share one reusable guest that runs both names in turn, so each job's main-exit
+            // filter must use its own class. Multithread jobs each get a dedicated guest.
             for (String firstLine : List.of("package cs1302.demo;", "// default package", "package cs1302.demo;")) {
                 var request = new BatchJobRequest("nested", firstLine + body, "modern", null, List.of(), false, false,
                         false, false, false, "fqn", TraceLimits.unlimited(), null, multithread);
