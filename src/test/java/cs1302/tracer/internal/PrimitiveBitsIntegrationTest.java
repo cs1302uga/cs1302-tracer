@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -142,11 +143,13 @@ class PrimitiveBitsIntegrationTest {
         assertThat(unsupported.status()).isEqualTo("failed");
     }
 
+    // Only the snapshot limit may stop these traces; a tracing deadline would race it on slow CI runners.
     @Test
+    @Timeout(180)
     void snapshotLimitRetainsCompletedMetadataAndSameStopSemantics() {
         for (boolean enabled : List.of(false, true)) {
             TraceOutcome result = Tracer.trace(new TraceRequest(SOURCE, "", TraceFormat.MODERN, List.of(), true, false,
-                false, false, false, false, TypeStyle.FQN, new TraceLimits(10000, 6, 0, 0, 0, 0, 0, 0),
+                false, false, false, false, TypeStyle.FQN, new TraceLimits(0, 6, 0, 0, 0, 0, 0, 0),
                 InspectionPolicy.FIELDS), enabled);
             assertThat(result.status()).isEqualTo("stopped");
             assertThat(result.stopReason()).isEqualTo("snapshot_limit");

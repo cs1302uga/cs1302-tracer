@@ -52,7 +52,8 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   New releases publish both signed artifact families in a frozen Central bundle;
   older releases retain their original library-only publication contract.
   Interrupted launcher cleanup waits for the CLI child to exit before returning,
-  allowing Windows callers to remove redirected output files immediately.
+  so the child no longer holds redirected output files. On Windows, another
+  process such as a malware scanner can still hold a new file briefly.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/ed3cce927d7be5352b7580a51cc292a743eaa1e2).
 
 - **Static field order:** captured static fields now follow a
@@ -68,6 +69,13 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   metadata, capture scope, and JSON structure are unchanged, and guest collection
   order is not affected. No Java API or CLI changes.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718).
+
+- **Test stability:** the primitive-binary snapshot-limit test no longer races a
+  10-second tracing deadline on slow CI runners, and the launcher interruption test
+  retries removing redirected output files that another Windows process can briefly
+  hold. It still requires the CLI child to have exited. Tests only; no Java API,
+  CLI, or output changes.
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5).
 
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.
@@ -97,6 +105,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
+- [`3577b7c`](https://github.com/cs1302uga/cs1302-tracer/commit/3577b7c9e889fa1b5c0fd92d20d03c9b27fdb6d5) Stabilize CI-sensitive primitive-bits and launcher tests.
 - [`06d7f02`](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718) Order captured static fields deterministically.
 - [`1f992a8`](https://github.com/cs1302uga/cs1302-tracer/commit/1f992a855b411b24dfc8d3c485c8cf13ddc52f1b) Use the latest published Supa skin snapshot.
 - [`f17cdea`](https://github.com/cs1302uga/cs1302-tracer/commit/f17cdeaa083e6dc45cd2ee0a4f69c6dd488505ca) Record verified documentation cutover and archive cleanup.
