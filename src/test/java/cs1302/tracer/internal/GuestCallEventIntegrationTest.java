@@ -1,0 +1,652 @@
+package cs1302.tracer.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import cs1302.tracer.api.BatchTracer;
+import cs1302.tracer.api.InspectionPolicy;
+import cs1302.tracer.api.TraceFormat;
+import cs1302.tracer.api.TraceLimits;
+import cs1302.tracer.api.TraceOutcome;
+import cs1302.tracer.api.TraceRequest;
+import cs1302.tracer.api.Tracer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import picocli.CommandLine;
+
+/**
+ * Real-guest tests for events that other threads raise while a trusted inspection call runs (issue #96), and for
+ * calls that fail, contend for monitors, or outlive the guest. Each program captures {@code main} at line A while a
+ * worker thread is about to hit a selected breakpoint, throw, hold a monitor, or exit the guest; the capture's guest
+ * call ({@code entrySet} of a submitted map, or a synchronized wrapper's accessor) runs while the worker does so.
+ * Every run is checked on a dedicated guest through the CLI command, on a persistent guest through {@link Tracer}, and
+ * on one reused {@link BatchTracer} guest, and is compared with field-only inspection, which makes no guest calls and
+ * so shows what the event loop does with the same events between captures. Every run uses a finite deadline, so a
+ * stalled call fails the test as {@code stopped}/{@code timeout} instead of hanging it.
+ */
+@Timeout(400)
+class GuestCallEventIntegrationTest {
+
+    private static final long DEADLINE_MILLIS = 20_000;
+
+    private static final TraceLimits DEADLINE = TraceLimits.unlimited().toBuilder().timeoutMillis(DEADLINE_MILLIS)
+            .build();
+
+    private static final String NL = System.lineSeparator();
+
+    /**
+     * The worker waits until the capture at A calls {@code entrySet}, which releases it, then hits the selected
+     * breakpoint W while the call sleeps. Without guest calls, main releases the worker itself just after A.
+     */
+    private static final String FOREIGN_BREAKPOINT = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final CountDownLatch GO = new CountDownLatch(1);
+                public static void main(String[] args) throws Exception {
+                    Thread worker = new Thread(() -> {
+                        try { GO.await(); } catch (InterruptedException e) { return; }
+                        int w = 2; // W
+                        System.out.println(w);
+                    });
+                    worker.start();
+                    Box box = new Box();
+                    int n = 1; // A
+                    GO.countDown();
+                    worker.join();
+                    System.out.println(n);
+                }
+            }
+            class Box extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    Main.GO.countDown();
+                    try { Thread.sleep(100); } catch (InterruptedException e) { }
+                    return Set.of();
+                }
+            }
+            """;
+
+    /** As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. */
+    private static final String FOREIGN_EXCEPTION = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final CountDownLatch GO = new CountDownLatch(1);
+                public static void main(String[] args) throws Exception {
+                    Thread worker = new Thread(() -> {
+                        try { GO.await(); } catch (InterruptedException e) { return; }
+                        fail(); // W
+                    });
+                    worker.start();
+                    Box box = new Box();
+                    int n = 1; // A
+                    GO.countDown();
+                    worker.join();
+                    System.out.println(n);
+                }
+                static void fail() {
+                    throw new IllegalStateException("worker"); // THROW
+                }
+            }
+            class Box extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    Main.GO.countDown();
+                    try { Thread.sleep(100); } catch (InterruptedException e) { }
+                    return Set.of();
+                }
+            }
+            """;
+
+    /**
+     * The worker holds {@code box}'s monitor when it hits W, and the capture's {@code entrySet} needs that monitor:
+     * the call can finish only if the worker leaves W, which is the case the hold limit releases.
+     */
+    private static final String HELD_MONITOR = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final CountDownLatch GO = new CountDownLatch(1);
+                static final CountDownLatch HELD = new CountDownLatch(1);
+                public static void main(String[] args) throws Exception {
+                    Box box = new Box();
+                    Thread worker = new Thread(() -> {
+                        synchronized (box) {
+                            HELD.countDown();
+                            try { GO.await(); } catch (InterruptedException e) { return; }
+                            int w = 2; // W
+                            System.out.println(w);
+                        }
+                    });
+                    worker.start();
+                    HELD.await();
+                    int n = 1; // A
+                    GO.countDown();
+                    worker.join();
+                    System.out.println(n);
+                }
+            }
+            class Box extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    Main.GO.countDown();
+                    synchronized (this) {
+                        return Set.of();
+                    }
+                }
+            }
+            """;
+
+    /** A daemon worker exits the guest while the capture at A waits for a slow {@code entrySet}. */
+    private static final String EXIT_DURING_CALL = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    Slow slow = new Slow();
+                    Thread worker = new Thread(() -> {
+                        try { Thread.sleep(300); } catch (InterruptedException e) { }
+                        System.exit(7);
+                    });
+                    worker.setDaemon(true);
+                    worker.start();
+                    int n = 1; // A
+                    Thread.sleep(5000);
+                    System.out.println(n);
+                }
+            }
+            class Slow extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    try { Thread.sleep(2000); } catch (InterruptedException e) { }
+                    return Set.of();
+                }
+            }
+            """;
+
+    /** A submitted map whose {@code entrySet} throws while inspection waits for it. */
+    private static final String ENTRY_SET_THROWS = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            public class Main {
+                public static void main(String[] args) {
+                    Table table = new Table();
+                    int before = 1; // A
+                    System.out.println(before);
+                }
+            }
+            class Table extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    throw new IllegalStateException("no entries");
+                }
+            }
+            """;
+
+    /** S1 of the issue: only the capture's {@code entrySet} creates, and so loads, {@code Cell}. */
+    private static final String S1 = """
+            import java.util.*;
+            public class Main {
+                public static void main(String[] args) {
+                    Box box = new Box();
+                    box.put("a", 1);
+                    box.put("b", 2);
+                    int n = box.size(); // INSPECT
+                    System.out.println(n); // PRINT
+                }
+            }
+            class Box extends AbstractMap<String, Integer> {
+                private final List<String> keys = new ArrayList<>();
+                private final List<Integer> values = new ArrayList<>();
+                public Integer put(String key, Integer value) { keys.add(key); values.add(value); return null; }
+                public int size() { return keys.size(); }
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    Set<Map.Entry<String, Integer>> entries = new LinkedHashSet<>();
+                    for (int i = 0; i < keys.size(); i++) {
+                        entries.add(new Cell(keys.get(i), values.get(i)));
+                    }
+                    return entries;
+                }
+            }
+            class Cell implements Map.Entry<String, Integer> {
+                private final String key;
+                private final int value;
+                Cell(String key, int value) {
+                    this.key = key;
+                    this.value = value;
+                }
+                public String getKey() { return key; }
+                public Integer getValue() { return value; }
+                public Integer setValue(Integer value) { throw new UnsupportedOperationException(); }
+            }
+            """;
+
+    /**
+     * A worker holds a synchronized wrapper's monitor while main is captured at A. Platform inspection of the wrapper
+     * calls its synchronized accessors, which return only after the worker, running during the call, releases the
+     * monitor; a call that let only the invoking thread run would wait until the deadline.
+     */
+    private static final String CONTENDED = """
+            import java.util.ArrayList;
+            import java.util.Collections;
+            import java.util.HashMap;
+            import java.util.List;
+            import java.util.Map;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    List<Integer> list = Collections.synchronizedList(new ArrayList<>(List.of(4, 5)));
+                    Map<String, Integer> map = Collections.synchronizedMap(new HashMap<>(Map.of("k", 6)));
+                    CountDownLatch held = new CountDownLatch(1);
+                    Thread worker = new Thread(() -> {
+                        synchronized (/*LOCK*/) {
+                            held.countDown();
+                            try { Thread.sleep(500); } catch (InterruptedException e) { }
+                        }
+                    });
+                    worker.start();
+                    held.await();
+                    int n = 1; // A
+                    worker.join();
+                    System.out.println(n);
+                }
+            }
+            """;
+
+    @TempDir
+    Path directory;
+
+    /** A finished trace: status fields and the parsed payload. */
+    private record Run(String label, boolean complete, String stopReason, String stdout, JsonObject trace,
+            TraceFormat format, String raw) {
+
+        JsonArray steps() {
+            return trace.getAsJsonArray(format == TraceFormat.MODERN ? "steps" : "trace");
+        }
+
+        List<Integer> lines() {
+            List<Integer> lines = new ArrayList<>();
+            steps().forEach(step -> lines.add(step.getAsJsonObject().get("line").getAsInt()));
+            return lines;
+        }
+
+        void assertCompleted(String expectedStdout) {
+            assertThat(complete).as("%s did not complete: %s", label, raw).isTrue();
+            assertThat(stdout).as(label).isEqualTo(expectedStdout);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Paths
+
+    private static Run api(String label, String source, TraceFormat format, InspectionPolicy policy,
+            List<String> breakpoints) {
+        TraceRequest.Builder builder = TraceRequest.builder(source).format(format).inspection(policy).limits(DEADLINE);
+        builder = breakpoints == null ? builder.chronological(true) : builder.breakpoints(breakpoints).accumulate(true);
+        TraceOutcome outcome = Tracer.trace(builder.build());
+        JsonElement payload = outcome.traceJson() == null ? null : JsonParser.parseString(outcome.traceJson());
+        JsonObject trace = payload == null || payload.isJsonNull() ? null : payload.getAsJsonObject();
+        return new Run(label + " api " + format + " " + policy, outcome.complete(), outcome.stopReason(),
+                outcome.stdout(), trace, format, outcome.json());
+    }
+
+    private Run cli(String label, String source, TraceFormat format, InspectionPolicy policy, List<String> breakpoints)
+            throws Exception {
+        Path dir = Files.createTempDirectory(directory, "job");
+        Path input = dir.resolve("Main.java");
+        Files.writeString(input, source);
+        List<String> options = new ArrayList<>(List.of("--format", format.name().toLowerCase(), "--input",
+                input.toString(), "--timeout-ms", String.valueOf(DEADLINE_MILLIS), "--result-envelope", "--inspection",
+                policy.name()));
+        if (breakpoints == null) {
+            options.add("-a");
+        } else {
+            options.add("--accumulate-breakpoints");
+            breakpoints.forEach(line -> options.addAll(List.of("-b", line)));
+        } // if
+        App.Trace command = new App.Trace();
+        new CommandLine(command).parseArgs(options.toArray(String[]::new));
+        AtomicInteger status = new AtomicInteger();
+        command.exitHandler = status::set;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream previous = System.out;
+        try (PrintStream captured = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+            System.setOut(captured);
+            command.run();
+        } finally {
+            System.setOut(previous);
+        } // try
+        JsonObject result = JsonParser.parseString(output.toString(StandardCharsets.UTF_8)).getAsJsonObject();
+        return fromEnvelope(label + " cli " + format + " " + policy, result, format);
+    }
+
+    private static Run fromEnvelope(String label, JsonObject result, TraceFormat format) {
+        JsonElement trace = result.get("trace");
+        JsonElement stop = result.get("stopReason");
+        return new Run(label, result.get("complete").getAsBoolean(), stop == null || stop.isJsonNull() ? null
+                : stop.getAsString(), result.get("stdout").getAsString(), trace == null || trace.isJsonNull() ? null
+                        : trace.getAsJsonObject(), format, result.toString());
+    }
+
+    private static JsonObject job(String id, String source, TraceFormat format, InspectionPolicy policy,
+            List<String> breakpoints) {
+        JsonObject job = new JsonObject();
+        job.addProperty("id", id);
+        job.addProperty("source", source);
+        job.addProperty("format", format.name().toLowerCase());
+        job.addProperty("inspection", policy.name());
+        if (breakpoints == null) {
+            job.addProperty("allBreakpoints", true);
+        } else {
+            JsonArray lines = new JsonArray();
+            breakpoints.forEach(lines::add);
+            job.add("breakpoints", lines);
+            job.addProperty("accumulateBreakpoints", true);
+        } // if
+        JsonObject limits = new JsonObject();
+        limits.addProperty("timeoutMillis", DEADLINE_MILLIS);
+        job.add("limits", limits);
+        return job;
+    }
+
+    /** Runs jobs in order on one reused guest: one worker that never recycles it. */
+    private static List<Run> batch(List<JsonObject> jobs) throws Exception {
+        StringBuilder input = new StringBuilder();
+        jobs.forEach(job -> input.append(job).append('\n'));
+        StringWriter output = new StringWriter();
+        try (BatchTracer batch = new BatchTracer(1, 100, 1, false)) {
+            batch.processStream(new ByteArrayInputStream(input.toString().getBytes(StandardCharsets.UTF_8)), output);
+        } // try
+        List<JsonObject> results = output.toString().lines().map(line -> JsonParser.parseString(line)
+                .getAsJsonObject()).toList();
+        assertThat(results).hasSize(jobs.size());
+        List<Run> runs = new ArrayList<>();
+        for (int i = 0; i < jobs.size(); i++) {
+            JsonObject job = jobs.get(i);
+            TraceFormat format = TraceFormat.valueOf(job.get("format").getAsString().toUpperCase());
+            runs.add(fromEnvelope(job.get("id").getAsString() + " batch " + format, results.get(i).getAsJsonObject(
+                    "result"), format));
+        } // for
+        return runs;
+    }
+
+    private static String lineOf(String source, String marker) {
+        List<String> lines = source.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains(marker)) {
+                return String.valueOf(i + 1);
+            } // if
+        } // for
+        throw new AssertionError(marker);
+    }
+
+    private static int line(String source, String marker) {
+        return Integer.parseInt(lineOf(source, marker));
+    }
+
+    private static List<String> aAndW(String source) {
+        return List.of(lineOf(source, "// A"), lineOf(source, "// W"));
+    }
+
+    /** Number of entries in the map held by main's local {@code box} at a step, or -1 when it is not a map. */
+    private static int boxEntries(Run run, JsonObject step) {
+        JsonObject heap = step.getAsJsonObject("heap");
+        if (run.format() == TraceFormat.MODERN) {
+            for (JsonElement frame : step.getAsJsonArray("callStack")) {
+                for (JsonElement local : frame.getAsJsonObject().getAsJsonArray("locals")) {
+                    if (local.getAsJsonObject().get("name").getAsString().equals("box")) {
+                        String ref = local.getAsJsonObject().getAsJsonObject("value").get("ref").getAsString();
+                        int entries = 0;
+                        for (JsonElement field : heap.getAsJsonObject(ref).getAsJsonArray("fields")) {
+                            if (!field.getAsJsonObject().get("type").getAsString().equals("entry")) {
+                                return -1;
+                            } // if
+                            entries++;
+                        } // for
+                        return entries;
+                    } // if
+                } // for
+            } // for
+        } else {
+            for (JsonElement frame : step.getAsJsonArray("stack_to_render")) {
+                JsonElement local = frame.getAsJsonObject().getAsJsonObject("encoded_locals").get("box");
+                if (local != null) {
+                    JsonArray box = heap.getAsJsonArray(local.getAsJsonArray().get(1).getAsString());
+                    return box.get(0).getAsString().equals("DICT") ? box.size() - 1 : -1;
+                } // if
+            } // for
+        } // if
+        throw new AssertionError("no box in step " + step);
+    }
+
+    /** Asserts that the step at PRINT shows the map's two entries, which only its {@code entrySet} can read. */
+    private static void assertBoxInspected(Run run) {
+        int print = line(S1, "// PRINT");
+        for (JsonElement step : run.steps()) {
+            if (step.getAsJsonObject().get("line").getAsInt() == print) {
+                assertThat(boxEntries(run, step.getAsJsonObject())).as(run.label()).isEqualTo(2);
+                return;
+            } // if
+        } // for
+        throw new AssertionError(run.label() + ": no step at PRINT");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Foreign events during a call
+
+    /**
+     * The worker's breakpoint W is hit during the capture's call. Its set is kept, with the worker suspended, and the
+     * loop captures it right after A, as it does when W is hit between captures: the steps match field-only
+     * inspection on the same path.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aBreakpointAnotherThreadHitsDuringACallIsCapturedAfterTheCall(TraceFormat format) throws Exception {
+        String source = FOREIGN_BREAKPOINT;
+        List<String> breakpoints = aAndW(source);
+        List<Integer> expected = List.of(line(source, "// A"), line(source, "// W"));
+        for (Run[] pair : List.of(
+                new Run[] { cli("breakpoint", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                    cli("breakpoint", source, format, InspectionPolicy.FIELDS, breakpoints) },
+                new Run[] { api("breakpoint", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                    api("breakpoint", source, format, InspectionPolicy.FIELDS, breakpoints) })) {
+            for (Run run : pair) {
+                run.assertCompleted("2" + NL + "1" + NL);
+                assertThat(run.lines()).as(run.label()).isEqualTo(expected);
+            } // for
+        } // for
+    }
+
+    /**
+     * The worker throws an uncaught exception during the capture's call. Its exception event is kept and handled after
+     * the capture, so the job ends as it does without guest calls: the exception step is captured and the job reports
+     * the guest exception.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void anExceptionAnotherThreadThrowsDuringACallIsHandledAfterTheCall(TraceFormat format) throws Exception {
+        String source = FOREIGN_EXCEPTION;
+        List<String> breakpoints = List.of(lineOf(source, "// A"));
+        for (Run[] pair : List.of(
+                new Run[] { cli("exception", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                    cli("exception", source, format, InspectionPolicy.FIELDS, breakpoints) },
+                new Run[] { api("exception", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                    api("exception", source, format, InspectionPolicy.FIELDS, breakpoints) })) {
+            Run trusted = pair[0];
+            Run fields = pair[1];
+            assertThat(trusted.complete()).as(trusted.raw()).isFalse();
+            assertThat(trusted.stopReason()).as(trusted.raw()).isEqualTo("guest_exception")
+                    .isEqualTo(fields.stopReason());
+            assertThat(trusted.lines()).as(trusted.label()).isEqualTo(fields.lines())
+                    .startsWith(line(source, "// A")).contains(line(source, "// THROW"));
+        } // for
+    }
+
+    /**
+     * Chronological capture steps both threads. Events the worker raises during a call are captured after it, so the
+     * trace has every step that field-only inspection captures; only the interleaving differs, because the call
+     * releases the worker earlier.
+     */
+    @Test
+    void chronologicalCaptureKeepsEveryStepAnotherThreadTakesDuringACall() throws Exception {
+        TraceFormat format = TraceFormat.MODERN;
+        for (String source : List.of(FOREIGN_BREAKPOINT, FOREIGN_EXCEPTION)) {
+            Run fields = api("chronological", source, format, InspectionPolicy.FIELDS, null);
+            List<Integer> expected = fields.lines().stream().sorted().toList();
+            for (Run run : List.of(cli("chronological", source, format, InspectionPolicy.TRUSTED, null),
+                    api("chronological", source, format, InspectionPolicy.TRUSTED, null))) {
+                assertThat(run.stopReason()).as(run.raw()).isEqualTo(fields.stopReason());
+                assertThat(run.lines().stream().sorted().toList()).as(run.label()).isEqualTo(expected);
+            } // for
+        } // for
+    }
+
+    /**
+     * The worker hits W while it holds the monitor the capture's call needs. Holding the worker would block the call
+     * until the deadline, so once the call has waited past the hold limit the worker is released: the trace completes,
+     * and W, whose event was released during the call, is not captured. Field-only inspection makes no call and
+     * captures W.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aThreadHeldAtABreakpointWhileItBlocksTheCallIsReleased(TraceFormat format) throws Exception {
+        String source = HELD_MONITOR;
+        List<String> breakpoints = aAndW(source);
+        for (Run run : List.of(cli("held", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("held", source, format, InspectionPolicy.TRUSTED, breakpoints))) {
+            run.assertCompleted("2" + NL + "1" + NL);
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
+        } // for
+        Run fields = api("held", source, format, InspectionPolicy.FIELDS, breakpoints);
+        fields.assertCompleted("2" + NL + "1" + NL);
+        assertThat(fields.lines()).containsExactly(line(source, "// A"), line(source, "// W"));
+    }
+
+    /**
+     * The guest exits while the capture at A waits for a call. The call returns, the capture keeps its snapshot, and
+     * the job ends as a guest exit, as it does with field-only inspection and on origin/main.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void theGuestExitingDuringACallEndsTheJobAsAGuestExit(TraceFormat format) throws Exception {
+        String source = EXIT_DURING_CALL;
+        List<String> breakpoints = List.of(lineOf(source, "// A"));
+        for (Run run : List.of(cli("exit", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("exit", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("exit", source, format, InspectionPolicy.FIELDS, breakpoints))) {
+            assertThat(run.complete()).as(run.raw()).isFalse();
+            assertThat(run.stopReason()).as(run.raw()).isEqualTo("guest_exit");
+            assertThat(run.raw()).as(run.label()).contains("\"guestExitCode\":7");
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
+        } // for
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Calls that fail, contend, or load classes
+
+    /** The accessor's exception ends only the call; inspection falls back to the map's fields and tracing goes on. */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aCallThatThrowsFallsBackWithoutStalling(TraceFormat format) throws Exception {
+        String source = ENTRY_SET_THROWS;
+        List<String> breakpoints = List.of(lineOf(source, "// A"));
+        for (Run run : List.of(cli("throws", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("throws", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                cli("throws -a", source, format, InspectionPolicy.TRUSTED, null),
+                api("throws -a", source, format, InspectionPolicy.TRUSTED, null))) {
+            run.assertCompleted("1" + NL);
+            assertThat(run.lines()).as(run.label()).contains(line(source, "// A"));
+        } // for
+    }
+
+    /** S1 on a dedicated guest run by the CLI command: the call that loads {@code Cell} completes. */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void s1OnTheCliCompletesAndShowsTheMap(TraceFormat format) throws Exception {
+        Run run = cli("S1", S1, format, InspectionPolicy.TRUSTED, null);
+        run.assertCompleted("2" + NL);
+        assertBoxInspected(run);
+    }
+
+    /**
+     * A worker holds a synchronized wrapper's monitor during the capture at A. Platform inspection calls let every
+     * thread run, so the worker releases the monitor and the call returns; the capture shows the wrapper's elements.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aCallContendingForAMonitorAnotherThreadHoldsCompletes(TraceFormat format) throws Exception {
+        for (String lock : List.of("list", "map")) {
+            String source = CONTENDED.replace("/*LOCK*/", lock);
+            List<String> breakpoints = List.of(lineOf(source, "// A"));
+            for (Run run : List.of(cli("lock " + lock, source, format, InspectionPolicy.TRUSTED, breakpoints),
+                    api("lock " + lock, source, format, InspectionPolicy.TRUSTED, breakpoints))) {
+                run.assertCompleted("1" + NL);
+                assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
+                String heap = run.steps().get(0).getAsJsonObject().get("heap").toString();
+                assertThat(heap).as(run.label()).contains("4").contains("5").contains("\"k\"").contains("6");
+            } // for
+        } // for
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Reused guest
+
+    /**
+     * Every case above as consecutive jobs on one reused guest, ending with a guest exit and a job on the replacement
+     * guest. Each job's events stay with that job: later jobs start with no event deferred by an earlier one.
+     */
+    @Test
+    void consecutiveJobsOnAReusedGuest() throws Exception {
+        TraceFormat modern = TraceFormat.MODERN;
+        TraceFormat pytutor = TraceFormat.PYTUTOR;
+        InspectionPolicy trusted = InspectionPolicy.TRUSTED;
+        String list = CONTENDED.replace("/*LOCK*/", "list");
+        List<Run> runs = batch(List.of(
+                job("breakpoint", FOREIGN_BREAKPOINT, modern, trusted, aAndW(FOREIGN_BREAKPOINT)),
+                job("exception", FOREIGN_EXCEPTION, pytutor, trusted, List.of(lineOf(FOREIGN_EXCEPTION, "// A"))),
+                job("held", HELD_MONITOR, modern, trusted, aAndW(HELD_MONITOR)),
+                job("throws", ENTRY_SET_THROWS, pytutor, trusted, List.of(lineOf(ENTRY_SET_THROWS, "// A"))),
+                job("throws -a", ENTRY_SET_THROWS, modern, trusted, null),
+                job("s1", S1, pytutor, trusted, null),
+                job("lock", list, modern, trusted, List.of(lineOf(list, "// A"))),
+                job("breakpoint again", FOREIGN_BREAKPOINT, pytutor, trusted, aAndW(FOREIGN_BREAKPOINT)),
+                job("exit", EXIT_DURING_CALL, modern, trusted, List.of(lineOf(EXIT_DURING_CALL, "// A"))),
+                job("after exit", FOREIGN_BREAKPOINT, modern, trusted, aAndW(FOREIGN_BREAKPOINT))));
+        List<Integer> aw = List.of(line(FOREIGN_BREAKPOINT, "// A"), line(FOREIGN_BREAKPOINT, "// W"));
+        for (int i : new int[] { 0, 7, 9 }) {
+            runs.get(i).assertCompleted("2" + NL + "1" + NL);
+            assertThat(runs.get(i).lines()).as(runs.get(i).label()).isEqualTo(aw);
+        } // for
+        assertThat(runs.get(1).stopReason()).as(runs.get(1).raw()).isEqualTo("guest_exception");
+        assertThat(runs.get(1).lines()).as(runs.get(1).label()).contains(line(FOREIGN_EXCEPTION, "// THROW"));
+        runs.get(2).assertCompleted("2" + NL + "1" + NL);
+        assertThat(runs.get(2).lines()).as(runs.get(2).label()).containsExactly(line(HELD_MONITOR, "// A"));
+        runs.get(3).assertCompleted("1" + NL);
+        runs.get(4).assertCompleted("1" + NL);
+        runs.get(5).assertCompleted("2" + NL);
+        assertBoxInspected(runs.get(5));
+        runs.get(6).assertCompleted("1" + NL);
+        assertThat(runs.get(8).stopReason()).as(runs.get(8).raw()).isEqualTo("guest_exit");
+        assertThat(runs.get(8).lines()).as(runs.get(8).label()).containsExactly(line(EXIT_DURING_CALL, "// A"));
+    }
+}
