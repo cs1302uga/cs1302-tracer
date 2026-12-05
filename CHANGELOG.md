@@ -195,8 +195,18 @@ None so far.
   [#75](https://github.com/cs1302uga/cs1302-tracer/issues/75). Tests only; no Java
   API, CLI, or output changes.
 
+- **Launcher test stability:** the launcher's process-cleanup tests no longer read
+  a child's process ID before it is written. The child created the PID file and
+  wrote the ID in two steps, so a test that waited only for the file to exist
+  could read an empty string and fail with `NumberFormatException` on a loaded CI
+  runner. The child now writes a partial file and atomically renames it. Tests
+  only; no Java API, CLI, or output changes.
+
 ### Commits
 
+- [`166f164`](https://github.com/cs1302uga/cs1302-tracer/commit/166f1640fad7ab26d93eafbe733a39a361aeb3bf) Keep runtime class objects opaque under field-only inspection.
+- [`c1f0644`](https://github.com/cs1302uga/cs1302-tracer/commit/c1f064491148d52c9999893ba03d360bc63c8b94) Report guest start failures and tolerate held probe files.
+- [`bdc9258`](https://github.com/cs1302uga/cs1302-tracer/commit/bdc92585e4bed59b34dbb311fdf9113f406d7021) Link the merged commits in the Unreleased changelog.
 - [`089c5bf`](https://github.com/cs1302uga/cs1302-tracer/commit/089c5bfd849e0fa063533ab0c752623ee6d5a6b2) Allow thirty seconds for each JDK environment probe.
 - [`71b976c`](https://github.com/cs1302uga/cs1302-tracer/commit/71b976cf08cff13cf959b4981e317faa1f117045) Hide the reusable guest harness's startup frames.
 - [`e87e2e2`](https://github.com/cs1302uga/cs1302-tracer/commit/e87e2e28c401241efab0d61bec069325119b3de5) Batch JDWP reads during heap inspection.
