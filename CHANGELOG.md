@@ -84,8 +84,15 @@ None so far.
   `guest_exception` on dedicated guests. The JSON structure is unchanged; only
   traces of such programs change. No Java API or CLI changes.
 
+- **Windows CI Maven cache:** the Windows packaging and launcher job restores the
+  `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
+  dependencies from Maven Central. Its wrapper bootstrap still downloads and
+  verifies the Maven distribution in a fresh directory on every run. CI only; no
+  Java API, CLI, or output changes.
+
 ### Commits
 
+- [`73bf7bd`](https://github.com/cs1302uga/cs1302-tracer/commit/73bf7bd7980557e3e6b7385edbb1aa25c386066e) Scope dedicated-guest capture to the job's class loader.
 - [`5b3d565`](https://github.com/cs1302uga/cs1302-tracer/commit/5b3d565b088424eba4b1686683309367bf832a94) Reconstruct static lambdas declared in member types.
 - [`5838ed3`](https://github.com/cs1302uga/cs1302-tracer/commit/5838ed3d2ae820e4055566111374ed85c1cc459b) Reuse resolved artifacts in the launcher build instead of re-downloading.
 - [`3e8c1aa`](https://github.com/cs1302uga/cs1302-tracer/commit/3e8c1aa604159db48d557c52c70e6d949d944fc2) Finalize the 4.4.0 changelog and pin its published guide.

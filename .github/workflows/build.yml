@@ -269,6 +269,7 @@ jobs:
         with:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
+          cache: maven
       - uses: ./.github/actions/configure-maven
       - name: Print OS and JDK details
         shell: pwsh
