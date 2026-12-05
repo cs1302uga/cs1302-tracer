@@ -22,9 +22,8 @@ development builds, whose artifacts may differ from older releases.
 
 ## Run with Maven
 
-The Maven launcher is new development functionality. It is not included in the
-published 4.3.1 release. After a release containing the launcher is published,
-replace `VERSION` below with that stable version; do not use `4.3.1`.
+The Maven launcher is available in release 4.4.0 and later; earlier releases do
+not include it. Replace `VERSION` below with a stable release, such as `4.4.0`.
 
 With **Maven 3.10.0 or later** and a full stable JDK 21 or later, run this command
 from any directory. It requires no `pom.xml`, source checkout, or separate JAR download:

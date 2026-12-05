@@ -34,6 +34,11 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 [Changes since v4.3.1](https://github.com/cs1302uga/cs1302-tracer/compare/v4.3.1...HEAD).
 
+Planned as minor release 4.4.0. The only breaking entry affects contributor
+documentation tooling. The supported Java API, CLI arguments, JSON/batch protocols,
+and runtime requirements remain compatible, and the Maven CLI launcher is new
+compatible functionality.
+
 ### Breaking changes
 
 - **Documentation tooling:** replace the Docusaurus/npm site with Maven Site Plugin
@@ -125,8 +130,15 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 - **Development version:** advance to `4.3.2-SNAPSHOT` after the 4.3.1 release.
   Runtime behavior and supported interfaces are unchanged.
 
+- **Release preparation:** set the development version to `4.4.0-SNAPSHOT` and add
+  the pending 4.4.0 documentation snapshot. The installation guide now names 4.4.0
+  as the first release with the Maven launcher, and the Java integration tutorial's
+  example checkout version is `4.4.0-SNAPSHOT`. Runtime behavior and supported
+  interfaces are unchanged.
+
 ### Commits
 
+- [`181a396`](https://github.com/cs1302uga/cs1302-tracer/commit/181a3967bcdff3a6b980a5ff9c07097ab17dbf81) Link the static field scope commit in the changelog.
 - [`aee6728`](https://github.com/cs1302uga/cs1302-tracer/commit/aee67281e48357d39e7b3bb57df828b325783a41) Capture each static field once under its declaring class.
 - [`4b7bebe`](https://github.com/cs1302uga/cs1302-tracer/commit/4b7bebeb4ca5c42a061db8774f7328a5aef7bf25) Stabilize CI-sensitive primitive-bits and launcher tests.
 - [`bcbaa62`](https://github.com/cs1302uga/cs1302-tracer/commit/bcbaa62456319a496f2fc1b8702751e011fcd8c8) Order captured static fields deterministically.
