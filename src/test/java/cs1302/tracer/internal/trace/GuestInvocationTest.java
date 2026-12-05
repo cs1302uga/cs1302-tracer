@@ -67,6 +67,7 @@ class GuestInvocationTest {
         final VirtualMachine vm;
         volatile boolean late;
         private final EventSet gone = fake(EventSet.class, "gone", (name, arguments) -> null);
+        final CountDownLatch goneSeen = new CountDownLatch(1);
 
         Guest() {
             EventQueue events = fake(EventQueue.class, "queue", (name, arguments) -> remove(arguments.length == 0
@@ -103,6 +104,7 @@ class GuestInvocationTest {
             } // if
             if (next == gone) {
                 queue.addFirst(gone);
+                goneSeen.countDown();
                 throw new VMDisconnectedException();
             } // if
             return next;
@@ -459,7 +461,10 @@ class GuestInvocationTest {
         // The helper waits for the next set during the call and sees the disconnection there.
         Guest waiting = new Guest();
         try (GuestInvocation.Scope scope = GuestInvocation.open(waiting.vm, IGNORE)) {
-            assertThat(call(scope, new GuestThread("main"), waiting::disconnect)).isSameAs(RESULT);
+            assertThat(call(scope, new GuestThread("main"), () -> {
+                waiting.disconnect();
+                waiting.goneSeen.await();
+            })).isSameAs(RESULT);
             assertThat(call(scope, new GuestThread("main"), () -> { })).isSameAs(RESULT);
             assertThat(drainDeferred(waiting.vm)).isEmpty();
         } // try
