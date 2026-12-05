@@ -328,7 +328,11 @@ Heap inspection retains field conversion, budget accounting, and descendant admi
 unknown layouts retain opaque platform-object fallback. Field-only inspection avoids
 those guest method calls and uses raw fields for ordinary objects. Arrays, strings, and `java.awt.Color` retain
 dedicated handling; field-only color inspection reads the stored color value
-without invoking a guest method.
+without invoking a guest method. Field-only inspection also keeps instances of
+`java.lang.Class`, `java.lang.ClassLoader` and its subclasses, `java.lang.Module`,
+and `java.lang.ModuleLayer` as fieldless entries named by their runtime type, the
+shape trusted inspection gives JDK platform objects, so their fields cannot pull
+the JDK module graph into a snapshot.
 
 `ReifiedTypeMetadata` owns inferred object types and dependent frame bindings for
 one snapshot. All captured threads share it. Callers submit fallback or refined

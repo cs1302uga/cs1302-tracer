@@ -47,6 +47,18 @@ final class HeapInspection {
      */
     static final int ARRAY_READ_CHUNK = 4096;
 
+    /** Color classes; instances and subclass instances use the color representation under either policy. */
+    private static final Set<java.lang.String> COLOR_TYPES = Set.of("java.awt.Color");
+
+    /**
+     * Reflective runtime classes kept opaque under field-only inspection, including subclasses such as a submitted
+     * class loader. Their raw fields lead through loaders, modules, and layers into the JDK module graph, so a
+     * single reachable instance would otherwise add thousands of heap entries. Trusted inspection already shows the
+     * JDK instances as fieldless platform objects.
+     */
+    private static final Set<java.lang.String> FIELDS_OPAQUE_TYPES = Set.of("java.lang.Class",
+            "java.lang.ClassLoader", "java.lang.Module", "java.lang.ModuleLayer");
+
     private final ThreadReference mainThread;
     private final ReifiedTypeMetadata metadata;
     private final AstTypeResolver astTypeResolver;
@@ -167,6 +179,10 @@ final class HeapInspection {
             if (this.isColor(or)) {
                 return this.handleColor(or);
             } // if
+            if (extendsAny(or.referenceType(), FIELDS_OPAQUE_TYPES)) {
+                // Same fieldless shape as a trusted JDK platform object; already admitted and charged by encounter.
+                return new TraceValue.Object(or.referenceType().name(), java.util.List.of());
+            } // if
             return this.handleRegularObject(or);
         } // if
         Optional<TraceValue.Primitive> maybeWrappedPrimitive = this.tryWrappedPrimitive(or);
@@ -205,21 +221,29 @@ final class HeapInspection {
      * @return True if Color.
      */
     private boolean isColor(ObjectReference or) {
-        ReferenceType rt = or.referenceType();
-        if ("java.awt.Color".equals(rt.name())) {
+        return extendsAny(or.referenceType(), COLOR_TYPES);
+    } // isColor
+
+    /**
+     * Checks whether a runtime type is one of the named classes or a subclass of one.
+     *
+     * @param type Runtime type.
+     * @param names Binary class names to match.
+     * @return True if the type or one of its superclasses is named.
+     */
+    private static boolean extendsAny(ReferenceType type, Set<java.lang.String> names) {
+        if (names.contains(type.name())) {
             return true;
         } // if
-        if (rt instanceof ClassType ct) {
-            ClassType sup = ct.superclass();
-            while (sup != null) {
-                if ("java.awt.Color".equals(sup.name())) {
+        if (type instanceof ClassType ct) {
+            for (ClassType sup = ct.superclass(); sup != null; sup = sup.superclass()) {
+                if (names.contains(sup.name())) {
                     return true;
                 } // if
-                sup = sup.superclass();
-            } // while
+            } // for
         } // if
         return false;
-    } // isColor
+    } // extendsAny
 
     /**
      * Handles converting a Color object reference into a TraceValue.Color.

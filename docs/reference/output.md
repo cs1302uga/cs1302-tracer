@@ -476,7 +476,12 @@ Do not parse it as though it were the `{"ref": 49}` value encoding.
 
 Under `FIELDS` inspection, collections and wrappers are ordinary objects whose
 captured fields can differ from these trusted logical representations. Arrays,
-strings, and colors keep their dedicated representations. See
+strings, and colors keep their dedicated representations. Instances of
+`java.lang.Class`, `java.lang.ClassLoader` and its subclasses, including loaders
+declared by submitted code, `java.lang.Module`, and `java.lang.ModuleLayer` are
+`object` entries (Python Tutor `INSTANCE`) whose `type` is the runtime class name
+and whose `fields` array is empty. This is the shape trusted inspection gives JDK
+platform objects; references to these entries resolve as usual. See
 [inspection policies](../BOUNDED_TRACING.md#inspection-policies) and the existing
 [primitive metadata contract](#optional-primitive-binary-metadata) for those
 separate choices; enabling metadata does not change the kind or original value.
@@ -619,7 +624,8 @@ All threads pause during capture using
 and the tracer invokes no guest methods while inspecting them. JDK thread bookkeeping fields are omitted from heap objects;
 fields declared by submitted `Thread` subclasses remain visible. Other ordinary objects
 use field-only inspection; arrays, strings, and colors keep their dedicated
-representations without guest method calls. These observations are one debugger-influenced run,
+representations without guest method calls, and class objects, class loaders,
+modules, and module layers are entries with no fields. These observations are one debugger-influenced run,
 not deterministic scheduling or a record of every memory operation. Stream
 output is process-wide and is not attributed to individual threads.
 

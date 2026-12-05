@@ -220,6 +220,78 @@ class HeapInspectionTest {
         }
     }
 
+    /** Class type fake whose superclass chain follows {@code names}, outermost subclass first. */
+    private static ClassType classChain(String... names) {
+        ClassType type = null;
+        for (int i = names.length - 1; i >= 0; i--) {
+            var attributes = new HashMap<String, Object>(Map.of("name", names[i], "isEnum", false,
+                    "signature", "L" + names[i].replace('.', '/') + ";", "allInterfaces", List.of(),
+                    "allFields", new AssertionError("Opaque types must not enumerate fields")));
+            if (type != null)
+                attributes.put("superclass", type);
+            type = mirror(ClassType.class, attributes);
+        }
+        return type;
+    }
+
+    /** Object fake of the given type that rejects field reads. */
+    private static ObjectReference opaque(long id, ClassType type) {
+        var vm = mirror(VirtualMachine.class, Map.of("classesByName", List.of()));
+        return mirror(ObjectReference.class, Map.of("uniqueID", id, "referenceType", type, "type", type,
+                "virtualMachine", vm, "getValues", new AssertionError("Opaque objects must not read fields")));
+    }
+
+    private static Map<Long, TraceValue> inspect(InspectionPolicy policy, TraceLimits limits,
+            List<ObjectReference> objects) {
+        try (var session = new TraceSession(limits, policy, true)) {
+            session.beginSnapshot();
+            var inspection = new HeapInspection(null, new ReifiedTypeMetadata(null));
+            objects.forEach(inspection::encounter);
+            var heap = inspection.finish();
+            assertThat(session.stopReason()).isNull();
+            return heap;
+        }
+    }
+
+    @Test
+    void fieldOnlyInspectionKeepsReflectiveRuntimeObjectsOpaque() {
+        var objects = List.of(opaque(1, classChain("java.lang.Class", "java.lang.Object")),
+                opaque(2, classChain("jdk.internal.loader.ClassLoaders$AppClassLoader",
+                        "jdk.internal.loader.BuiltinClassLoader", "java.security.SecureClassLoader",
+                        "java.lang.ClassLoader", "java.lang.Object")),
+                opaque(3, classChain("Loader", "java.net.URLClassLoader", "java.security.SecureClassLoader",
+                        "java.lang.ClassLoader", "java.lang.Object")),
+                opaque(4, classChain("java.lang.Module", "java.lang.Object")),
+                opaque(5, classChain("java.lang.ModuleLayer", "java.lang.Object")),
+                opaque(6, classChain("java.lang.ClassLoader")));
+        // One element and exactly six identities: opaque entries charge only their admission, as trusted ones do.
+        var heap = inspect(InspectionPolicy.FIELDS,
+                TraceLimits.unlimited().toBuilder().elements(1).heapObjects(6).build(), objects);
+        assertThat(heap).isEqualTo(Map.of(1L, new TraceValue.Object("java.lang.Class", List.of()),
+                2L, new TraceValue.Object("jdk.internal.loader.ClassLoaders$AppClassLoader", List.of()),
+                3L, new TraceValue.Object("Loader", List.of()),
+                4L, new TraceValue.Object("java.lang.Module", List.of()),
+                5L, new TraceValue.Object("java.lang.ModuleLayer", List.of()),
+                6L, new TraceValue.Object("java.lang.ClassLoader", List.of())));
+
+        // JDK instances take the same shape that trusted inspection gives JDK platform objects.
+        var jdk = objects.stream().filter(object -> object.uniqueID() != 3).toList();
+        var trusted = inspect(InspectionPolicy.TRUSTED, TraceLimits.unlimited(), jdk);
+        jdk.forEach(object -> assertThat(trusted.get(object.uniqueID())).isEqualTo(heap.get(object.uniqueID())));
+    }
+
+    @Test
+    void fieldOnlyInspectionStillReadsFieldsOfUnrelatedSubclasses() {
+        var size = mirror(Field.class, Map.of("name", "size", "typeName", "int", "isStatic", false, "isFinal", false));
+        var type = mirror(ClassType.class, Map.of("name", "Box", "isEnum", false, "allFields", List.of(size),
+                "superclass", mirror(ClassType.class, Map.of("name", "java.lang.Object", "isEnum", false))));
+        var box = mirror(ObjectReference.class, Map.of("uniqueID", 1L, "referenceType", type, "type", type,
+                "getValue", mirror(IntegerValue.class, Map.of("value", 7))));
+        var heap = inspect(InspectionPolicy.FIELDS, TraceLimits.unlimited(), List.of(box));
+        assertThat(((TraceValue.Object) heap.get(1L)).fields()).extracting(ExecutionSnapshot.Field::value)
+                .containsExactly(new TraceValue.Primitive.Integer(7));
+    }
+
     @Test
     void independentSnapshotsDoNotRetainEarlierHeapOrTypeEvidence() {
         var firstMetadata = new ReifiedTypeMetadata(null);

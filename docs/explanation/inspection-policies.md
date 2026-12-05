@@ -105,13 +105,13 @@ budget profile, and the [stop-code table](../BOUNDED_TRACING.md#stop-codes) defi
 ## Field-only inspection reads stored state
 
 Under `FIELDS`, the tracer reads every object other than arrays and strings through
-its instance fields. Collections, maps, wrappers, and other JDK objects become
-ordinary objects: `object` entries in modern output and `INSTANCE` values in Python
-Tutor output. Arrays and strings keep their dedicated representations, and so do
-colors. A color is read from its stored `value` field; if that field is absent, the
-color value falls back to zero rather than calling `getRGB`. No stream is flushed,
-so captured output contains only bytes the guest has already written to its output
-pipes.
+its instance fields, with one exception described below. Collections, maps,
+wrappers, and other JDK objects become ordinary objects: `object` entries in modern
+output and `INSTANCE` values in Python Tutor output. Arrays and strings keep their
+dedicated representations, and so do colors. A color is read from its stored
+`value` field; if that field is absent, the color value falls back to zero rather
+than calling `getRGB`. No stream is flushed, so captured output contains only bytes
+the guest has already written to its output pipes.
 
 Consider these statements in `main`:
 
@@ -142,14 +142,28 @@ omitted from these logical views. `FIELDS` keeps raw traversal instead. See the
 [date/time field reference](../reference/output.md#date-and-time-objects) for the
 supported types, layout fallback, and budget implications.
 
-`TRUSTED` shows other JDK platform
-objects, such as a `Scanner` or a `StringBuilder`, as entries with no fields; an
-enum constant keeps its name. `FIELDS` exposes and traverses their internal fields
-as well. Each inspected field counts toward the per-snapshot element budget, and
-each newly reached object counts toward the heap-object budget. A `FIELDS` snapshot
-of the same program can therefore be larger and reach `element_limit` or
-`heap_limit` sooner. Lambda entries reconstructed from source look the same under
-both policies.
+`TRUSTED` shows other JDK platform objects, such as a `Scanner` or a
+`StringBuilder`, as entries with no fields; an enum constant keeps its name.
+`FIELDS` exposes and traverses their internal fields as well, except for the class
+objects, class loaders, modules, and module layers described below. Each inspected
+field counts toward the per-snapshot element budget, and each newly reached object
+counts toward the heap-object budget. A `FIELDS` snapshot of the same program can
+therefore be larger and reach `element_limit` or `heap_limit` sooner. Lambda
+entries reconstructed from source look the same under both policies.
+
+The exception is the JVM's own runtime structure. A `java.lang.Class` object, a
+`java.lang.ClassLoader` or any subclass of it, a `java.lang.Module`, and a
+`java.lang.ModuleLayer` become entries named by their runtime type, with no fields.
+That is the shape `TRUSTED` gives JDK platform objects. Their fields lead from a
+loader to its modules, from a module to its layer, and from there to every module
+the JVM has loaded. If capture followed them, a single reachable class object, such
+as a `Class<?>` local or the `caller` and `loader` locals of a JDK `Class.forName`
+frame, would add thousands of heap entries and megabytes to every snapshot. The rule
+follows the runtime type, so a class loader that the submitted program declares
+also appears without fields, even fields its own class declares. References to
+these entries still resolve, and each one counts toward the heap-object budget like
+any other newly reached object; it reads no fields, so it adds nothing to the
+element budget.
 
 ## Field-only inspection uses only submitted sources
 

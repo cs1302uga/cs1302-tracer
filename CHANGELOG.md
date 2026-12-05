@@ -146,6 +146,27 @@ None so far.
   `guest_exception` on dedicated guests. The JSON structure is unchanged; only
   traces of such programs change. No Java API or CLI changes.
 
+- **Opaque runtime objects under field-only inspection**
+  ([#78](https://github.com/cs1302uga/cs1302-tracer/issues/78)): field-only
+  inspection (`--inspection=FIELDS`, batch `"inspection": "FIELDS"`,
+  `InspectionPolicy.FIELDS`, and multithread capture, which always uses it) now
+  shows instances of `java.lang.Class`, `java.lang.ClassLoader` and any subclass of
+  it, `java.lang.Module`, and `java.lang.ModuleLayer` as heap entries with their
+  runtime type and no fields. That is the shape trusted inspection already gives
+  JDK platform objects. Previously, capture walked their raw fields from the loader
+  to its modules and layers and into the whole JDK module graph, so one reachable
+  `Class<?>` local, or the `caller` and `loader` locals of a `Class.forName` frame
+  that submitted code calls, added about 4,900 heap objects and several megabytes
+  per trace. In local measurements on JDK 25, the two reproductions in the issue
+  shrink under the CLI from 5.5 MB and 3.7 MB to a few kilobytes, with snapshots of
+  at most four heap objects, matching trusted inspection. A class loader declared
+  in submitted code also loses its fields under field-only inspection. These
+  entries count one heap object and no elements toward tracing budgets, and
+  references to them resolve in both formats. The JSON structure is unchanged;
+  field-only traces that reach these objects change, so regenerate cached
+  field-only traces of such programs. Trusted inspection is unchanged. No Java API
+  or CLI changes.
+
 - **Faster heap inspection:** heap inspection reads all of an object's captured
   fields in one debugger request and reads arrays in chunks of up to 4,096
   elements. It previously made one request per field and one per element. The

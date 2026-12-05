@@ -23,7 +23,9 @@
  * Collection accessor calls pause reader observation, so input consumed there can be absent from the logical cursor.
  * {@link cs1302.tracer.internal.trace.JavaTimeInspection} selects validated stored components of supported
  * {@code java.time} objects for trusted inspection without guest calls. Heap inspection retains their
- * budget accounting and descendant admission; field-only inspection retains raw fields.</p>
+ * budget accounting and descendant admission; field-only inspection retains raw fields. Field-only inspection keeps
+ * class objects, class loaders including subclasses, modules, and module layers opaque, as trusted inspection
+ * keeps JDK platform objects, so their loader and module fields cannot pull the JDK module graph into a snapshot.</p>
  *
  * <p>Dedicated and persistent guest execution share capture and observation policies. Retained snapshots must remain
  * valid after guest completion or reuse, without depending on mutable buffers from later jobs.</p>
