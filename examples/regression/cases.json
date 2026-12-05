@@ -22,5 +22,9 @@
   {"name":"modern_exception","input":"examples/example23/cs1302/exceptions/uncaught/Driver.java","options":["-f","modern"]},
   {"name":"modern_multi_file_stream","directory":"examples/example12","stream":["cs1302/math/Calculator.java","cs1302/math/Driver.java"],"options":["-f","modern"]},
   {"name":"logical_input_pytutor","input":"examples/regression/sources/LogicalInput.java","options":["-a","-f","pytutor","--stdin","same\nlater\n"]},
-  {"name":"logical_input_modern","input":"examples/regression/sources/LogicalInput.java","options":["-a","-f","modern","--stdin","same\nlater\n"]}
+  {"name":"logical_input_modern","input":"examples/regression/sources/LogicalInput.java","options":["-a","-f","modern","--stdin","same\nlater\n"]},
+  {"name":"static_order_pytutor","input":"examples/regression/sources/StaticOrder.java","options":["-a","-f","pytutor"]},
+  {"name":"static_order_modern","input":"examples/regression/sources/StaticOrder.java","options":["-a","-f","modern"]},
+  {"name":"static_order_breakpoint_pytutor","input":"examples/regression/sources/StaticOrder.java","options":["-b","8","-f","pytutor"]},
+  {"name":"static_order_breakpoint_modern","input":"examples/regression/sources/StaticOrder.java","options":["-b","8","-f","modern"]}
 ]

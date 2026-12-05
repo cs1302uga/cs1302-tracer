@@ -1,0 +1,123 @@
+{
+  "8": {
+    "code": "public class StaticOrder {\n    static int counter = 1;\n    public static void main(String[] args) {\n        Visa.charge();\n        PayPal.charge();\n        Zeta.touch();\n        Alpha.touch();\n        System.out.println(counter);\n    }\n    static class Zeta  { static int Z = 26; static void touch() { } }\n    static class Alpha { static int A = 1;  static void touch() { } }\n}\nabstract class PaymentProcessor { static double FEE_PERCENTAGE = 2.5; }\nclass Visa extends PaymentProcessor { static int NETWORK = 4; static void charge() { } }\nclass PayPal extends PaymentProcessor { static int LABEL = 7; static void charge() { } }\n",
+    "entryFile": "StaticOrder.java",
+    "sources": {
+      "StaticOrder.java": "public class StaticOrder {\n    static int counter = 1;\n    public static void main(String[] args) {\n        Visa.charge();\n        PayPal.charge();\n        Zeta.touch();\n        Alpha.touch();\n        System.out.println(counter);\n    }\n    static class Zeta  { static int Z = 26; static void touch() { } }\n    static class Alpha { static int A = 1;  static void touch() { } }\n}\nabstract class PaymentProcessor { static double FEE_PERCENTAGE = 2.5; }\nclass Visa extends PaymentProcessor { static int NETWORK = 4; static void charge() { } }\nclass PayPal extends PaymentProcessor { static int LABEL = 7; static void charge() { } }\n"
+    },
+    "stdin": "",
+    "trace": [
+      {
+        "event": "step_line",
+        "file": "StaticOrder.java",
+        "func_name": "main",
+        "globals": {
+          "PayPal.FEE_PERCENTAGE": [
+            "NUMBER-LITERAL",
+            "2.5"
+          ],
+          "PayPal.LABEL": 7,
+          "PaymentProcessor.FEE_PERCENTAGE": [
+            "NUMBER-LITERAL",
+            "2.5"
+          ],
+          "StaticOrder$Alpha.A": 1,
+          "StaticOrder$Zeta.Z": 26,
+          "StaticOrder.counter": 1,
+          "Visa.FEE_PERCENTAGE": [
+            "NUMBER-LITERAL",
+            "2.5"
+          ],
+          "Visa.NETWORK": 4
+        },
+        "globals_attrs": {
+          "PayPal.FEE_PERCENTAGE": {
+            "final": false,
+            "type": "double"
+          },
+          "PayPal.LABEL": {
+            "final": false,
+            "type": "int"
+          },
+          "PaymentProcessor.FEE_PERCENTAGE": {
+            "final": false,
+            "type": "double"
+          },
+          "StaticOrder$Alpha.A": {
+            "final": false,
+            "type": "int"
+          },
+          "StaticOrder$Zeta.Z": {
+            "final": false,
+            "type": "int"
+          },
+          "StaticOrder.counter": {
+            "final": false,
+            "type": "int"
+          },
+          "Visa.FEE_PERCENTAGE": {
+            "final": false,
+            "type": "double"
+          },
+          "Visa.NETWORK": {
+            "final": false,
+            "type": "int"
+          }
+        },
+        "heap": {
+          "1": [
+            "LIST"
+          ]
+        },
+        "heap_attrs": {
+          "1": {
+            "type": "java.lang.String[]"
+          }
+        },
+        "line": 8,
+        "ordered_globals": [
+          "PayPal.LABEL",
+          "PayPal.FEE_PERCENTAGE",
+          "PaymentProcessor.FEE_PERCENTAGE",
+          "StaticOrder.counter",
+          "StaticOrder$Alpha.A",
+          "StaticOrder$Zeta.Z",
+          "Visa.NETWORK",
+          "Visa.FEE_PERCENTAGE"
+        ],
+        "stack_to_render": [
+          {
+            "encoded_locals": {
+              "args": [
+                "REF",
+                1
+              ]
+            },
+            "file": "StaticOrder.java",
+            "frame_id": 0,
+            "func_name": "main:8",
+            "is_highlighted": true,
+            "is_parent": false,
+            "is_zombie": false,
+            "locals_attrs": {
+              "args": {
+                "final": false,
+                "type": "java.lang.String[]"
+              }
+            },
+            "ordered_varnames": [
+              "args"
+            ],
+            "parent_frame_id_list": [],
+            "unique_hash": "0"
+          }
+        ],
+        "stderr": "",
+        "stdinConsumed": "",
+        "stdinOffset": 0,
+        "stdout": "1\n"
+      }
+    ],
+    "userlog": ""
+  }
+}

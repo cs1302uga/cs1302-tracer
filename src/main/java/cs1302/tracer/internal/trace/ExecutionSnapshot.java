@@ -10,7 +10,7 @@ import java.util.Optional;
  * A snapshot of a program's memory state.
  *
  * @param stack The program's stack. Index 0 is the bottommost frame, the last index is the topmost.
- * @param statics Loaded static variables.
+ * @param statics Loaded static variables in static presentation order.
  * @param heap The program's heap, a mapping of reference IDs to values.
  * @param stdoutSlice Captured standard output slice.
  * @param stderrSlice Captured standard error slice.
@@ -30,7 +30,7 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * Constructs a legacy snapshot without thread metadata.
      *
      * @param stack Stack frames.
-     * @param statics Static fields.
+     * @param statics Static fields in static presentation order.
      * @param heap Shared objects.
      * @param stdoutSlice Standard output.
      * @param stderrSlice Standard error.
@@ -69,7 +69,7 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * Constructs a snapshot with raw byte arrays for standard output and error.
      *
      * @param stack The program's stack.
-     * @param statics Loaded static variables.
+     * @param statics Loaded static variables in static presentation order.
      * @param heap The program's heap.
      * @param stdout Bytes that have been output by the program to stdout.
      * @param stderr Bytes that have been output by the program to stderr.
@@ -87,7 +87,7 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * Constructs a snapshot with an explicit source file path defaulting stdin tracking.
      *
      * @param stack The program's stack.
-     * @param statics Loaded static variables.
+     * @param statics Loaded static variables in static presentation order.
      * @param heap The program's heap.
      * @param stdout Captured standard output bytes.
      * @param stderr Captured standard error bytes.
@@ -102,7 +102,7 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * Constructs a snapshot without an explicit source file path.
      *
      * @param stack The program's stack.
-     * @param statics Loaded static variables.
+     * @param statics Loaded static variables in static presentation order.
      * @param heap The program's heap.
      * @param stdout Captured standard output bytes.
      * @param stderr Captured standard error bytes.

@@ -55,6 +55,20 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   allowing Windows callers to remove redirected output files immediately.
   [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/ed3cce927d7be5352b7580a51cc292a743eaa1e2).
 
+- **Static field order:** captured static fields now follow a
+  [documented order](docs/reference/output.md#static-field-order) instead of JDI
+  hash order: classes by binary name, compared by UTF-16 code units, then each
+  class's own fields in class-file order followed by static fields its supertypes
+  declare.
+  Modern `statics` and Python Tutor `ordered_globals`, `globals`, and
+  `globals_attrs` no longer change with runtime type IDs, for example between
+  consecutive jobs on a reused batch guest
+  ([#54](https://github.com/cs1302uga/cs1302-tracer/issues/54)). Which classes have
+  been prepared at a step still follows program execution. Field names, values,
+  metadata, capture scope, and JSON structure are unchanged, and guest collection
+  order is not affected. No Java API or CLI changes.
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718).
+
 - **Documentation navigation:** remove consumer channel-navigation and version-picker
   overrides so Supa supplies palette-aware, responsive, keyboard-accessible styles.
   No Java API, CLI, or output changes.
@@ -83,6 +97,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
+- [`06d7f02`](https://github.com/cs1302uga/cs1302-tracer/commit/06d7f02edf527176c54ca4c1ed4f2637781e0718) Order captured static fields deterministically.
 - [`1f992a8`](https://github.com/cs1302uga/cs1302-tracer/commit/1f992a855b411b24dfc8d3c485c8cf13ddc52f1b) Use the latest published Supa skin snapshot.
 - [`f17cdea`](https://github.com/cs1302uga/cs1302-tracer/commit/f17cdeaa083e6dc45cd2ee0a4f69c6dd488505ca) Record verified documentation cutover and archive cleanup.
 - [`fe99531`](https://github.com/cs1302uga/cs1302-tracer/commit/fe9953190dfab95f9938717ec1c278cd9cb3e8bb) Link documentation migration commits in the changelog.

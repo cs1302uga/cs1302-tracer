@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -486,7 +487,7 @@ public final class PersistentGuestSession implements AutoCloseable {
 
             JobContext ctx = new JobContext(cr, safeSpecs, SourceAnalysis.from(parsedSources),
                     new InputObservation(stdin),
-                    sink, jobRequests, new HashSet<>(), new AtomicReference<>(), output,
+                    sink, jobRequests, new LinkedHashSet<>(), new AtomicReference<>(), output,
                     includeMainExit || safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1),
                     isChronological);
 

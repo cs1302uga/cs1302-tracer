@@ -1,0 +1,98 @@
+{
+  "breakpoints": {
+    "8": {
+      "callStack": [
+        {
+          "file": "StaticOrder.java",
+          "isHighlighted": true,
+          "line": 8,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 1
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticOrder.java",
+      "heap": {
+        "1": {
+          "elements": [],
+          "id": 1,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 8,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "PayPal.LABEL",
+          "type": "int",
+          "value": 7
+        },
+        {
+          "final": false,
+          "name": "PayPal.FEE_PERCENTAGE",
+          "type": "double",
+          "value": 2.5
+        },
+        {
+          "final": false,
+          "name": "PaymentProcessor.FEE_PERCENTAGE",
+          "type": "double",
+          "value": 2.5
+        },
+        {
+          "final": false,
+          "name": "StaticOrder.counter",
+          "type": "int",
+          "value": 1
+        },
+        {
+          "final": false,
+          "name": "StaticOrder$Alpha.A",
+          "type": "int",
+          "value": 1
+        },
+        {
+          "final": false,
+          "name": "StaticOrder$Zeta.Z",
+          "type": "int",
+          "value": 26
+        },
+        {
+          "final": false,
+          "name": "Visa.NETWORK",
+          "type": "int",
+          "value": 4
+        },
+        {
+          "final": false,
+          "name": "Visa.FEE_PERCENTAGE",
+          "type": "double",
+          "value": 2.5
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "1\n",
+      "step": 1
+    }
+  },
+  "code": "public class StaticOrder {\n    static int counter = 1;\n    public static void main(String[] args) {\n        Visa.charge();\n        PayPal.charge();\n        Zeta.touch();\n        Alpha.touch();\n        System.out.println(counter);\n    }\n    static class Zeta  { static int Z = 26; static void touch() { } }\n    static class Alpha { static int A = 1;  static void touch() { } }\n}\nabstract class PaymentProcessor { static double FEE_PERCENTAGE = 2.5; }\nclass Visa extends PaymentProcessor { static int NETWORK = 4; static void charge() { } }\nclass PayPal extends PaymentProcessor { static int LABEL = 7; static void charge() { } }\n",
+  "entryFile": "StaticOrder.java",
+  "format": "modern",
+  "sources": {
+    "StaticOrder.java": "public class StaticOrder {\n    static int counter = 1;\n    public static void main(String[] args) {\n        Visa.charge();\n        PayPal.charge();\n        Zeta.touch();\n        Alpha.touch();\n        System.out.println(counter);\n    }\n    static class Zeta  { static int Z = 26; static void touch() { } }\n    static class Alpha { static int A = 1;  static void touch() { } }\n}\nabstract class PaymentProcessor { static double FEE_PERCENTAGE = 2.5; }\nclass Visa extends PaymentProcessor { static int NETWORK = 4; static void charge() { } }\nclass PayPal extends PaymentProcessor { static int LABEL = 7; static void charge() { } }\n"
+  },
+  "stdin": ""
+}

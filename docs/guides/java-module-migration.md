@@ -234,7 +234,8 @@ The adapters retain their distinct exception scopes and interrupt handling.
 one package-private `HeapInspection` with the suspended event thread and shared
 `ReifiedTypeMetadata`. Stack locals, `this`, and statics contribute root evidence
 and captured references through the existing capture logic; all threads feed the
-same heap owner. Root insertion and budget-check ordering remain with capture.
+same heap owner. Root insertion, static-field presentation order, and budget-check
+ordering remain with capture.
 
 `HeapInspection` owns JDI primitive and object conversion, the admitted-identity
 set, FIFO queue, descendant discovery, source-lambda insertion, and heap map.

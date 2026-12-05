@@ -286,7 +286,8 @@ methods during inspection.
 fields, and a reachable heap. Dedicated and persistent execution call the same capture
 operation with suspended threads, source/input observations, and the job output owner.
 Capture owns output synchronization, all-thread type prepasses, stack/static extraction,
-root type evidence, and the final session admission call. One package-private
+static-field presentation order, root type evidence, and the final session admission
+call. One package-private
 `HeapInspection` per snapshot owns JDI conversion, reference admission, FIFO traversal,
 descendant discovery, and the heap map. All captured threads share it and the same
 `ReifiedTypeMetadata`. Admitted identities remain known after dequeue, preserving
