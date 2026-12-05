@@ -74,6 +74,15 @@ class CliEnvironmentTest {
         CliEnvironment.validate(Map.of("JAVA_HOME", home), Path.of(home));
     }
 
+    @Test
+    void slowVersionProbesWithinTheLimitStillValidate() throws Exception {
+        // A cold JVM on a loaded runner can take longer than the former five-second limit to report its version.
+        String home = System.getProperty("java.home");
+        Path jdk = fakeJdk("25.0.4", "25.0.4", home);
+        executable("chosen JDK/bin/java", "sleep 6\nprintf '%s\\n' 'openjdk 25.0.4' '    java.home = " + home + "'");
+        CliEnvironment.validate(Map.of("JAVA_HOME", jdk.toString()), Path.of(home));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"17.0.20", "21-ea", "25-beta", "1.8.0_482", "bad", "25.0.0"})
     void rejectsUnsupportedOrUnparseableReleases(String version) {

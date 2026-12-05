@@ -47,6 +47,16 @@ None so far.
   frozen snapshot digest, so documentation deployment rejects retargeting or
   changes to its retained prose. No Java API, CLI, or output changes.
 
+- **JDK environment preflight timeout**
+  ([#74](https://github.com/cs1302uga/cs1302-tracer/issues/74)): the CLI's version
+  probes of the selected `java` and `javac` now have thirty seconds each instead of
+  five. On a heavily loaded machine, a cold JVM start could exceed five seconds,
+  so the CLI and Maven launcher failed with `JDK environment check failed: Timed out
+  probing ... after 5000 ms` before doing any work; this failed a launcher
+  integration test on CI. A tool that hangs now takes up to thirty seconds per probe
+  to report the same error. The CLI's arguments, exit statuses, and output are
+  otherwise unchanged; Java API callers do not run the preflight.
+
 - **Launcher build downloads:** the Maven launcher build and the release workflow's
   launcher bundle step read artifacts the root build already resolved from the
   main local repository, read-only, instead of downloading them again from Maven
