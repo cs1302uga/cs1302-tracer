@@ -201,6 +201,24 @@ The same behavior applies to the batch request's `typeStyle` field and the Java
 API's `TypeStyle` setting. Consumers must regenerate cached traces to obtain the
 updated signature formatting.
 
+## Static lambda fields
+
+A static field initialized with a lambda shows the reconstructed implementation
+when its declaring type is a class, interface, enum, record, or annotation
+interface that is top-level or nested only in other such named member types, at
+any depth. Interface and
+annotation-interface fields are implicitly static. The text comes from the field
+declaration's initializer.
+
+Source evidence is matched by the declaring type's binary name, such as
+`Outer$Inner`, and the field name. A top-level class therefore never receives the
+lambda text of a same-named nested class or of a class in another package. Local
+classes, anonymous classes, and enum constant bodies have compiler-assigned binary
+names, so static fields declared in them, or in types nested inside them, receive
+no static source evidence. Their lambda
+values remain ordinary heap objects, labeled as described in
+[lambda heap object labels](#lambda-heap-object-labels).
+
 ## Lambda heap object labels
 
 A lambda returned by a binary dependency may have no source implementation to

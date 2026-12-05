@@ -57,8 +57,24 @@ None so far.
   tests also get the two JUnit BOMs their graph imports from that repository.
   Build and CI only; no Java API, CLI, or output changes.
 
+- **Static lambda reconstruction**
+  ([#59](https://github.com/cs1302uga/cs1302-tracer/issues/59)): static fields
+  initialized with lambdas now show their source body when declared in enums,
+  records, and annotation interfaces at any level, and in nested classes and
+  interfaces. Previously only top-level classes and interfaces were matched. Source
+  evidence is matched by the declaring type's binary name, so a top-level class no
+  longer shows the lambda of a same-named nested class or a class in another
+  package. The JSON structure is unchanged, but affected values change in both
+  directions: newly matched fields change from a hidden-class heap object to the
+  existing lambda representation (Python Tutor `JAVA_LAMBDA`, modern `sam`), and a
+  field that showed another class's lambda text now shows its actual heap object.
+  Regenerate cached traces to obtain the corrected values. In the internal
+  `SourceAnalysis` class, `findClassDeclaration` is removed and
+  `findStaticLambdaImplementation` accepts binary names only.
+
 ### Commits
 
+- [`5838ed3`](https://github.com/cs1302uga/cs1302-tracer/commit/5838ed3d2ae820e4055566111374ed85c1cc459b) Reuse resolved artifacts in the launcher build instead of re-downloading.
 - [`3e8c1aa`](https://github.com/cs1302uga/cs1302-tracer/commit/3e8c1aa604159db48d557c52c70e6d949d944fc2) Finalize the 4.4.0 changelog and pin its published guide.
 - [`1f4078f`](https://github.com/cs1302uga/cs1302-tracer/commit/1f4078fe219ae53ff41d4394a812bb68bf031114) Prepare the next development iteration, 4.4.1-SNAPSHOT.
 

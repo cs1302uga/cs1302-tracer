@@ -94,7 +94,7 @@ removing copies; caller-owned inputs remain borrowed unless copying is requested
 This is distinct from the compiled output directory and from source-discovery policy.
 
 **Source observations**:
-Descriptions derived from source evidence for a captured location, including final-variable flags and lambda implementation text. Source analysis owns indexing, method matching, and location-sensitive selection of that evidence. These observations preserve existing inference behavior, including the first-assignment fallback when no lambda assignment precedes the captured line.
+Descriptions derived from source evidence for a captured location, including final-variable flags and lambda implementation text. Source analysis owns indexing, method matching, and location-sensitive selection of that evidence. These observations preserve existing inference behavior, including the first-assignment fallback when no lambda assignment precedes the captured line. Static-field lambda text is keyed by the declaring type's binary name.
 
 **Snapshot retention**:
 Ownership of the captured execution history and its presentation rules, including replacement, accumulation, duplicate handling, and output projection. It also owns retained-byte accounting and admission of completed snapshots: rejecting a snapshot must not partially update the history or its accounting. Budgeted history remains distinct from format-specific presentation. Retention uses job output without taking ownership of its immutable bytes.

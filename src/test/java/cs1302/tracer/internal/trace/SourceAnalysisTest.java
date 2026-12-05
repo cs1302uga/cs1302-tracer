@@ -50,8 +50,6 @@ class SourceAnalysisTest {
         assertThat(empty.astTypeResolver()).isNotNull();
         assertThat(empty.observations("Foo", "run", List.of(), 1).isFinal("x")).isFalse();
         assertThat(empty.observations("Foo", "run", List.of(), 1).lambdaImplementation("x")).isEmpty();
-        assertThat(empty.findClassDeclaration("Foo")).isEmpty();
-        assertThat(empty.findClassDeclaration(null)).isEmpty();
         assertThat(empty.findStaticLambdaImplementation("Foo", "bar")).isEmpty();
         assertThat(empty.findStaticLambdaImplementation(null, "bar")).isEmpty();
         assertThat(empty.findStaticLambdaImplementation("Foo", null)).isEmpty();
@@ -84,13 +82,10 @@ class SourceAnalysisTest {
         SourceAnalysis analysis = SourceAnalysis.from(List.of(cu));
 
         assertThat(analysis.parsedSources()).containsExactly(cu);
-        assertThat(analysis.findClassDeclaration("sample.Example")).isPresent();
-        assertThat(analysis.findClassDeclaration("Example")).isPresent();
-        assertThat(analysis.findClassDeclaration("Nonexistent")).isEmpty();
-        assertThat(analysis.findClassDeclaration(null)).isEmpty();
 
         assertThat(analysis.findStaticLambdaImplementation("sample.Example", "doubler")).isPresent();
-        assertThat(analysis.findStaticLambdaImplementation("Example", "doubler")).isPresent();
+        // Keys are binary names only; a simple name no longer matches a packaged class.
+        assertThat(analysis.findStaticLambdaImplementation("Example", "doubler")).isEmpty();
         // Instance lambda fields should not be indexed as static lambdas
         assertThat(analysis.findStaticLambdaImplementation("sample.Example", "instanceDoubler")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Example", "instanceDoubler")).isEmpty();
@@ -122,9 +117,100 @@ class SourceAnalysisTest {
         CompilationUnit cu = new JavaParser().parse(unresolvedCode).getResult().orElseThrow();
         SourceAnalysis analysis = SourceAnalysis.from(List.of(cu));
 
-        assertThat(analysis.findClassDeclaration("sample.Unresolved")).isPresent();
         assertThat(analysis.findStaticLambdaImplementation("sample.Unresolved", "lambda")).isEmpty();
         assertThat(analysis.observations("sample.Unresolved", "test", List.of(), 6)
                 .lambdaImplementation("localLambda")).isEmpty();
     } // testIsolatesLambdaResolutionFailures
+
+    @Test
+    @DisplayName("indexes static lambdas by the declaring type's binary name for every member type kind")
+    void indexesStaticLambdasByDeclaringBinaryName() {
+        String code = """
+                package p;
+                import java.util.function.IntUnaryOperator;
+
+                public class Main {
+                    static IntUnaryOperator TOP = x -> x + 1;
+                    static class Inner { static IntUnaryOperator F = x -> x + 2; }
+                    interface Iface {
+                        IntUnaryOperator G = x -> x + 3;
+                        class InIface { static IntUnaryOperator H = x -> x + 4; }
+                    }
+                    enum E { A; static IntUnaryOperator EF = x -> x + 5; }
+                    enum WithBody { B { static IntUnaryOperator EB = x -> x + 6; }; }
+                    record R(int v) { static IntUnaryOperator RF = x -> x + 7; }
+                    @interface Ann { IntUnaryOperator AF = x -> x + 8; }
+                    static class Weird$Name { static IntUnaryOperator W = x -> x + 9; }
+                    void m() {
+                        class Local {
+                            static IntUnaryOperator L = x -> x + 10;
+                            static class Deep { static IntUnaryOperator D = x -> x + 13; }
+                        }
+                        Object anon = new Object() { static IntUnaryOperator AN = x -> x + 11; };
+                    }
+                }
+                interface TopI { IntUnaryOperator T = x -> x + 12; }
+                """;
+        SourceAnalysis analysis = SourceAnalysis.from(List.of(parse(code)));
+
+        assertThat(analysis.findStaticLambdaImplementation("p.Main", "TOP")).hasValueSatisfying(
+                text -> assertThat(text).contains("x + 1"));
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Inner", "F")).hasValueSatisfying(
+                text -> assertThat(text).contains("x + 2"));
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Iface", "G")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Iface$InIface", "H")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$E", "EF")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$R", "RF")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Ann", "AF")).hasValueSatisfying(
+                text -> assertThat(text).contains("x + 8"));
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Weird$Name", "W")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("p.TopI", "T")).isPresent();
+
+        // Dotted and simple names are not binary names.
+        assertThat(analysis.findStaticLambdaImplementation("p.Main.Inner", "F")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Inner", "F")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "TOP")).isEmpty();
+        // Local types, anonymous classes, and enum constant bodies have compiler-numbered names.
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Local", "L")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$1Local", "L")).isEmpty();
+        // A member type nested in a local type inherits its compiler-numbered prefix.
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$1Local$Deep", "D")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$Local$Deep", "D")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$1", "AN")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$WithBody$1", "EB")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("p.Main$WithBody", "EB")).isEmpty();
+    } // indexesStaticLambdasByDeclaringBinaryName
+
+    @Test
+    @DisplayName("a same-named class in another package or nesting never borrows a static lambda")
+    void sameSimpleNameDoesNotBorrowAnotherClassLambda() {
+        CompilationUnit packaged = parse("""
+                package a;
+                import java.util.function.IntUnaryOperator;
+                class Util { static IntUnaryOperator F = x -> x; }
+                """);
+        CompilationUnit plain = parse("""
+                import java.util.function.IntUnaryOperator;
+                class Util { static IntUnaryOperator F = null; }
+                class Main { static class Util { static IntUnaryOperator F = x -> x + 1; } }
+                """);
+        SourceAnalysis analysis = SourceAnalysis.from(List.of(packaged, plain));
+
+        assertThat(analysis.findStaticLambdaImplementation("Util", "F")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("a.Util", "F")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("Main$Util", "F")).hasValueSatisfying(
+                text -> assertThat(text).contains("x + 1"));
+    } // sameSimpleNameDoesNotBorrowAnotherClassLambda
+
+    /**
+     * Parses Java 21 source with reflection-based symbol resolution.
+     *
+     * @param code Source text.
+     * @return Parsed compilation unit.
+     */
+    private static CompilationUnit parse(String code) {
+        var config = new ParserConfiguration().setLanguageLevel(LanguageLevel.JAVA_21)
+                .setSymbolResolver(new JavaSymbolSolver(new ReflectionTypeSolver()));
+        return new JavaParser(config).parse(code).getResult().orElseThrow();
+    } // parse
 } // SourceAnalysisTest

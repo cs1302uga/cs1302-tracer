@@ -3,8 +3,9 @@ package cs1302.tracer.internal.trace;
 import org.apiguardian.api.API;
 
 import com.github.javaparser.ast.CompilationUnit;
-import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.Expression;
 import java.util.ArrayList;
@@ -37,7 +38,8 @@ import java.util.stream.IntStream;
 /**
  * Precomputes source-derived indexes and lambda analysis for one tracing job, retaining the prepared binary solver
  * for lazy generic declaration lookup. Compilation units and declaration nodes remain shared with source preparation;
- * callers must not mutate them while the analysis is in use. Runtime type evidence belongs to
+ * callers must not mutate them while the analysis is in use. Static-field lambda text is keyed by the declaring
+ * type's binary name, the identity JDI reports for loaded classes. Runtime type evidence belongs to
  * {@link ReifiedTypeMetadata}, not this source index.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
@@ -57,7 +59,6 @@ public final class SourceAnalysis {
     private final AstTypeResolver astTypeResolver;
     private final Map<String, List<LambdaAssignment>> lambdaMethodAssignments;
     private final Map<String, Set<String>> finalMethodVariables;
-    private final Map<String, Optional<ClassOrInterfaceDeclaration>> classDeclarations;
     private final Map<String, String> staticLambdaImplementations;
 
     /**
@@ -67,13 +68,12 @@ public final class SourceAnalysis {
      * @param astTypeResolver Precomputed type resolver.
      * @param lambdaMethodAssignments Map of method signatures to lambda assignments.
      * @param finalMethodVariables Map of method signatures to final variable names.
-     * @param classDeclarations Map of class FQNs to class declarations.
-     * @param staticLambdaImplementations Precomputed static lambda implementation text map.
+     * @param staticLambdaImplementations Static lambda implementation text keyed by
+     *     {@code binaryName#field}.
      */
     private SourceAnalysis(List<CompilationUnit> parsedSources, AstTypeResolver astTypeResolver,
             Map<String, List<LambdaAssignment>> lambdaMethodAssignments,
             Map<String, Set<String>> finalMethodVariables,
-            Map<String, Optional<ClassOrInterfaceDeclaration>> classDeclarations,
             Map<String, String> staticLambdaImplementations) {
         this.parsedSources = Collections.unmodifiableList(new ArrayList<>(parsedSources));
         this.astTypeResolver = astTypeResolver;
@@ -85,13 +85,12 @@ public final class SourceAnalysis {
         finalMethodVariables
                 .forEach((k, v) -> unmodifiableFinalMap.put(k, Collections.unmodifiableSet(new HashSet<>(v))));
         this.finalMethodVariables = Collections.unmodifiableMap(unmodifiableFinalMap);
-        this.classDeclarations = Collections.unmodifiableMap(classDeclarations);
         this.staticLambdaImplementations = Collections.unmodifiableMap(new HashMap<>(staticLambdaImplementations));
     } // SourceAnalysis
 
     /** Shared analysis containing no source evidence. */
     private static final SourceAnalysis EMPTY = new SourceAnalysis(List.of(), new AstTypeResolver(List.of()), Map.of(),
-            Map.of(), Map.of(), Map.of());
+            Map.of(), Map.of());
 
     /**
      * Returns an empty SourceAnalysis instance.
@@ -123,40 +122,61 @@ public final class SourceAnalysis {
         Map<String, Set<String>> finalMap = new HashMap<>();
         buildLambdaAndFinalMaps(nonNull, lambdaMap, finalMap);
 
-        Map<String, Optional<ClassOrInterfaceDeclaration>> classDecls = new HashMap<>();
         Map<String, String> staticLambdas = new HashMap<>();
-
         for (CompilationUnit cu : nonNull) {
-            for (ClassOrInterfaceDeclaration decl : cu.findAll(ClassOrInterfaceDeclaration.class)) {
-                String fqn = decl.getFullyQualifiedName().orElseGet(decl::getNameAsString);
-                String simpleName = decl.getNameAsString();
-                classDecls.put(fqn, Optional.of(decl));
-                classDecls.putIfAbsent(simpleName, Optional.of(decl));
-
-                for (FieldDeclaration fieldDecl : decl.getFields()) {
-                    if (!fieldDecl.isStatic()) {
-                        continue;
-                    } // if
-                    for (VariableDeclarator vd : fieldDecl.getVariables()) {
-                        vd.getInitializer().filter(Expression::isLambdaExpr).map(Expression::asLambdaExpr)
-                                .flatMap(lambda -> {
-                                    try {
-                                        return tryImplementLambdaSam(lambda);
-                                    } catch (RuntimeException e) {
-                                        return Optional.empty();
-                                    } // try
-                                }).ifPresent(impl -> {
-                                    String name = vd.getNameAsString();
-                                    staticLambdas.put(fqn + "#" + name, impl);
-                                    staticLambdas.putIfAbsent(simpleName + "#" + name, impl);
-                                });
-                    } // for
-                } // for
+            for (TypeDeclaration<?> decl : cu.findAll(TypeDeclaration.class)) {
+                binaryName(decl).ifPresent(owner -> indexStaticLambdas(decl, owner, staticLambdas));
             } // for
         } // for
 
-        return new SourceAnalysis(nonNull, resolver, lambdaMap, finalMap, classDecls, staticLambdas);
+        return new SourceAnalysis(nonNull, resolver, lambdaMap, finalMap, staticLambdas);
     } // from
+
+    /**
+     * Indexes the reconstructable lambda initializers of one type's static fields. Annotation interface fields are
+     * implicitly static, but JavaParser reports them as static only through an explicit modifier. A compiled job
+     * cannot declare two types with one binary name, so keys never collide.
+     *
+     * @param decl Type declaring the fields.
+     * @param owner Binary name of {@code decl}.
+     * @param staticLambdas Index receiving {@code owner#field} entries.
+     */
+    private static void indexStaticLambdas(TypeDeclaration<?> decl, String owner, Map<String, String> staticLambdas) {
+        boolean implicitlyStatic = decl instanceof AnnotationDeclaration;
+        for (FieldDeclaration fieldDecl : decl.getFields()) {
+            if (!implicitlyStatic && !fieldDecl.isStatic()) {
+                continue;
+            } // if
+            for (VariableDeclarator vd : fieldDecl.getVariables()) {
+                vd.getInitializer().filter(Expression::isLambdaExpr).map(Expression::asLambdaExpr).flatMap(lambda -> {
+                    try {
+                        return tryImplementLambdaSam(lambda);
+                    } catch (RuntimeException e) {
+                        return Optional.empty();
+                    } // try
+                }).ifPresent(impl -> staticLambdas.put(owner + "#" + vd.getNameAsString(), impl));
+            } // for
+        } // for
+    } // indexStaticLambdas
+
+    /**
+     * Derives the JVM binary name (JLS 13.1) of a top-level or member type from the source structure, matching
+     * {@code ReferenceType.name()}. A member type's name is its owner's binary name, {@code $}, and its simple name.
+     * Local and anonymous types, including enum constant bodies, have compiler-numbered binary names that the
+     * source does not determine, so they and every type nested inside them have none here.
+     *
+     * @param decl Type declaration.
+     * @return Binary name, or empty for local and anonymous types and the types they enclose.
+     */
+    private static Optional<String> binaryName(TypeDeclaration<?> decl) {
+        String name = decl.getNameAsString();
+        return switch (decl.getParentNode().orElseThrow()) {
+        case CompilationUnit cu -> Optional.of(cu.getPackageDeclaration()
+                .map(p -> p.getNameAsString() + "." + name).orElse(name));
+        case TypeDeclaration<?> owner -> binaryName(owner).map(o -> o + "$" + name);
+        default -> Optional.empty();
+        }; // switch
+    } // binaryName
 
     /**
      * Returns the underlying parsed compilation units.
@@ -235,22 +255,11 @@ public final class SourceAnalysis {
     } // Observations
 
     /**
-     * Finds the cached ClassOrInterfaceDeclaration for a class name or FQN.
+     * Finds the cached static lambda implementation text for a static field. Fields of top-level and member classes,
+     * interfaces, enums, records, and annotation interfaces are indexed; local and anonymous types, enum constant
+     * bodies, and types nested inside any of them are not.
      *
-     * @param className Class name or fully-qualified name.
-     * @return Optional containing the declaration if found.
-     */
-    public Optional<ClassOrInterfaceDeclaration> findClassDeclaration(String className) {
-        if (className == null) {
-            return Optional.empty();
-        } // if
-        return classDeclarations.getOrDefault(className, Optional.empty());
-    } // findClassDeclaration
-
-    /**
-     * Finds the cached static lambda implementation text for a static field.
-     *
-     * @param className Class name.
+     * @param className Binary name of the declaring type, as JDI's {@code ReferenceType.name()} reports it.
      * @param fieldName Field name.
      * @return Optional containing lambda implementation text if present.
      */

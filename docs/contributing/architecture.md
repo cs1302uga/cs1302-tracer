@@ -253,6 +253,9 @@ see the [internal guide](../guides/java-module-migration.md) for the four choice
 implementation text. Capture requests observations for a declaring class, method,
 argument types, and source line. Method matching and location-sensitive lambda
 selection remain with source analysis, including the first-assignment fallback.
+Static-field lambda text is indexed by the declaring type's binary name and field
+name, the identity JDI reports for a loaded class; local, anonymous, and enum
+constant body types, and types nested inside them, are not indexed.
 Lambda rendering uses a call-local parser, so independent workers do not share
 mutable parser state. `AstTypeResolver` holds source-derived type indexes and lazily
 supplements them with immutable class-file descriptors and signatures supplied by
