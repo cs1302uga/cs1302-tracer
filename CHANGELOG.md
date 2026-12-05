@@ -293,6 +293,9 @@ None so far.
 
 ### Commits
 
+- [`64a4d94`](https://github.com/cs1302uga/cs1302-tracer/commit/64a4d94f1a202b107e78e3e1da587fd6fa625181) Show static lambda text only on the initializer's object.
+- [`c8670a9`](https://github.com/cs1302uga/cs1302-tracer/commit/c8670a9e61624c7cf5b9f65812899455be3a59c7) Wait for dedicated guests to exit when no deadline is set.
+- [`09849d8`](https://github.com/cs1302uga/cs1302-tracer/commit/09849d84ef9217f309ea3dff3ee6554dd9be5df5) Link #92 and #93 in the Unreleased changelog.
 - [`30a1523`](https://github.com/cs1302uga/cs1302-tracer/commit/30a1523142643ce57af17992e1e75425559b30f0) Launch a nested main by its binary name.
 - [`74d6fcd`](https://github.com/cs1302uga/cs1302-tracer/commit/74d6fcd1c9bbdd369941573f20c7b618449df2d0) Publish launcher test PIDs atomically.
 - [`166f164`](https://github.com/cs1302uga/cs1302-tracer/commit/166f1640fad7ab26d93eafbe733a39a361aeb3bf) Keep runtime class objects opaque under field-only inspection.
