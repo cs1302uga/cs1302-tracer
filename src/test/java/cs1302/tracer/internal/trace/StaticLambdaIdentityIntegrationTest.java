@@ -381,7 +381,10 @@ class StaticLambdaIdentityIntegrationTest {
             lines.add(step.getAsJsonObject().get("line").getAsInt());
             f.add(label(step.getAsJsonObject(), "Ops.F", format));
         } // for
-        assertThat(lines).as(context).containsExactly(lineOf("// A"), lineOf("// B"), lineOf("// C"));
+        // Chronological capture adds main's exit, on the line after C.
+        List<Integer> selected = List.of(lineOf("// A"), lineOf("// B"), lineOf("// C"));
+        assertThat(lines).as(context).isIn(selected, java.util.stream.Stream.concat(selected.stream(),
+                java.util.stream.Stream.of(lineOf("// C") + 1)).toList());
         assertThat(f.get(0)).as("%s, the capture whose guest call stored F: %s", context, f)
                 .matches(label -> label.equals("null") || label.startsWith("Ops$$Lambda"));
         assertThat(f.subList(1, f.size())).as("%s: %s", context, f).containsOnly(lambda("x + 1"));
