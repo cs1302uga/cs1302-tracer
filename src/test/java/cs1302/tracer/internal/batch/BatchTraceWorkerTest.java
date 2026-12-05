@@ -16,6 +16,43 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class BatchTraceWorkerTest {
 
+    @ParameterizedTest(name = "multithread={0}")
+    @ValueSource(booleans = { false, true })
+    @DisplayName("Batch worker launches a nested main by binary name across consecutive jobs (issue #87)")
+    void nestedMainCompletesAcrossConsecutiveJobs(boolean multithread) {
+        String body = """
+
+                public class Outer {
+                    static class Inner {
+                        public static void main(String[] args) {
+                            int x = 5;
+                            System.out.println(x);
+                        }
+                    }
+                }
+                """;
+        try (var worker = new BatchTraceWorker(10)) {
+            // Single-thread jobs share one reusable guest that runs both names in turn, so each job's main-exit
+            // filter must use its own class. Multithread jobs each get a dedicated guest.
+            for (String firstLine : List.of("package cs1302.demo;", "// default package", "package cs1302.demo;")) {
+                var request = new BatchJobRequest("nested", firstLine + body, "modern", null, List.of(), false, false,
+                        false, false, false, "fqn", TraceLimits.unlimited(), null, multithread);
+                var result = worker.execute(request).result();
+                assertThat(result.status()).as(String.valueOf(result.diagnostics())).isEqualTo("completed");
+                assertThat(result.complete()).isTrue();
+                assertThat(result.stdout()).isEqualTo("5" + System.lineSeparator());
+                var steps = ((cs1302.tracer.internal.model.modern.Trace) result.trace()).steps();
+                var exits = multithread ? steps.stream().filter(step -> step.event().equals("main_exit")).toList()
+                        : steps;
+                assertThat(exits).singleElement().satisfies(exit -> {
+                    assertThat(exit.line()).isEqualTo(7);
+                    assertThat(exit.method()).isEqualTo("main");
+                    assertThat(exit.stdout()).isEqualTo("5" + System.lineSeparator());
+                });
+            } // for
+        } // try
+    } // nestedMainCompletesAcrossConsecutiveJobs
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void inputObservationIsIsolatedAcrossJobsAndCountsOnlyLogicalStandardInput(boolean multithread) {
