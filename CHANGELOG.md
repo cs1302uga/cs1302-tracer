@@ -90,6 +90,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
   `PaymentProcessor.FEE_PERCENTAGE` rather than `Visa.FEE_PERCENTAGE`; statics
   declared by JDK or class-path supertypes are no longer available. Regenerate
   stored traces that depend on the removed entries.
+  [Implementation commit](https://github.com/cs1302uga/cs1302-tracer/commit/aee67281e48357d39e7b3bb57df828b325783a41).
 
 - **Test stability:** the primitive-binary snapshot-limit test no longer races a
   10-second tracing deadline on slow CI runners, and the launcher interruption test
@@ -126,6 +127,7 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
+- [`aee6728`](https://github.com/cs1302uga/cs1302-tracer/commit/aee67281e48357d39e7b3bb57df828b325783a41) Capture each static field once under its declaring class.
 - [`4b7bebe`](https://github.com/cs1302uga/cs1302-tracer/commit/4b7bebeb4ca5c42a061db8774f7328a5aef7bf25) Stabilize CI-sensitive primitive-bits and launcher tests.
 - [`bcbaa62`](https://github.com/cs1302uga/cs1302-tracer/commit/bcbaa62456319a496f2fc1b8702751e011fcd8c8) Order captured static fields deterministically.
 - [`8e7867f`](https://github.com/cs1302uga/cs1302-tracer/commit/8e7867fcab9f1ce60a564c38dcc40dde9fd3e3f7) Wait for an interrupted Maven launcher child to exit.
