@@ -1,13 +1,17 @@
 package cs1302.tracer.internal;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -18,17 +22,27 @@ import java.util.Objects;
  */
 final class GuestInputFile {
 
+    /** Characters decoded per validation step; bounds the scratch buffer independently of the file size. */
+    private static final int CHUNK = 8192;
+
     /** Prevents instantiation. */
     private GuestInputFile() {} // GuestInputFile
 
     /**
      * Reads a guest-input file.
      *
-     * @param path File named by {@code --stdin-file}, as the caller gave it.
+     * @param file File named by {@code --stdin-file}, as the caller gave it.
      * @return Decoded file content.
-     * @throws Unreadable If the file cannot be read or is not valid UTF-8.
+     * @throws Unreadable If the name is not a valid path, or the file cannot be read or is not valid UTF-8.
      */
-    static String read(Path path) throws Unreadable {
+    static String read(File file) throws Unreadable {
+        Path path;
+        try {
+            path = file.toPath();
+        } catch (InvalidPathException invalid) {
+            // For example "in?.txt" on Windows, or a name containing NUL anywhere.
+            throw new Unreadable(file.toString(), invalid.getReason());
+        } // try
         return read(path, Files::readAllBytes);
     } // read
 
@@ -45,23 +59,48 @@ final class GuestInputFile {
         try {
             bytes = reader.read(path);
         } catch (NoSuchFileException missing) {
-            throw new Unreadable(path, "no such file");
+            throw new Unreadable(path.toString(), "no such file");
         } catch (IOException failure) {
-            // A directory fails with "Is a directory" on Unix and AccessDeniedException on Windows.
-            throw new Unreadable(path, Files.isDirectory(path) ? "not a regular file"
-                    : failure instanceof AccessDeniedException ? "access denied"
-                    : Objects.toString(failure.getMessage(), failure.getClass().getSimpleName()));
+            throw new Unreadable(path.toString(), reason(path, failure));
         } // try
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
         ByteBuffer in = ByteBuffer.wrap(bytes);
-        // UTF-8 never decodes to more chars than it has bytes, so one pass cannot overflow.
-        CharBuffer out = CharBuffer.allocate(bytes.length);
-        if (decoder.decode(in, out, true).isError()) {
-            throw new Unreadable(path, "not valid UTF-8 at byte offset " + in.position());
+        // Validate through a fixed scratch buffer, then decode once into the String, so peak memory stays close to
+        // the file plus its String, as with Files.readString.
+        CharBuffer scratch = CharBuffer.allocate(CHUNK);
+        CoderResult result = decoder.decode(in, scratch, true);
+        while (result.isOverflow()) {
+            scratch.clear();
+            result = decoder.decode(in, scratch, true);
+        } // while
+        if (result.isError()) {
+            throw new Unreadable(path.toString(), "not valid UTF-8 at byte offset " + in.position());
         } // if
-        return out.flip().toString();
+        return new String(bytes, StandardCharsets.UTF_8);
     } // read
+
+    /**
+     * Names why a file other than a missing one could not be read.
+     *
+     * @param path File that failed.
+     * @param failure Read failure.
+     * @return Reason without the file name.
+     */
+    private static String reason(Path path, IOException failure) {
+        // A directory fails with "Is a directory" on Unix and AccessDeniedException on Windows.
+        if (Files.isDirectory(path)) {
+            return "not a regular file";
+        } // if
+        if (failure instanceof AccessDeniedException) {
+            return "access denied";
+        } // if
+        if (failure instanceof FileSystemException system && system.getReason() != null) {
+            // getMessage() would repeat the file name, for example "notes.txt/x: Not a directory".
+            return system.getReason();
+        } // if
+        return Objects.toString(failure.getMessage(), failure.getClass().getSimpleName());
+    } // reason
 
     /** Supplies a file's bytes; tests substitute read failures that a file system cannot produce on demand. */
     @FunctionalInterface
@@ -86,11 +125,11 @@ final class GuestInputFile {
         /**
          * Creates the failure.
          *
-         * @param path File named by {@code --stdin-file}.
+         * @param file File named by {@code --stdin-file}.
          * @param reason Why it cannot be used.
          */
-        Unreadable(Path path, String reason) {
-            super("cannot read --stdin-file " + path + ": " + reason);
+        Unreadable(String file, String reason) {
+            super("cannot read --stdin-file " + file + ": " + reason);
         } // Unreadable
 
         /**

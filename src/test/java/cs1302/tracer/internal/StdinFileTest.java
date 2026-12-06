@@ -2,6 +2,8 @@ package cs1302.tracer.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -14,6 +16,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -199,29 +203,67 @@ class StdinFileTest {
     }
 
     @Test
+    void laterValidationErrorsNowExitTwoBeforeAnyRead(@TempDir Path directory) {
+        // These checks used to run after the read, so a missing file exited 1 with a stack trace instead.
+        String missing = directory.resolve("missing.txt").toString();
+        String threads = "--multithread requires --format modern" + System.lineSeparator();
+        String inspection = "Inspection controls require --result-envelope" + System.lineSeparator();
+        assertThat(List.of(trace("--multithread", "--stdin-file", missing),
+                trace("--result-envelope", "--multithread", "--stdin-file", missing),
+                trace("-f", "modern", "--inspection", "FIELDS", "--stdin-file", missing)))
+                .extracting(Run::status, Run::stdout, Run::stderr)
+                .containsExactly(tuple(2, "", threads), tuple(2, "", threads), tuple(2, "", inspection));
+    }
+
+    @Test
     void inlineStdinIsUnchanged() {
-        Run run = envelope("--stdin", "﻿ab\n");
+        Run run = envelope("--stdin", "\uFEFFab\n");
         assertThat(run.status()).isZero();
         assertThat(run.json().get("stdout").getAsString()).isEqualTo("3 chars, first U+feff\n");
     }
 
     @Test
+    void ordinaryTraceRejectsAnInvalidPathWithOneLine() {
+        // NUL is invalid in a path on every platform; Windows also rejects names such as "in?.txt".
+        Run run = trace("--stdin-file", "in\u0000.txt");
+        assertThat(run.status()).isEqualTo(1);
+        assertThat(run.stdout()).isEmpty();
+        assertThat(run.stderr()).startsWith("code-tracer: cannot read --stdin-file in\u0000.txt: ")
+                .endsWith(System.lineSeparator()).hasLineCount(1);
+    }
+
+    @Test
     void readerDecodesStrictUtf8AndNamesEachReason(@TempDir Path directory) throws IOException {
         Path empty = Files.write(directory.resolve("empty.txt"), new byte[0]);
-        assertThat(GuestInputFile.read(empty)).isEmpty();
-        Path text = Files.writeString(directory.resolve("text.txt"), "café 😀\n");
-        assertThat(GuestInputFile.read(text)).isEqualTo("café 😀\n");
+        assertThat(GuestInputFile.read(empty.toFile())).isEmpty();
+        Path text = Files.writeString(directory.resolve("text.txt"), "caf\u00e9 \ud83d\ude00\n");
+        assertThat(GuestInputFile.read(text.toFile())).isEqualTo("caf\u00e9 \ud83d\ude00\n");
+        // Longer than one validation chunk, with the bad byte past the first chunk.
+        String large = "\u00e9".repeat(10_000);
+        Path long1 = Files.writeString(directory.resolve("long.txt"), large);
+        assertThat(GuestInputFile.read(long1.toFile())).isEqualTo(large);
+        byte[] longBad = (large + "x").getBytes(StandardCharsets.UTF_8);
+        longBad[longBad.length - 1] = (byte) 0xff;
+        Path long2 = Files.write(directory.resolve("long-bad.txt"), longBad);
+        assertThatThrownBy(() -> GuestInputFile.read(long2.toFile()))
+                .hasMessage(reason(long2, "not valid UTF-8 at byte offset 20000"));
         Path truncated = Files.write(directory.resolve("truncated.txt"), new byte[] { 'a', 'b', (byte) 0xe2, (byte) 0x82 });
-        assertThatThrownBy(() -> GuestInputFile.read(truncated)).isInstanceOf(GuestInputFile.Unreadable.class)
+        assertThatThrownBy(() -> GuestInputFile.read(truncated.toFile())).isInstanceOf(GuestInputFile.Unreadable.class)
                 .hasMessage(reason(truncated, "not valid UTF-8 at byte offset 2"))
                 .hasToString(reason(truncated, "not valid UTF-8 at byte offset 2"));
         Path other = directory.resolve("other.txt");
-        assertThatThrownBy(() -> GuestInputFile.read(other, path -> {
-            throw new IOException("Input/output error");
-        })).isInstanceOf(GuestInputFile.Unreadable.class).hasMessage(reason(other, "Input/output error"));
-        assertThatThrownBy(() -> GuestInputFile.read(other, path -> {
-            throw new IOException();
-        })).isInstanceOf(GuestInputFile.Unreadable.class).hasMessage(reason(other, "IOException"));
+        assertThat(List.of(
+                new AccessDeniedException(other.toString()),
+                new FileSystemException(other.toString(), null, "Not a directory"),
+                new FileSystemException(other.toString()),
+                new IOException("Input/output error"),
+                new IOException()))
+                .extracting(failure -> catchThrowable(() -> GuestInputFile.read(other, path -> {
+                    throw failure;
+                })).getMessage())
+                .containsExactly(reason(other, "access denied"), reason(other, "Not a directory"),
+                        reason(other, other.toString()), reason(other, "Input/output error"),
+                        reason(other, "IOException"));
     }
 
 }

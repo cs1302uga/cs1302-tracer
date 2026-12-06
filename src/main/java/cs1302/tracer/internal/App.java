@@ -312,11 +312,12 @@ public class App {
          * strict UTF-8 and keeps any byte-order mark. Callers reject supplying both options first.
          *
          * @return The standard input string to supply to the guest process.
-         * @throws GuestInputFile.Unreadable If the --stdin-file cannot be read or is not valid UTF-8.
+         * @throws GuestInputFile.Unreadable If the --stdin-file is not a valid path, cannot be read, or is
+         *     not valid UTF-8.
          */
         protected String resolveGuestStdin() throws GuestInputFile.Unreadable {
             if (stdinFile != null) {
-                return GuestInputFile.read(stdinFile.toPath());
+                return GuestInputFile.read(stdinFile);
             } // if
             return stdin != null ? stdin : "";
         } // resolveGuestStdin
