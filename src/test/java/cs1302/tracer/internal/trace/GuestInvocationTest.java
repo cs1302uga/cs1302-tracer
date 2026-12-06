@@ -26,6 +26,7 @@ import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventQueue;
 import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.MethodExitEvent;
+import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.ThreadStartEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
@@ -92,6 +93,8 @@ class GuestInvocationTest {
         final AtomicInteger resumes = new AtomicInteger();
         final VirtualMachine vm;
         volatile boolean late;
+        /** How often the helper has begun a blocking wait that sees no set until the scope interrupts it. */
+        final AtomicInteger lateWaits = new AtomicInteger();
         private final EventSet gone = fake(EventSet.class, "gone", (name, arguments) -> null);
         final CountDownLatch goneSeen = new CountDownLatch(1);
         /** The scope's clock, in nanoseconds, and how often the scope has read it. */
@@ -144,6 +147,7 @@ class GuestInvocationTest {
         private EventSet remove(long timeout) throws InterruptedException {
             boolean interrupted = Thread.currentThread().isInterrupted();
             if (late && !interrupted) {
+                lateWaits.incrementAndGet();
                 new CountDownLatch(1).await();
             } // if
             EventSet next = queue.poll();
@@ -680,6 +684,68 @@ class GuestInvocationTest {
         assertThat(worker.suspends).hasValue(0);
     }
 
+    /**
+     * The loop's own class-prepare events go to the scope's handler. The invoking thread's watchpoint set, which
+     * suspends nothing, is recorded and not resumed. A set deferred while no call runs that suspends nothing, or that
+     * has no thread, is not held when the next call begins, and the loop takes it as it arrived.
+     */
+    @Test
+    void setsThatSuspendNothingAreNeitherResumedNorHeld() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        List<ClassPrepareEvent> admitted = Collections.synchronizedList(new ArrayList<>());
+        EventRequest unwatched = fake(EventRequest.class, "unwatched", (name, arguments) -> null);
+        ModificationWatchpointEvent store = fake(ModificationWatchpointEvent.class, "store", (name, arguments) ->
+                switch (name) {
+                case "thread" -> main.reference;
+                case "request" -> unwatched;
+                default -> throw new UnsupportedOperationException(name);
+                });
+        Sent own = set(guest, "own store", EventRequest.SUSPEND_NONE, store);
+        Sent quiet = set(guest, "quiet", EventRequest.SUSPEND_NONE, breakpoint(worker));
+        Sent threadless = set(guest, "threadless", EventRequest.SUSPEND_NONE, threadStart());
+        try (GuestInvocation.Scope scope = guest.open(admitted::add)) {
+            ClassPrepareEvent loaded = prepare(main);
+            scope.prepared(loaded);
+            assertThat(admitted).containsExactly(loaded);
+            call(scope, main, () -> guest.deliver(own));
+            assertThat(own.resumes()).as("suspends nothing").hasValue(0);
+            guest.deliver(quiet);
+            guest.deliver(threadless);
+            call(scope, main, () -> { });
+            assertThat(worker.suspends).as("not held").hasValue(0);
+            assertThat(drainDeferred(guest.vm)).containsExactly(quiet.set(), threadless.set());
+        } // try
+        assertThat(quiet.resumes()).hasValue(0);
+        assertThat(threadless.resumes()).hasValue(0);
+    }
+
+    /**
+     * A set held during one call of a capture is still held when the capture's next call begins: it is not held a
+     * second time, but it starts that call's limits, and the loop takes it once with its suspension restored.
+     */
+    @Test
+    void aSetHeldDuringOneCallStaysHeldThroughTheNext() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        main.status = ThreadReference.THREAD_STATUS_MONITOR;
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, main, () -> guest.hold(held));
+            guest.at(GuestInvocation.STALL_LIMIT_MILLIS);
+            call(scope, main, () -> {
+                guest.at(2 * GuestInvocation.STALL_LIMIT_MILLIS - 1);
+                guest.checked();
+                assertThat(worker.resumes).as("held for the stall limit from this call").hasValue(0);
+            });
+            assertThat(worker.suspends).as("held once").hasValue(1);
+            assertThat(drainDeferred(guest.vm)).containsExactly(held.set());
+        } // try
+        assertThat(worker.resumes).as("restored for the loop").hasValue(1);
+    }
+
     @Test
     void aTerminalSetReplacesEveryEarlierDeferredSet() throws Exception {
         Guest guest = new Guest();
@@ -721,10 +787,14 @@ class GuestInvocationTest {
 
     @Test
     void aDisconnectedGuestEndsTheHelpersWorkWithoutFailingTheCall() throws Exception {
+        // The helper is already waiting when the guest disconnects, so only its drain after the call sees it.
         Guest late = new Guest();
         late.late = true;
         try (GuestInvocation.Scope scope = late.open(IGNORE)) {
-            assertThat(call(scope, new GuestThread("main"), late::disconnect)).isSameAs(RESULT);
+            assertThat(call(scope, new GuestThread("main"), () -> {
+                await("the helper's wait", () -> late.lateWaits.get() > 0);
+                late.disconnect();
+            })).isSameAs(RESULT);
             assertThat(call(scope, new GuestThread("main"), () -> { })).isSameAs(RESULT);
             assertThat(drainDeferred(late.vm)).isEmpty();
         } // try
