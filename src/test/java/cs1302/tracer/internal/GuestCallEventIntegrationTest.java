@@ -216,20 +216,26 @@ class GuestCallEventIntegrationTest {
 
     /**
      * A worker's capture at W calls a submitted map's {@code entrySet}, which sleeps, ignoring interrupts, for three
-     * times the stall limit, so the call stalls and releases held threads. Meanwhile {@code main} returns.
+     * times the stall limit, so the call stalls and releases held threads. Meanwhile {@code main} returns: it starts
+     * its 100 ms sleep only once the worker is about to reach W, so however slowly the worker starts, {@code main}
+     * returns during the call rather than before the capture.
      */
     private static final String MAIN_RETURNS_DURING_CALL = """
             import java.util.AbstractMap;
             import java.util.Map;
             import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
             public class Main {
                 public static void main(String[] args) throws Exception {
+                    CountDownLatch ready = new CountDownLatch(1);
                     Thread worker = new Thread(() -> {
                         Sleepy sleepy = new Sleepy();
+                        ready.countDown();
                         int w = 2; // W
                         System.out.println(w);
                     });
                     worker.start();
+                    ready.await();
                     Thread.sleep(100);
                     System.out.println("main");
                 }
@@ -253,7 +259,32 @@ class GuestCallEventIntegrationTest {
     private static final String JOB_ENDS_DURING_CALL = MAIN_RETURNS_DURING_CALL.replace(
             "Sleepy sleepy = new Sleepy();",
             "try { Thread.sleep(10_000); } catch (InterruptedException e) { } Sleepy sleepy = new Sleepy();")
-            .replace("Thread.sleep(100);", "");
+            .replace("ready.await();", "").replace("Thread.sleep(100);", "");
+
+    /**
+     * A printer thread holds {@code System.out}'s lock while {@code printf} formats an argument whose {@code toString}
+     * sleeps, and {@code main} reaches W meanwhile. The capture flushes {@code System.out} first, which needs that lock.
+     */
+    private static final String FLUSH_WAITS_FOR_PRINTER = """
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    CountDownLatch locked = new CountDownLatch(1);
+                    Object slow = new Object() {
+                        public String toString() {
+                            locked.countDown();
+                            try { Thread.sleep(1_000); } catch (InterruptedException e) { }
+                            return "slow";
+                        }
+                    };
+                    Thread printer = new Thread(() -> System.out.printf("%s%n", slow));
+                    printer.start();
+                    locked.await();
+                    int w = 1; // W
+                    printer.join();
+                }
+            }
+            """;
 
     /**
      * Three workers step through W while {@code main}'s captures at A inspect its list with {@code toArray}, which lets
@@ -765,6 +796,27 @@ class GuestCallEventIntegrationTest {
         runs.add(fields);
         for (Run run : runs) {
             assertThat(run.complete()).as(run.raw()).isTrue();
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// W"));
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
+     * The capture at W suspended a thread that holds {@code System.out}'s lock. Output flushing lets other threads
+     * run, as other trusted calls do, so the printer finishes and releases the lock, and the flush returns instead of
+     * waiting for the deadline. Field-only inspection does not flush.
+     */
+    @Test
+    void aFlushWaitsForAPrinterThatHoldsTheStreamLock() throws Exception {
+        String source = FLUSH_WAITS_FOR_PRINTER;
+        List<String> breakpoints = List.of(lineOf(source, "// W"));
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("printer", source, format, InspectionPolicy.TRUSTED,
+                breakpoints), api("printer", source, format, InspectionPolicy.TRUSTED, breakpoints)));
+        runs.addAll(batch(List.of(job("printer", source, format, InspectionPolicy.TRUSTED, breakpoints))));
+        runs.add(api("printer", source, format, InspectionPolicy.FIELDS, breakpoints));
+        for (Run run : runs) {
+            run.assertCompleted("slow" + NL);
             assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// W"));
             assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
         } // for

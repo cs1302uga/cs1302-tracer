@@ -21,11 +21,11 @@ class ContainerInspectionFailureTest {
     }
 
     private static ObjectReference container(String kind, Exception failure) {
-        return container(kind, failure, List.of());
+        return container(kind, failure, List.of(), new java.util.ArrayList<>());
     }
 
     private static ObjectReference container(String kind, Exception failure,
-            List<com.sun.jdi.request.ExceptionRequest> requests) {
+            List<com.sun.jdi.request.ExceptionRequest> requests, List<String> calls) {
         var contract = mirror(InterfaceType.class, Map.of());
         var name = "java.util.Test" + kind;
         var type = mirror(ClassType.class, Map.of("name", name, "signature", "L" + name.replace('.', '/') + ";",
@@ -33,7 +33,7 @@ class ContainerInspectionFailureTest {
                 "isEnum", false));
         var vm = (VirtualMachine) Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
                 new Class<?>[] { VirtualMachine.class }, (self, method, args) ->
-                        method.getName().equals("eventRequestManager")
+                        method.getName().equals("eventRequestManager") && calls.add("eventRequestManager")
                                 ? mirror(com.sun.jdi.request.EventRequestManager.class,
                                         Map.of("exceptionRequests", requests, "breakpointRequests", List.of(),
                                                 "methodExitRequests", List.of()))
@@ -45,31 +45,31 @@ class ContainerInspectionFailureTest {
         return mirror(ObjectReference.class, attributes);
     }
 
+    /**
+     * A collection's array accessor runs through {@link GuestInvocation}, which takes the events it and other threads
+     * raise, so inspection pauses no event request around the call: other threads keep reaching their breakpoints,
+     * steps, input reads, and exceptions while it runs. No request is read, disabled, or enabled, whether the accessor
+     * returns, throws, or loses the guest.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"null", "throws", "disconnect"})
-    void collectionInvocationRestoresOnlyPreviouslyEnabledExceptionRequests(String mode) {
+    void collectionInvocationLeavesEventRequestsAlone(String mode) {
         var calls = new java.util.ArrayList<String>();
         var requestType = com.sun.jdi.request.ExceptionRequest.class;
-        var enabled = (com.sun.jdi.request.ExceptionRequest) Proxy.newProxyInstance(requestType.getClassLoader(),
+        var request = (com.sun.jdi.request.ExceptionRequest) Proxy.newProxyInstance(requestType.getClassLoader(),
                 new Class<?>[] {requestType}, (self, method, args) -> {
-                    if (method.getName().equals("isEnabled")) return true;
-                    calls.add(method.getName());
-                    return null;
-                });
-        var disabled = (com.sun.jdi.request.ExceptionRequest) Proxy.newProxyInstance(requestType.getClassLoader(),
-                new Class<?>[] {requestType}, (self, method, args) -> {
-                    assertThat(method.getName()).isEqualTo("isEnabled");
-                    return false;
+                    calls.add("request." + method.getName());
+                    return method.getName().equals("isEnabled") ? true : null;
                 });
         Exception failure = switch (mode) {
             case "throws" -> new InvocationException(mirror(ObjectReference.class, Map.of()));
             case "disconnect" -> new VMDisconnectedException();
             default -> null;
         };
-        var object = container("Collection", failure, List.of(enabled, disabled));
+        var object = container("Collection", failure, List.of(request), calls);
         if (mode.equals("disconnect")) assertThatThrownBy(() -> inspect(object)).isSameAs(failure);
         else assertThat(inspect(object)).isEqualTo(new TraceValue.Object("java.util.TestCollection", List.of()));
-        assertThat(calls).containsExactly("disable", "enable");
+        assertThat(calls).isEmpty();
     }
 
     @ParameterizedTest

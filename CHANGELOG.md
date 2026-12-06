@@ -223,13 +223,17 @@ None so far.
   call running when `main` returns keeps the final state, and a reusable guest
   ends the job only after the call. A guest exit during a call still ends the job as
   `guest_exit` with the snapshot being captured. A call still ends at the deadline
-  when its code never returns on its own, or when it flushes `System.out` or
-  `System.err` while the capture has paused another thread that holds the stream's
-  lock, as in earlier releases.
+  when its code never returns on its own. Flushing `System.out` and `System.err`
+  before a snapshot previously let only the capturing thread run, so when the
+  capture paused another thread that held the stream's lock, for example in the
+  middle of a `println`, the flush waited for the lock until the deadline. The
+  flush now lets other threads run, as collection and map accessors do, and waits
+  only until that thread finishes printing.
   Wrapper value accessors and `Enum.hashCode` now run with only the capturing
   thread running; other threads previously ran during these calls too. In a
-  multithreaded program, other threads therefore advance less while a step is
-  captured, and timing-dependent values and output can differ. Collection
+  multithreaded program, other threads therefore advance while a step is captured
+  during its flush and collection or map accessors but not its wrapper or enum
+  accessors, and timing-dependent values and output can differ. Collection
   `toArray` inspection no longer disables breakpoint, method-exit, and exception
   requests while it runs. Other threads run during the call, so in a
   multithreaded program their selected breakpoints, chronological steps, uncaught

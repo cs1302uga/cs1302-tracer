@@ -689,7 +689,10 @@ final class SnapshotCapture {
     } // flushTargetStreams
 
     /**
-     * Flushes a specific PrintStream static field on java.lang.System.
+     * Flushes a specific PrintStream static field on java.lang.System. The flush lets other threads run, as other
+     * trusted guest calls do: the capture's event can suspend another thread while it holds the stream's lock, for
+     * example inside {@code println}, and a flush that let only the capturing thread run would wait for that lock
+     * until the deadline. {@link GuestInvocation} takes the events other threads raise meanwhile.
      *
      * @param systemClass The java.lang.System reference type.
      * @param fieldName The name of the field ("out" or "err").
@@ -706,8 +709,7 @@ final class SnapshotCapture {
                 ReferenceType psType = printStreamRef.referenceType();
                 List<Method> flushMethods = psType.methodsByName("flush", "()V");
                 if (!flushMethods.isEmpty()) {
-                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(),
-                            ObjectReference.INVOKE_SINGLE_THREADED);
+                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(), 0);
                 } // if
             } // if
         } catch (Exception e) {

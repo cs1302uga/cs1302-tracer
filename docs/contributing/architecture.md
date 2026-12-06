@@ -393,10 +393,11 @@ The wrapper accessors on an exact `java.lang` primitive
 wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
 a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
-Every other call keeps the options its caller chose, so a call waiting on a
-monitor that another running thread owns completes as before. Output flushing
-lets only the capturing thread run, so a flush still waits until the deadline
-when the capture suspended another thread while it held the stream's lock.
+Every other call keeps the options its caller chose, and every caller, output
+flushing included, lets other threads run. A call waiting on a monitor or lock
+that another thread owns therefore completes once that thread releases it: a
+flush whose stream lock the capture suspended another thread holding, for
+example inside `println`, waits only until that thread finishes printing.
 
 The helper runs handlers only while the loop waits inside a call or for the
 helper's acknowledgement, under the scope's lock, so loop state is never used

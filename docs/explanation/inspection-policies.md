@@ -140,10 +140,11 @@ the job report `guest_exit`, as the
 
 A call therefore ends at the deadline only when the code it runs does not
 return on its own: it loops or waits for a thread that never answers, even once
-paused threads are let go, or it flushes `System.out` or `System.err` while the
-step's capture paused another thread that holds the stream's lock, such as one
-printing an uncaught exception's stack trace. The tracer flushes with only the
-captured thread running, so that lock is not released.
+paused threads are let go. Flushing `System.out` and `System.err` lets other
+threads run as well, so when the step's capture paused another thread that holds
+the stream's lock, such as one in the middle of a `println` or printing an
+uncaught exception's stack trace, the flush waits only until that thread
+finishes printing.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for
