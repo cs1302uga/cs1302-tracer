@@ -308,30 +308,26 @@ public class App {
         File stdinFile = null;
 
         /**
-         * Resolves the guest process standard input string from --stdin or --stdin-file.
+         * Resolves the guest process standard input string from --stdin or --stdin-file. A file is decoded as
+         * strict UTF-8 and keeps any byte-order mark. Callers reject supplying both options first.
          *
          * @return The standard input string to supply to the guest process.
+         * @throws GuestInputFile.Unreadable If the --stdin-file cannot be read or is not valid UTF-8.
          */
-        protected String resolveGuestStdin() {
-            if (stdin != null && stdinFile != null) {
-                throw new IllegalArgumentException("Cannot specify both --stdin and --stdin-file");
-            } // if
+        protected String resolveGuestStdin() throws GuestInputFile.Unreadable {
             if (stdinFile != null) {
-                try {
-                    return Files.readString(stdinFile.toPath());
-                } catch (IOException e) {
-                    throw new RuntimeException("Failed to read stdin file: " + stdinFile, e);
-                } // try
+                return GuestInputFile.read(stdinFile.toPath());
             } // if
             return stdin != null ? stdin : "";
         } // resolveGuestStdin
 
         @Override
         public void run() {
-            String guestStdin;
             TraceLimits selected;
             try {
-                guestStdin = resolveGuestStdin();
+                if (stdin != null && stdinFile != null) {
+                    throw new IllegalArgumentException("Cannot specify both --stdin and --stdin-file");
+                } // if
                 selected = job.limits();
                 resolvedJob = TraceJob.resolve(job.profile(), format, typeStyle, selected, job.inspection,
                         job.breakpoints, allBreakpoints, accumulateBreakpoints, job.multithread,
@@ -340,13 +336,21 @@ public class App {
                 resolvedJob.validateThreadFormat(true);
                 resolvedJob.capture().selection();
                 if (job.envelope) {
-                    runBounded(selected, guestStdin);
+                    runBounded(selected);
                     return;
                 } // if
                 TraceJob.validateCommandInspection(job.profile(), job.inspection);
             } catch (IllegalArgumentException invalid) {
                 System.err.println(invalid.getMessage());
                 exitHandler.accept(2);
+                return;
+            } // try
+            String guestStdin;
+            try {
+                guestStdin = resolveGuestStdin();
+            } catch (GuestInputFile.Unreadable unreadable) {
+                System.err.println("code-tracer: " + unreadable.getMessage());
+                exitHandler.accept(1);
                 return;
             } // try
             try (TraceSession session = new TraceSession(selected, resolvedJob.inspection(),
@@ -393,12 +397,12 @@ public class App {
         } // runOrdinary
 
         /**
-         * Executes an opt-in job, preserving snapshots on recoverable failure.
+         * Executes an opt-in job, preserving snapshots on recoverable failure. Guest input is read inside the
+         * session, so an unreadable --stdin-file fails in phase {@code source} as a missing --input does.
          *
          * @param limits Validated resource policy.
-         * @param guestStdin Standard input string for guest process.
          */
-        private void runBounded(TraceLimits limits, String guestStdin) {
+        private void runBounded(TraceLimits limits) {
             try (TraceSession session = new TraceSession(limits, resolvedJob.inspection(),
                     resolvedJob.capture().retainsHistory(), resolvedJob.evalEnumHash())) {
                 if (resolvedJob.multithread()) {
@@ -407,7 +411,9 @@ public class App {
                 SubmittedSources submitted = null;
                 Throwable failure = null;
                 List<ExecutionSnapshot> snapshots = null;
+                String guestStdin = "";
                 try {
+                    guestStdin = resolveGuestStdin();
                     String source = readBoundedSource(session, limits);
                     session.phase("compile");
                     long files = SourceDelimiters.scan(source).size();

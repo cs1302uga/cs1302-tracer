@@ -313,7 +313,7 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 | `inline_value_cycle` | `stopped` | CLI, Java, batch | Cyclic inline value graph; ordinary guest heap-reference cycles remain supported. |
 | `type_nesting_limit` | `stopped` | CLI, Java, batch | Fixed type-helper safety boundary; see [representation nesting](#representation-nesting). |
 | `json_nesting_limit` | `stopped` | Batch | Request JSON nesting exceeds the fixed parse ceiling; the correlation ID is null. |
-| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. Consult `phase` and diagnostics. |
+| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. A CLI `--stdin-file` that cannot be read or is not valid UTF-8 also reports it, in phase `source`. Consult `phase` and diagnostics. |
 | `guest_exception` | `failed` | CLI, Java, batch | Observed uncaught guest exception, subject to the [reusable-guest recognition limitation](reference/output.md#uncaught-exceptions). |
 | `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, a dedicated guest still running when the [exit wait](#dedicated-guest-exit-status) ends (no `guestExitCode`), or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
 | `tracer_error` | `failed` | CLI, Java, batch | Tracing, guest startup, or serialization failure; also malformed Java/batch breakpoint text parsed after successful compilation in phase `trace`. |
@@ -324,9 +324,11 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 With `trace --result-envelope`, exit codes are 0 for completed jobs, 1 for failed
 jobs, 2 for invalid CLI configuration, and 3 for controlled stops, including fixed
 representation checks. Invalid CLI configuration follows Picocli's stderr diagnostics
-and need not produce an envelope. Environment preflight and unreadable `--stdin-file`
-input can fail before the envelope session begins, returning 1 with no JSON; the
-latter currently prints a stack trace to stderr. Ordinary tracing also uses 1 for
+and need not produce an envelope. Environment preflight can fail before the
+envelope session begins, returning 1 with no JSON. An unreadable or non-UTF-8
+`--stdin-file` instead produces a failed `compile_error` envelope in phase
+`source`, as a missing `--input` file does; see
+[guest input files](reference/cli.md#guest-input-files). Ordinary tracing also uses 1 for
 trace-generation failures, 2 for
 invalid configuration, and 3 for controlled stops, but retains its legacy output
 behavior: a captured guest exception can produce trace JSON with exit code 0.

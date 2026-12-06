@@ -5,7 +5,9 @@
  * {@link cs1302.tracer.internal.CliEnvironment} validates the CLI's selected JDK before command dispatch;
  * {@link cs1302.tracer.internal.CliBootstrap} diagnoses unsupported runtimes before loading Java 21 classes.
  * This preflight does not apply to supported tracing API calls. Version options use Picocli color controls
- * and report packaged build provenance and the OS/JVM running the CLI.
+ * and report packaged build provenance and the OS/JVM running the CLI. The {@code trace} command reads its
+ * {@code --stdin-file} as strict UTF-8 and keeps a byte-order mark. An unusable file becomes a source-phase job
+ * failure in a result envelope, or one stderr line without an envelope, rather than an uncaught exception.
  * {@link cs1302.tracer.internal.SourcePreparation} owns compiled guest classes and the source evidence used to
  * interpret runtime values, plus one prepared class path. Close it when the trace job finishes to release
  * compiled output, then its dependency owner, which closes archive readers before removing owned copies.</p>
