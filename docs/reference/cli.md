@@ -311,7 +311,9 @@ diagnostic gives one of these reasons:
 | `access denied` | The tracer's user cannot read the file. |
 | `not valid UTF-8 at byte offset N` | Byte `N`, counted from zero, starts an invalid or truncated UTF-8 sequence. A UTF-16 file with a byte-order mark fails at offset `0`. |
 
-Other read failures report the operating system's message. See
+Other failures report the reason that the operating system or Java gives, such
+as `Not a directory` for a path through a regular file, or the rejected character
+in a name that is not a valid path on the platform, such as `in?.txt` on Windows. See
 [exit statuses](#exit-statuses) for how the failure appears with and without
 `--result-envelope`. The diagnostic wording is for people, not a stable
 machine-readable code.

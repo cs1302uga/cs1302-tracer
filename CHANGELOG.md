@@ -426,9 +426,13 @@ None so far.
   `not valid UTF-8 at byte offset N`, which locates the first invalid byte. Without
   an envelope, stderr receives that diagnostic as one line prefixed with
   `code-tracer: `, with no stack trace. The exit status stays `1` in both modes, and
-  the old `Failed to read stdin file` text no longer appears. A command that also
-  has an invalid option, such as `--stdin` together with `--stdin-file`, now reports
-  exit status `2` before reading the file instead of failing on the read. A UTF-8
+  the old `Failed to read stdin file` text no longer appears. The file is now read
+  after all argument validation, so a command that also has an invalid option
+  combination, such as `--multithread` without `--format modern` or, without an
+  envelope, `--inspection FIELDS`, reports exit status `2` before reading the file
+  instead of failing on the read. A name that is not a valid path, such as
+  `in?.txt` on Windows, now gets the same diagnostic form; before, an envelope
+  named the Java exception and an ordinary run printed a stack trace. A UTF-8
   byte-order mark is still passed through to the program as U+FEFF, as
   `java Main < file` does; the CLI reference now documents it. No JSON fields or
   stop codes were added, and `--stdin`, source read from the tracer's stdin,
