@@ -32,13 +32,18 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit tests for {@link GuestInvocation} with fake JDI mirrors. Each fake records the suspensions and resumptions the
  * scope makes, so the tests check the event policy, the suspend-count balance of held sets, and the helper's
- * lifecycle without a guest. Real-guest behavior is covered by the integration tests of the event loops.
+ * lifecycle without a guest. Scopes that hold sets measure the hold and stall limits with the fake guest's clock, which
+ * moves only when a test moves it, so no outcome depends on how fast the test runs. Real-guest behavior is covered by
+ * the integration tests of the event loops.
  */
 @Timeout(30)
 class GuestInvocationTest {
@@ -71,6 +76,9 @@ class GuestInvocationTest {
         volatile boolean late;
         private final EventSet gone = fake(EventSet.class, "gone", (name, arguments) -> null);
         final CountDownLatch goneSeen = new CountDownLatch(1);
+        /** The scope's clock, in nanoseconds, and how often the scope has read it. */
+        final AtomicLong now = new AtomicLong();
+        final AtomicLong reads = new AtomicLong();
 
         Guest() {
             EventQueue events = fake(EventQueue.class, "queue", (name, arguments) -> remove(arguments.length == 0
@@ -113,6 +121,33 @@ class GuestInvocationTest {
             return next;
         }
 
+        /** Opens a scope that keeps no sets and measures time with this guest's clock. */
+        GuestInvocation.Scope open(GuestInvocation.ClassPrepareHandler handler) {
+            return open(handler, set -> false);
+        }
+
+        /** Opens a scope that keeps the selected sets and measures time with this guest's clock. */
+        GuestInvocation.Scope open(GuestInvocation.ClassPrepareHandler handler, Predicate<EventSet> kept) {
+            return GuestInvocation.open(vm, handler, kept, () -> {
+                reads.incrementAndGet();
+                return now.get();
+            });
+        }
+
+        /** Moves the clock to a number of milliseconds after it started. */
+        void at(long millis) {
+            now.set(TimeUnit.MILLISECONDS.toNanos(millis));
+        }
+
+        /**
+         * Waits until the helper has finished a check of the limits that read the clock after this method began. The
+         * helper checks once per set and once per poll while threads are held, so this must be called only then.
+         */
+        void checked() throws InterruptedException {
+            long before = reads.get();
+            await("a check of the limits", () -> reads.get() >= before + 2);
+        }
+
         /** Disconnects the guest: removals fail from now on. */
         void disconnect() {
             queue.add(gone);
@@ -125,10 +160,15 @@ class GuestInvocationTest {
         }
     }
 
-    /** A guest thread that counts its suspensions and resumptions. */
+    /**
+     * A guest thread that counts its suspensions and resumptions, and reports a status: running unless a test sets
+     * another status or an exception to throw.
+     */
     private static final class GuestThread {
         final AtomicInteger suspends = new AtomicInteger();
         final AtomicInteger resumes = new AtomicInteger();
+        final AtomicInteger statusReads = new AtomicInteger();
+        volatile Object status = ThreadReference.THREAD_STATUS_RUNNING;
         final ThreadReference reference;
 
         GuestThread(String name) {
@@ -141,10 +181,26 @@ class GuestInvocationTest {
                 resumes.incrementAndGet();
                 yield null;
             }
+            case "status" -> {
+                statusReads.incrementAndGet();
+                if (status instanceof RuntimeException unreadable) {
+                    throw unreadable;
+                } // if
+                yield status;
+            }
             case "name" -> name;
             default -> throw new UnsupportedOperationException(method);
             });
         }
+    }
+
+    /** Waits until a condition holds, failing after ten seconds. */
+    private static void await(String what, BooleanSupplier condition) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("waited for " + what).isLessThan(end);
+            Thread.sleep(5);
+        } // while
     }
 
     /** A set, its resumptions, and a latch released when the helper first asks for its suspend policy. */
@@ -339,7 +395,7 @@ class GuestInvocationTest {
         ClassPrepareEvent prepared = prepare(main);
         Sent bp = set(guest, "bp", EventRequest.SUSPEND_ALL, breakpoint(main));
         Sent cpe = set(guest, "prepare", EventRequest.SUSPEND_ALL, prepared);
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
+        try (GuestInvocation.Scope scope = guest.open(admitted::add)) {
             assertThat(call(scope, main, () -> {
                 guest.deliver(bp);
                 guest.deliver(cpe);
@@ -359,7 +415,7 @@ class GuestInvocationTest {
         GuestThread worker = new GuestThread("worker");
         List<ClassPrepareEvent> admitted = Collections.synchronizedList(new ArrayList<>());
         Sent cpe = set(guest, "prepare", EventRequest.SUSPEND_ALL, prepare(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
+        try (GuestInvocation.Scope scope = guest.open(admitted::add)) {
             call(scope, main, () -> guest.deliver(cpe));
             assertThat(admitted).hasSize(1);
             assertThat(cpe.resumes()).hasValue(1);
@@ -374,7 +430,7 @@ class GuestInvocationTest {
         GuestThread worker = new GuestThread("worker");
         Sent all = set(guest, "all", EventRequest.SUSPEND_ALL, breakpoint(worker));
         Sent own = set(guest, "own", EventRequest.SUSPEND_EVENT_THREAD, breakpoint(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
                 guest.deliver(all);
                 guest.deliver(own);
@@ -400,7 +456,7 @@ class GuestInvocationTest {
         Sent quiet = set(guest, "quiet", EventRequest.SUSPEND_NONE, breakpoint(worker));
         Sent start = set(guest, "start", EventRequest.SUSPEND_ALL, threadStart());
         Sent quietStart = set(guest, "quiet start", EventRequest.SUSPEND_NONE, threadStart());
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
                 guest.deliver(quiet);
                 guest.deliver(start);
@@ -421,7 +477,7 @@ class GuestInvocationTest {
         Sent bp = set(guest, "bp", EventRequest.SUSPEND_ALL, breakpoint(worker));
         Sent death = set(guest, "death", EventRequest.SUSPEND_ALL, fake(VMDeathEvent.class, "death",
                 (name, arguments) -> null));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
                 guest.deliver(bp);
                 guest.queue.add(death.set());
@@ -440,7 +496,7 @@ class GuestInvocationTest {
         List<ClassPrepareEvent> admitted = Collections.synchronizedList(new ArrayList<>());
         Sent cpe = set(guest, "prepare", EventRequest.SUSPEND_ALL, prepare(main));
         Sent bp = set(guest, "bp", EventRequest.SUSPEND_ALL, breakpoint(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
+        try (GuestInvocation.Scope scope = guest.open(admitted::add)) {
             call(scope, main, () -> {
                 guest.queue.add(cpe.set());
                 guest.queue.add(bp.set());
@@ -456,14 +512,14 @@ class GuestInvocationTest {
     void aDisconnectedGuestEndsTheHelpersWorkWithoutFailingTheCall() throws Exception {
         Guest late = new Guest();
         late.late = true;
-        try (GuestInvocation.Scope scope = GuestInvocation.open(late.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = late.open(IGNORE)) {
             assertThat(call(scope, new GuestThread("main"), late::disconnect)).isSameAs(RESULT);
             assertThat(call(scope, new GuestThread("main"), () -> { })).isSameAs(RESULT);
             assertThat(drainDeferred(late.vm)).isEmpty();
         } // try
         // The helper waits for the next set during the call and sees the disconnection there.
         Guest waiting = new Guest();
-        try (GuestInvocation.Scope scope = GuestInvocation.open(waiting.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = waiting.open(IGNORE)) {
             assertThat(call(scope, new GuestThread("main"), () -> {
                 waiting.disconnect();
                 waiting.goneSeen.await();
@@ -490,7 +546,7 @@ class GuestInvocationTest {
         Sent second = set(guest, "second", EventRequest.SUSPEND_ALL, prepare(main));
         Sent third = set(guest, "third", EventRequest.SUSPEND_ALL, prepare(main));
         Sent gone = set(guest, "gone", EventRequest.SUSPEND_ALL, prepare(main));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, failing)) {
+        try (GuestInvocation.Scope scope = guest.open(failing)) {
             assertThatThrownBy(() -> call(scope, main, () -> {
                 guest.deliver(first);
                 guest.deliver(second);
@@ -505,16 +561,17 @@ class GuestInvocationTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // Sets raised between calls, and the hold limit
+    // Sets raised between calls, and the hold and stall limits
 
     /**
      * Sets that arrive after a call, before the loop settles, stay deferred with their own suspension; the next call
-     * holds the suspending ones that have a thread. That call then outlasts the hold limit: the held class-prepare set
-     * is admitted, the other held set is dropped, a later suspending set is resumed and dropped, and sets that were
-     * never held stay deferred for the loop. The loop's trace session is told that sets were dropped.
+     * holds the suspending ones that have a thread. That call keeps running until it has held them for the hold limit:
+     * the held class-prepare set is admitted, the other held set is dropped, a later suspending set is resumed and
+     * dropped, and sets that were never held stay deferred for the loop. The loop's trace session is told that sets
+     * were dropped.
      */
     @Test
-    void heldThreadsAreReleasedWhenACallOutlastsTheHoldLimit() throws Exception {
+    void heldThreadsAreReleasedWhenACallHoldsThemForTheHoldLimit() throws Exception {
         Guest guest = new Guest();
         GuestThread main = new GuestThread("main");
         GuestThread worker = new GuestThread("worker");
@@ -525,18 +582,21 @@ class GuestInvocationTest {
         Sent quietStart = set(guest, "quiet start", EventRequest.SUSPEND_NONE, threadStart());
         Sent later = set(guest, "later", EventRequest.SUSPEND_ALL, breakpoint(worker));
         try (TraceSession session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, false);
-                GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
+                GuestInvocation.Scope scope = guest.open(admitted::add)) {
             call(scope, main, () -> { });
             for (Sent sent : List.of(bp, cpe, quiet, quietStart)) {
                 guest.deliver(sent);
             } // for
             call(scope, main, () -> {
                 assertThat(worker.suspends).as("held when the call began").hasValue(2);
-                Thread.sleep(GuestInvocation.HOLD_LIMIT_MILLIS + 300);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS - 1);
+                guest.checked();
+                assertThat(worker.resumes).as("held until the limit").hasValue(0);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
+                await("the release", () -> worker.resumes.get() == 2);
                 guest.deliver(later);
             });
             assertThat(admitted).hasSize(1);
-            assertThat(worker.resumes).as("released").hasValue(2);
             assertThat(bp.resumes()).hasValue(1);
             assertThat(cpe.resumes()).hasValue(1);
             assertThat(later.resumes()).hasValue(1);
@@ -551,7 +611,8 @@ class GuestInvocationTest {
 
     /**
      * The invoking thread's own sets keep arriving after the hold limit has passed, so the helper never finds the
-     * queue idle; it checks the limit after each set it handles, so the held thread is still released.
+     * queue idle; it checks the limit after each set it handles, so the held thread is still released. The sets show
+     * progress, which postpones only the stall limit.
      */
     @Test
     void theCallsOwnSetsCannotPostponeTheRelease() throws Exception {
@@ -559,11 +620,12 @@ class GuestInvocationTest {
         GuestThread main = new GuestThread("main");
         GuestThread worker = new GuestThread("worker");
         Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
                 guest.deliver(held);
-                long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(GuestInvocation.HOLD_LIMIT_MILLIS + 300);
-                while (System.nanoTime() < end) {
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (worker.resumes.get() == 0 && System.nanoTime() < end) {
                     guest.deliver(set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main)));
                 } // while
                 assertThat(worker.resumes).as("released while the call's own sets kept arriving").hasValue(1);
@@ -573,21 +635,154 @@ class GuestInvocationTest {
     }
 
     @Test
-    void aSecondHeldSetKeepsTheFirstSetsReleaseTime() throws Exception {
+    void aSecondHeldSetKeepsTheFirstSetsHoldTime() throws Exception {
         Guest guest = new Guest();
         GuestThread main = new GuestThread("main");
         GuestThread worker = new GuestThread("worker");
         Sent first = set(guest, "first", EventRequest.SUSPEND_ALL, breakpoint(worker));
         Sent second = set(guest, "second", EventRequest.SUSPEND_ALL, breakpoint(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
                 guest.deliver(first);
-                Thread.sleep(GuestInvocation.HOLD_LIMIT_MILLIS / 2);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS / 2);
                 guest.deliver(second);
-                Thread.sleep(GuestInvocation.HOLD_LIMIT_MILLIS / 2 + 200);
-                assertThat(worker.resumes).as("both released at the first set's limit").hasValue(2);
+                guest.checked();
+                assertThat(worker.resumes).as("both held").hasValue(0);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
+                await("both released at the first set's limit", () -> worker.resumes.get() == 2);
             });
             assertThat(drainDeferred(guest.vm)).isEmpty();
+        } // try
+    }
+
+    /**
+     * A call whose thread is blocked, waiting, or sleeping, and raises no events, shows no progress: once it has shown
+     * none for the stall limit, the held thread is released, long before the hold limit.
+     */
+    @Test
+    void aCallThatStallsReleasesHeldThreadsAtTheStallLimit() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        main.status = ThreadReference.THREAD_STATUS_MONITOR;
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, main, () -> {
+                guest.deliver(held);
+                guest.at(GuestInvocation.STALL_LIMIT_MILLIS - 1);
+                guest.checked();
+                assertThat(worker.resumes).as("held while the stall is short").hasValue(0);
+                assertThat(main.statusReads.get()).as("the status was polled").isPositive();
+                guest.at(GuestInvocation.STALL_LIMIT_MILLIS);
+                await("the release", () -> worker.resumes.get() == 1);
+            });
+            assertThat(drainDeferred(guest.vm)).isEmpty();
+        } // try
+    }
+
+    /**
+     * A call whose thread is running progresses even when it raises no events, however slowly the guest runs: the
+     * held thread stays held past the stall limit, and once the call's thread stops running, the stall limit counts
+     * from the last poll that found it running.
+     */
+    @Test
+    void aRunningCallKeepsHeldThreadsPastTheStallLimit() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        long stall = GuestInvocation.STALL_LIMIT_MILLIS;
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, main, () -> {
+                guest.deliver(held);
+                guest.at(2 * stall);
+                guest.checked();
+                assertThat(worker.resumes).as("held while the call runs").hasValue(0);
+                main.status = ThreadReference.THREAD_STATUS_WAIT;
+                guest.at(3 * stall - 1);
+                guest.checked();
+                assertThat(worker.resumes).as("held until the stall limit after the last progress").hasValue(0);
+                guest.at(3 * stall);
+                await("the release", () -> worker.resumes.get() == 1);
+            });
+            assertThat(drainDeferred(guest.vm)).isEmpty();
+        } // try
+    }
+
+    /**
+     * A status that cannot be read counts as progress, so only the hold limit releases the held thread; a guest that
+     * has disconnected ends the helper's work, and the held set is left for the loop, which sees the disconnection.
+     */
+    @Test
+    void anUnreadableStatusLeavesOnlyTheHoldLimit() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        main.status = new IllegalStateException("unreadable");
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, main, () -> {
+                guest.deliver(held);
+                guest.at(2 * GuestInvocation.STALL_LIMIT_MILLIS);
+                guest.checked();
+                assertThat(worker.resumes).as("held").hasValue(0);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
+                await("the release", () -> worker.resumes.get() == 1);
+            });
+        } // try
+        Guest gone = new Guest();
+        GuestThread caller = new GuestThread("main");
+        GuestThread stuck = new GuestThread("worker");
+        caller.status = new VMDisconnectedException();
+        Sent stranded = set(gone, "stranded", EventRequest.SUSPEND_ALL, breakpoint(stuck));
+        try (GuestInvocation.Scope scope = gone.open(IGNORE)) {
+            assertThat(call(scope, caller, () -> {
+                gone.deliver(stranded);
+                gone.at(GuestInvocation.STALL_LIMIT_MILLIS);
+                await("the status read", () -> caller.statusReads.get() == 1);
+            })).isSameAs(RESULT);
+            assertThat(drainDeferred(gone.vm)).containsExactly(stranded.set());
+        } // try
+        assertThat(stuck.resumes).as("restored for the loop, not released").hasValue(1);
+        assertThat(gone.suspends).hasValue(1);
+    }
+
+    /**
+     * A set the loop keeps is held like any other, whether it was deferred before the call or arrived during it, even
+     * while the helper releases the other held threads, but it is never released or dropped: the loop takes it after
+     * the capture, with its suspension restored. A kept set alone does not start the hold limit.
+     */
+    @Test
+    void aKeptSetIsHeldUntilTheLoopTakesItAndNeverDropped() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread harness = new GuestThread("harness");
+        GuestThread worker = new GuestThread("worker");
+        Sent early = set(guest, "early sentinel", EventRequest.SUSPEND_ALL, breakpoint(harness));
+        Sent late = set(guest, "late sentinel", EventRequest.SUSPEND_ALL, breakpoint(harness));
+        Sent bp = set(guest, "bp", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        Sent after = set(guest, "after", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        Set<EventSet> sentinels = Set.of(early.set(), late.set());
+        try (GuestInvocation.Scope scope = guest.open(IGNORE, sentinels::contains)) {
+            call(scope, main, () -> { });
+            guest.deliver(early);
+            call(scope, main, () -> {
+                assertThat(harness.suspends).as("held when the call began").hasValue(1);
+                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
+                guest.deliver(bp);
+                guest.checked();
+                assertThat(worker.resumes).as("the hold limit counts from the first released set").hasValue(0);
+                guest.at(2 * GuestInvocation.HOLD_LIMIT_MILLIS);
+                await("the release", () -> worker.resumes.get() == 1);
+                guest.deliver(late);
+                guest.deliver(after);
+            });
+            assertThat(after.resumes()).as("dropped").hasValue(1);
+            assertThat(harness.suspends).hasValue(2);
+            assertThat(harness.resumes).as("kept").hasValue(0);
+            scope.settle();
+            assertThat(guest.suspends).as("both sentinels restored").hasValue(2);
+            assertThat(drainDeferred(guest.vm)).containsExactly(early.set(), late.set());
         } // try
     }
 
@@ -602,7 +797,7 @@ class GuestInvocationTest {
         Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
         Sent raw = set(guest, "raw", EventRequest.SUSPEND_ALL, breakpoint(worker));
         Sent gone = set(guest, "gone", EventRequest.SUSPEND_NONE, new VMDisconnectedException(), breakpoint(worker));
-        GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE);
+        GuestInvocation.Scope scope = guest.open(IGNORE);
         call(scope, main, () -> guest.deliver(held));
         guest.deliver(raw);
         guest.deliver(gone);

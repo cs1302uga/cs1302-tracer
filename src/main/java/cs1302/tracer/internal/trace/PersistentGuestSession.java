@@ -711,7 +711,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         boolean jobComplete = false;
         ctx.inputObservation().start(vm);
 
-        GuestInvocation.Scope calls = GuestInvocation.open(vm, cpe -> admitJobClass(cpe, ctx));
+        GuestInvocation.Scope calls = GuestInvocation.open(vm, cpe -> admitJobClass(cpe, ctx), this::completes);
         try {
             while (!jobComplete) {
                 for (Event event : DebugTraceHelper.nextEvents(vm)) {
@@ -806,6 +806,23 @@ public final class PersistentGuestSession implements AutoCloseable {
             } // if
         } // if
     } // admitJobClass
+
+    /**
+     * Returns true for the set that the harness raises when the job completes. A guest call made during a capture
+     * keeps this set held until the loop takes it: the harness thread runs no code that the call can need, and the
+     * loop ends the job only when it sees the set.
+     *
+     * @param set Event set raised during a guest call.
+     * @return Whether the set holds a breakpoint event at the onJobCompleted hook.
+     */
+    boolean completes(EventSet set) {
+        for (Event event : set) {
+            if (event instanceof BreakpointEvent bpe && bpe.location().equals(completedLocation)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // completes
 
     /**
      * Handles a breakpoint event during job execution.

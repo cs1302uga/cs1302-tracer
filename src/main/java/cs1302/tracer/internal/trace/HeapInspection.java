@@ -24,8 +24,6 @@ import com.sun.jdi.StringReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
-import com.sun.jdi.request.EventRequest;
-import com.sun.jdi.request.EventRequestManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -359,15 +357,12 @@ final class HeapInspection {
     } // handleCollection
 
     /**
-     * Invokes a collection accessor with source, reader, and exception observation paused.
-     * JDI reports accessor exceptions through InvocationException. {@link GuestInvocation} handles any event the
-     * accessor raises without a snapshot, so pausing these requests is not needed to keep the call from stalling;
-     * it keeps a submitted collection's {@code toArray}, which can run many source lines per inspected collection,
-     * from stopping at each line's breakpoint during chronological capture. Accessor reads consume input without
-     * advancing its logical cursor. Restore only requests that were enabled before inspection, even on failure.
-     * Class-prepare requests and static lambda watchpoints stay enabled: a class the accessor loads must still be
-     * admitted before its code runs, and {@link StaticLambdaOrigins} must still record a static initializer store
-     * that the accessor makes. Breakpoints registered for such a class during the call stay enabled afterwards.
+     * Invokes a collection's zero-argument array accessor. JDI reports accessor exceptions through InvocationException.
+     * {@link GuestInvocation} takes the events that the accessor and other threads raise while it runs: the accessor's
+     * own events, including its input reads, produce no step or input observation, so input it consumes is absent from
+     * the logical cursor, and other threads' events are handled after the capture. Every request stays enabled, so
+     * other threads, which keep running during the call, still reach their breakpoints, steps, input reads, and
+     * exceptions.
      *
      * @param object Collection being inspected.
      * @param method Zero-argument array accessor.
@@ -380,18 +375,7 @@ final class HeapInspection {
     private ArrayReference invokeCollectionArray(ObjectReference object, Method method)
             throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
             InvocationException {
-        EventRequestManager manager = object.virtualMachine().eventRequestManager();
-        java.util.List<EventRequest> candidates = new ArrayList<>(manager.exceptionRequests());
-        candidates.addAll(manager.breakpointRequests());
-        candidates.addAll(manager.methodExitRequests());
-        java.util.List<EventRequest> requests = candidates.stream().filter(EventRequest::isEnabled).toList();
-        requests.forEach(EventRequest::disable);
-        try {
-            return (ArrayReference) GuestInvocation.invoke(object, this.mainThread, method, java.util.List.of(),
-                    0);
-        } finally {
-            requests.forEach(EventRequest::enable);
-        } // try
+        return (ArrayReference) GuestInvocation.invoke(object, this.mainThread, method, java.util.List.of(), 0);
     } // invokeCollectionArray
 
     /**
