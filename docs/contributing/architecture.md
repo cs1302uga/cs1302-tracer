@@ -365,7 +365,8 @@ are held, the helper treats each event the invoking thread raises, and each poll
 suspension. If the call shows no progress for
 `GuestInvocation.STALL_LIMIT_MILLIS` (500 ms), because its thread is blocked,
 waiting, or sleeping, the helper releases held threads whether or not the call
-needs them. A call that spins until a held thread acts keeps progressing, so the
+needs them. The stall counts from the first hold at the earliest: a call that
+was already sleeping when another thread was held was not waiting for it. A call that spins until a held thread acts keeps progressing, so the
 helper also releases them once the call has raised
 `GuestInvocation.EVENT_LIMIT` (10,000) events of its own since the first hold,
 or has run for `GuestInvocation.HOLD_LIMIT_MILLIS` (5 s) without raising one. On
@@ -378,8 +379,13 @@ call that did not need them, or a stretch of five seconds without the call's own
 events, still drops events because of timing. The helper checks the limits after
 each set it handles as well as at each poll, so a call whose own thread raises
 events continuously cannot postpone the release past the event limit. Each loop also names the sets
-it keeps: the exit of the job's main method, where the loop captures the final
-state, and, in `PersistentGuestSession`, the harness's job-completion sentinel.
+it keeps: the exit of the job's outermost main call, where the loop captures the
+final state, and, in `PersistentGuestSession`, the harness's job-completion
+sentinel. `DebugTraceHelper.exitsMain` recognizes the outermost call by the
+frames below it: none, when a dedicated guest's launcher calls `main` natively,
+or only reflection frames above `GuestHarness`. A `main` call that the program
+makes itself, such as a recursive one, can return while its thread holds a
+monitor that the call needs, so its exit is held and released like any other.
 A kept set is held like any other but never released or dropped, and does not
 start the hold limit. A call running when `main` returns therefore keeps the
 final state, and a reusable guest's harness cannot end the job, or judge the
@@ -395,9 +401,30 @@ a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
 Every other call keeps the options its caller chose, and every caller, output
 flushing included, lets other threads run. A call waiting on a monitor or lock
-that another thread owns therefore completes once that thread releases it: a
-flush whose stream lock the capture suspended another thread holding, for
-example inside `println`, waits only until that thread finishes printing.
+that another thread owns therefore completes once that thread releases it. Output
+flushing first reads the owner of each stream's lock, which on Java 21 an exact
+`PrintStream` keeps in a JDK-internal `ReentrantLock` and a subclass, or a
+stream on a JDK without that lock, keeps in its monitor. When another thread owns
+it, for example inside `println` or a `printf` whose argument's `toString` takes
+steps, capture skips that flush: the owner would be held at its next event while
+the flush waited, and released without capture once the flush stalled. Its
+output reaches a later step, and the job's output is drained in full at the end.
+
+Collection and entry-set `toArray` calls are quiet calls
+(`GuestInvocation.invokeQuietly`). Each loop opens its scope with the job's
+pausable events: a dedicated guest's breakpoint, method-exit, and exception
+requests, or a reusable guest's job requests of those kinds, which exclude the
+harness's sentinel breakpoints. When no live thread other than the caller can
+raise them, a quiet call disables the enabled ones for the call and enables them
+again afterwards. JVM system threads, in a top-level thread group or the JDK's
+innocuous-thread group, do not count, and neither does a reusable guest's harness
+thread, which runs no job code; any other thread, including a virtual thread's
+carrier, does. The pause loses only the call's own events, which produce no step,
+and spares a submitted collection's iteration a helper round trip per step under
+chronological capture. While another job thread is alive, every request stays
+enabled, so that thread's steps during the call are captured afterward, at the
+cost of a round trip for each event the call raises. A thread that the call
+itself starts runs with the requests paused until the call returns.
 
 The helper runs handlers only while the loop waits inside a call or for the
 helper's acknowledgement, under the scope's lock, so loop state is never used
@@ -425,10 +452,11 @@ representations. Collection recognition follows interfaces, including inherited 
 interfaces. Capture preserves the inspected wrapper identity and the element array's
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
-set-specific kind. Heap inspection disables no event requests during accessor
-calls: other threads keep running during a collection's `toArray`, so a request
-disabled then would hide their breakpoints, steps, exceptions, and input reads
-without a trace. The guest-call helper handles the accessor's own events without
+set-specific kind. Heap inspection disables no event request itself: its
+`toArray` calls are quiet guest calls, which pause requests only while no other
+job thread could reach them, because other threads keep running during the call
+and a request disabled then would hide their breakpoints, steps, exceptions, and
+input reads without a trace. The guest-call helper handles the accessor's own events without
 a snapshot or input observation, so accessor reads consume guest input without
 updating the logical cursor, and later observed reads do not reliably
 reconstruct them. See the

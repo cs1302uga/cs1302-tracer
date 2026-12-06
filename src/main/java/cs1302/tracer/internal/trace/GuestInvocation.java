@@ -6,7 +6,9 @@ import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.InvalidTypeException;
 import com.sun.jdi.InvocationException;
 import com.sun.jdi.Method;
+import com.sun.jdi.ObjectCollectedException;
 import com.sun.jdi.ObjectReference;
+import com.sun.jdi.ThreadGroupReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.Value;
@@ -18,9 +20,15 @@ import com.sun.jdi.event.LocatableEvent;
 import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
+import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.EventRequest;
+import com.sun.jdi.request.EventRequestManager;
+import com.sun.jdi.request.ExceptionRequest;
+import com.sun.jdi.request.MethodExitRequest;
 import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -30,6 +38,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Makes every guest method call that the tracer itself makes, such as trusted heap inspection's accessor calls and
@@ -72,26 +81,29 @@ import java.util.function.Predicate;
  * event it raises, and each poll, every {@value #POLL_MILLIS} ms, that finds it {@linkplain
  * ThreadReference#THREAD_STATUS_RUNNING running}, shows that the call is progressing. A call that has shown no progress
  * for {@value #STALL_LIMIT_MILLIS} ms, because its thread is blocked, waiting, or sleeping, is taken to be waiting for
- * a held thread. A call that keeps progressing can still be spinning until a held thread acts, so the helper also
- * releases held threads once the call has raised {@value #EVENT_LIMIT} events of its own since it first held one, or
- * has run for {@value #HOLD_LIMIT_MILLIS} ms without raising one. The event limit depends only on the code the call
- * runs, not on how fast the guest runs it, so how long a call whose progress shows in its own events keeps held threads
- * does not depend on the machine's speed or load; only a stall, or a stretch of code that raises no events, is measured
- * in time. Either way the helper releases every held thread, whether or not the call needs it: a held class-prepare set
- * is admitted and resumed, and every other held set is dropped without a snapshot, input observation, or exception
- * record, as is any other thread's suspending set for the rest of that call. Their threads have moved on, so the loop
- * could no longer capture the state that the events reported. The helper checks after each set it handles as well as at
- * each poll. When the call ends, the event-loop thread tells its trace session that sets were dropped, and the session
- * adds a diagnostic to the result. A set that the loop {@linkplain #open(VirtualMachine, ClassPrepareHandler,
- * Predicate) keeps}, the exit of the job's main method or a reusable guest's job-completion sentinel, is held like any
- * other until the loop settles, but is never released or dropped, and does not start the limits: the loop needs it to
- * capture the final state or end the job, and its thread has finished the job's code. Only a call that needs the main
- * thread after its main method returns, such as one that enters the class monitor of a {@code synchronized} main
- * method, can wait for such a set until the deadline.
+ * a held thread; the stall counts from the first hold at the earliest, since a call that was already stalled then was
+ * not waiting for that thread. A call that keeps progressing can still be spinning until a held thread acts, so the
+ * helper also releases held threads once the call has raised {@value #EVENT_LIMIT} events of its own since it first
+ * held one, or has run for {@value #HOLD_LIMIT_MILLIS} ms without raising one. The event limit depends only on the code
+ * the call runs, not on how fast the guest runs it, so how long a call whose progress shows in its own events keeps
+ * held threads does not depend on the machine's speed or load; only a stall, or a stretch of code that raises no
+ * events, is measured in time. Either way the helper releases every held thread, whether or not the call needs it: a
+ * held class-prepare set is admitted and resumed, and every other held set is dropped without a snapshot, input
+ * observation, or exception record, as is any other thread's suspending set for the rest of that call. Their threads
+ * have moved on, so the loop could no longer capture the state that the events reported. The helper checks after each
+ * set it handles as well as at each poll. When the call ends, the event-loop thread tells its trace session that sets
+ * were dropped, and the session adds a diagnostic to the result. A set that the loop {@linkplain #open(VirtualMachine,
+ * ClassPrepareHandler, Predicate, Pausable) keeps}, the exit of the job's outermost main call or a reusable guest's
+ * job-completion sentinel, is held like any other until the loop settles, but is never released or dropped, and does
+ * not start the limits: the loop needs it to capture the final state or end the job, and its thread has finished the
+ * job's code. Only a call that needs the main thread after its outermost main call returns, such as one that enters the
+ * class monitor of a {@code synchronized} main method, can wait for such a set until the deadline.
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
- * Every other call keeps the options its caller chose.
+ * Every other call keeps the options its caller chose. A {@linkplain #invokeQuietly quiet call} also pauses the job's
+ * breakpoint, method-exit, and exception requests while it runs when no other thread of the job is alive, so its own
+ * events, which produce no step, do not each cost a round trip with the helper.
  *
  * <p>The helper runs handlers only while the event-loop thread waits inside a call or for the helper's
  * acknowledgement, and the scope's lock orders those handlers with the event loop, so tracer state such as loaded
@@ -146,6 +158,38 @@ final class GuestInvocation {
 
     } // ClassPrepareHandler
 
+    /**
+     * A loop's job events that a {@linkplain #invokeQuietly quiet call} pauses while no other thread can raise them.
+     *
+     * @param requests Supplies the job's event requests. A quiet call pauses the enabled breakpoint, method-exit, and
+     *     exception requests among them; it never pauses class-prepare or static lambda watchpoint requests.
+     * @param threads Selects the live threads, other than JVM system threads, that can raise the job's events.
+     */
+    record Pausable(Supplier<? extends Collection<? extends EventRequest>> requests,
+            Predicate<ThreadReference> threads) {
+
+        /** Pauses nothing. */
+        static final Pausable NONE = new Pausable(List::of, thread -> true);
+
+        /**
+         * Returns a dedicated guest's pausable events: every breakpoint, method-exit, and exception request, raised by
+         * any thread that is not a JVM system thread.
+         *
+         * @param vm Dedicated guest.
+         * @return Pausable events.
+         */
+        static Pausable dedicated(VirtualMachine vm) {
+            return new Pausable(() -> {
+                EventRequestManager manager = vm.eventRequestManager();
+                List<EventRequest> all = new ArrayList<>(manager.breakpointRequests());
+                all.addAll(manager.methodExitRequests());
+                all.addAll(manager.exceptionRequests());
+                return all;
+            }, thread -> true);
+        } // dedicated
+
+    } // Pausable
+
     /** A guest call made on the event-loop thread. */
     @FunctionalInterface
     interface Call {
@@ -171,10 +215,11 @@ final class GuestInvocation {
      * @param vm Guest whose events the loop takes.
      * @param handler The loop's class-prepare handling.
      * @param kept Selects suspending sets of other threads that are held during a call and never released or dropped.
+     * @param pausable The job events that quiet calls pause.
      * @return Scope to close when the loop ends.
      */
-    static Scope open(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept) {
-        return open(vm, handler, kept, System::nanoTime);
+    static Scope open(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept, Pausable pausable) {
+        return open(vm, handler, kept, pausable, System::nanoTime);
     } // open
 
     /**
@@ -183,14 +228,30 @@ final class GuestInvocation {
      * @param vm Guest whose events the loop takes.
      * @param handler The loop's class-prepare handling.
      * @param kept Selects suspending sets of other threads that are held during a call and never released or dropped.
+     * @param pausable The job events that quiet calls pause.
      * @param clock Monotonic time in nanoseconds.
      * @return Scope to close when the loop ends.
      */
-    static Scope open(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept, LongSupplier clock) {
-        Scope scope = new Scope(vm, handler, kept, clock, CURRENT.get());
+    static Scope open(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept, Pausable pausable,
+            LongSupplier clock) {
+        Scope scope = new Scope(vm, handler, kept, pausable, clock, CURRENT.get());
         CURRENT.set(scope);
         return scope;
     } // open
+
+    /**
+     * Returns true for a JVM system thread, which runs no job code unless the job hands it some, as a finalizer or a
+     * cleaner action does: a thread in a top-level thread group, such as the reference handler or the signal
+     * dispatcher, or in the JDK's group for innocuous threads, such as the common cleaner. A thread without a group
+     * has ended.
+     *
+     * @param thread Live guest thread.
+     * @return Whether the thread is a JVM system thread.
+     */
+    static boolean systemThread(ThreadReference thread) {
+        ThreadGroupReference group = thread.threadGroup();
+        return group == null || group.parent() == null || group.name().equals("InnocuousThreadGroup");
+    } // systemThread
 
     /**
      * Returns true for a method on the allow-list of calls that cannot run submitted code, load a class, or raise a
@@ -228,11 +289,40 @@ final class GuestInvocation {
             return object.invokeMethod(thread, method, arguments, options);
         } // if
         if (isPlatformAccessor(method)) {
-            return scope.call(thread, false, () -> object.invokeMethod(thread, method, arguments,
+            return scope.call(thread, false, false, () -> object.invokeMethod(thread, method, arguments,
                     ObjectReference.INVOKE_SINGLE_THREADED));
         } // if
-        return scope.call(thread, true, () -> object.invokeMethod(thread, method, arguments, options));
+        return scope.call(thread, true, false, () -> object.invokeMethod(thread, method, arguments, options));
     } // invoke
+
+    /**
+     * Invokes a guest instance method as {@link #invoke} does, but pauses the scope's {@linkplain Pausable pausable}
+     * requests during the call when no thread but the invoking one, apart from JVM system threads, can raise their
+     * events. The call's own events produce no step, so the pause loses nothing, and a call that runs submitted code
+     * through many breakpoints, such as a submitted collection's {@code toArray} under chronological capture, no
+     * longer sends each of them to the helper and back. A thread that the call itself starts runs its first steps
+     * with the requests paused.
+     *
+     * @param object Receiver.
+     * @param thread Thread suspended by the event being handled.
+     * @param method Method to invoke.
+     * @param arguments Arguments.
+     * @param options JDI invocation options.
+     * @return Returned value.
+     * @throws InvalidTypeException If an argument has the wrong type.
+     * @throws ClassNotLoadedException If an argument type is not loaded.
+     * @throws IncompatibleThreadStateException If the thread is not suspended by an event.
+     * @throws InvocationException If the guest method throws.
+     */
+    static Value invokeQuietly(ObjectReference object, ThreadReference thread, Method method,
+            List<? extends Value> arguments, int options) throws InvalidTypeException, ClassNotLoadedException,
+            IncompatibleThreadStateException, InvocationException {
+        Scope scope = scope(object.virtualMachine());
+        if (scope == null) {
+            return object.invokeMethod(thread, method, arguments, options);
+        } // if
+        return scope.call(thread, true, true, () -> object.invokeMethod(thread, method, arguments, options));
+    } // invokeQuietly
 
     /**
      * Settles the scope for a VM and takes its next deferred set: the event loop's event source serves deferred sets
@@ -363,6 +453,7 @@ final class GuestInvocation {
         private final VirtualMachine vm;
         private final ClassPrepareHandler handler;
         private final Predicate<EventSet> kept;
+        private final Pausable pausable;
         private final LongSupplier clock;
         private final Scope previous;
         private final ReentrantLock lock = new ReentrantLock();
@@ -388,14 +479,16 @@ final class GuestInvocation {
          * @param vm Guest.
          * @param handler Class-prepare handling.
          * @param kept Selects sets that are never released or dropped.
+         * @param pausable Job events that quiet calls pause.
          * @param clock Monotonic time in nanoseconds.
          * @param previous Scope to restore on close.
          */
-        private Scope(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept, LongSupplier clock,
-                Scope previous) {
+        private Scope(VirtualMachine vm, ClassPrepareHandler handler, Predicate<EventSet> kept, Pausable pausable,
+                LongSupplier clock, Scope previous) {
             this.vm = vm;
             this.handler = handler;
             this.kept = kept;
+            this.pausable = pausable;
             this.clock = clock;
             this.previous = previous;
         } // Scope
@@ -415,6 +508,7 @@ final class GuestInvocation {
          *
          * @param thread Invoking thread.
          * @param acknowledged True to wait, after the call, until the helper has handled every queued set.
+         * @param quiet True to pause the pausable requests during the call when no other thread can raise them.
          * @param call JDI call.
          * @return Returned value.
          * @throws InvalidTypeException As the JDI call throws.
@@ -422,25 +516,101 @@ final class GuestInvocation {
          * @throws IncompatibleThreadStateException As the JDI call throws.
          * @throws InvocationException As the JDI call throws.
          */
-        Value call(ThreadReference thread, boolean acknowledged, Call call) throws InvalidTypeException,
-                ClassNotLoadedException, IncompatibleThreadStateException, InvocationException {
+        Value call(ThreadReference thread, boolean acknowledged, boolean quiet, Call call)
+                throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
+                InvocationException {
             startDraining();
+            List<EventRequest> paused = quiet ? pause(thread) : List.of();
             begin(thread);
             Value value;
             RuntimeException failed;
             try {
                 value = call.call();
             } finally {
-                if (acknowledged) {
-                    await(SYNC);
-                } // if
-                failed = end();
+                try {
+                    if (acknowledged) {
+                        await(SYNC);
+                    } // if
+                    failed = end();
+                } finally {
+                    unpause(paused);
+                } // try
             } // try
             if (failed != null) {
                 throw failed;
             } // if
             return value;
         } // call
+
+        /**
+         * Disables the enabled pausable requests when no live thread but the invoking one and JVM system threads can
+         * raise the job's events. No call is running, so the helper runs no handler that could change the job's
+         * requests meanwhile.
+         *
+         * @param thread Invoking thread.
+         * @return Disabled requests, to enable after the call.
+         */
+        private List<EventRequest> pause(ThreadReference thread) {
+            lock.lock();
+            try {
+                List<EventRequest> candidates = new ArrayList<>();
+                for (EventRequest request : List.copyOf(pausable.requests().get())) {
+                    if ((request instanceof BreakpointRequest || request instanceof MethodExitRequest
+                            || request instanceof ExceptionRequest) && request.isEnabled()) {
+                        candidates.add(request);
+                    } // if
+                } // for
+                if (candidates.isEmpty() || !alone(thread)) {
+                    return List.of();
+                } // if
+                List<EventRequest> paused = new ArrayList<>();
+                try {
+                    for (EventRequest request : candidates) {
+                        request.disable();
+                        paused.add(request);
+                    } // for
+                } catch (RuntimeException failed) {
+                    unpause(paused);
+                    throw failed;
+                } // try
+                return paused;
+            } finally {
+                lock.unlock();
+            } // try
+        } // pause
+
+        /**
+         * Returns true when every live thread but the invoking one is a JVM system thread or cannot raise the job's
+         * events.
+         *
+         * @param thread Invoking thread.
+         * @return Whether the invoking thread is alone.
+         */
+        private boolean alone(ThreadReference thread) {
+            for (ThreadReference other : vm.allThreads()) {
+                try {
+                    if (!other.equals(thread) && !systemThread(other) && pausable.threads().test(other)) {
+                        return false;
+                    } // if
+                } catch (ObjectCollectedException ended) {
+                    // A thread that has ended raises no events.
+                } // try
+            } // for
+            return true;
+        } // alone
+
+        /**
+         * Enables requests that a call paused. A guest that has disconnected needs none enabled.
+         *
+         * @param paused Disabled requests.
+         */
+        private void unpause(List<EventRequest> paused) {
+            try {
+                paused.forEach(EventRequest::enable);
+            } catch (VMDisconnectedException gone) {
+                // The loop sees the disconnection itself.
+            } // try
+        } // unpause
 
         /** Starts the helper thread if needed and has it drain the event queue until the capture settles. */
         private void startDraining() {
@@ -829,13 +999,15 @@ final class GuestInvocation {
         } // admit
 
         /**
-         * Starts measuring the limits for the threads held during the running call.
+         * Starts measuring the limits for the threads held during the running call. The stall limit also counts from
+         * here: a call that was already blocked, waiting, or sleeping before a thread was held was not waiting for it.
          *
          * @param now Current time in nanoseconds.
          */
         private void startHolding(long now) {
             holding = true;
             eventAt = now;
+            progressAt = now;
             events = 0;
         } // startHolding
 

@@ -10,6 +10,7 @@ import com.sun.jdi.Location;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StringReference;
+import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
@@ -66,6 +67,11 @@ public final class PersistentGuestSession implements AutoCloseable {
     private final Field shouldTerminateField;
     private final Location readyLocation;
     private final Location completedLocation;
+    /**
+     * The harness's own thread, seen at its ready hook. It runs no job code, so a quiet guest call can pause the job's
+     * requests while it is alive; the harness's hook breakpoints are not job requests and stay enabled.
+     */
+    private volatile ThreadReference harnessThread;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile boolean alive;
     private int completedJobCount;
@@ -711,8 +717,10 @@ public final class PersistentGuestSession implements AutoCloseable {
         boolean jobComplete = false;
         ctx.inputObservation().start(vm);
 
+        ThreadReference harness = harnessThread;
         GuestInvocation.Scope calls = GuestInvocation.open(vm, cpe -> admitJobClass(cpe, ctx),
-                set -> reaches(set, completedLocation) || DebugTraceHelper.exitsMain(set, ctx.cr().mainClass()));
+                set -> reaches(set, completedLocation) || DebugTraceHelper.exitsMain(set, ctx.cr().mainClass()),
+                new GuestInvocation.Pausable(ctx::jobRequests, thread -> !thread.equals(harness)));
         try {
             while (!jobComplete) {
                 for (Event event : DebugTraceHelper.nextEvents(vm)) {
@@ -971,6 +979,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 for (Event event : eventSet) {
                     if (event instanceof BreakpointEvent bpe) {
                         if (bpe.location().equals(readyLocation)) {
+                            harnessThread = bpe.thread();
                             ready = true;
                             break;
                         } // if

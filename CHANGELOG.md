@@ -207,7 +207,8 @@ None so far.
   monitor the thread holds, and the tracer cannot tell whether it does. The thread
   stays paused while the calling thread keeps running or raising events of its
   own, however slowly the machine runs. Once the calling thread has been blocked,
-  waiting, or sleeping for half a second, or, while a thread is paused, the call
+  waiting, or sleeping for half a second since a thread was first paused, or,
+  while a thread is paused, the call
   has raised 10,000 events of its own or run for five seconds without raising
   one, as a call that spins until the paused thread acts does, the tracer lets
   the paused threads go on. Their events
@@ -219,26 +220,35 @@ None so far.
   a second for a slow thread it does not need, or runs five seconds without
   events of its own, can still drop steps, so such traces can differ between
   runs. The exit
-  of `main` and a reusable guest's job-completion sentinel are never released: a
-  call running when `main` returns keeps the final state, and a reusable guest
-  ends the job only after the call. A guest exit during a call still ends the job as
+  of the program's outermost `main` call and a reusable guest's job-completion
+  sentinel are never released: a call running when `main` returns keeps the final
+  state, and a reusable guest ends the job only after the call. A `main` call that
+  the program makes itself, such as a recursive one, is released like any other
+  step. A guest exit during a call still ends the job as
   `guest_exit` with the snapshot being captured. A call still ends at the deadline
   when its code never returns on its own. Flushing `System.out` and `System.err`
   before a snapshot previously let only the capturing thread run, so when the
   capture paused another thread that held the stream's lock, for example in the
-  middle of a `println`, the flush waited for the lock until the deadline. The
-  flush now lets other threads run, as collection and map accessors do, and waits
-  only until that thread finishes printing.
+  middle of a `println`, the flush waited for the lock until the deadline. Capture
+  now skips the flush of a stream whose lock another thread holds, so that
+  stream's buffered output appears at a later step; the job's full output is still
+  collected when it ends. Other flushes let other threads run, as collection and
+  map accessors do.
   Wrapper value accessors and `Enum.hashCode` now run with only the capturing
   thread running; other threads previously ran during these calls too. In a
   multithreaded program, other threads therefore advance while a step is captured
   during its flush and collection or map accessors but not its wrapper or enum
   accessors, and timing-dependent values and output can differ. Collection
-  `toArray` inspection no longer disables breakpoint, method-exit, and exception
-  requests while it runs. Other threads run during the call, so in a
-  multithreaded program their selected breakpoints, chronological steps, uncaught
-  exceptions, and observed input reads during it were previously missing from the
-  trace without a diagnostic; they are now captured after the call. Reads that
+  `toArray` inspection previously disabled breakpoint, method-exit, and exception
+  requests while it ran. It now does so only while no other thread of the program
+  is alive. Other threads run during the call, so in a multithreaded program their
+  selected breakpoints, chronological steps, uncaught exceptions, and observed
+  input reads during it were previously missing from the trace without a
+  diagnostic; they are now captured after the call. While another thread is
+  alive, each event that a program-defined collection's iteration raises during
+  the call costs a debugger round trip, so chronological traces of such
+  multithreaded programs take longer than before and can reach a deadline they
+  previously met. Reads that
   trusted inspection's own calls make are still not observed. This applies to the
   CLI and to Java API and batch jobs on dedicated and reusable guests, in
   final-state, selected-breakpoint, and chronological capture, and to both

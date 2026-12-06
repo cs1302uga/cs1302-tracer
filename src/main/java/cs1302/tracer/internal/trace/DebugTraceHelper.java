@@ -10,6 +10,7 @@ import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.Location;
 import com.sun.jdi.Method;
 import com.sun.jdi.ReferenceType;
+import com.sun.jdi.StackFrame;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.VirtualMachine;
@@ -31,6 +32,7 @@ import cs1302.tracer.internal.CompilationHelper.CompilationResult;
 import cs1302.tracer.internal.trace.ExecutionSnapshot.StackSnapshot;
 import cs1302.tracer.internal.execution.TraceSession;
 import cs1302.tracer.internal.execution.SnapshotRetention;
+import cs1302.tracer.internal.guest.GuestHarness;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -315,7 +317,8 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()));
+                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()),
+                GuestInvocation.Pausable.dedicated(vm));
         try {
             processBreakpointEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis, snapshots,
                     loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation);
@@ -538,23 +541,49 @@ public class DebugTraceHelper {
     } // isMainMethodExit
 
     /**
-     * Returns true for a set that reports the exit of the job's main method. Event loops keep this set when another
-     * thread's guest call raises it: the loop captures the program's final state there, and a reusable guest's job
-     * ends only after the loop resumes it, so the job's threads are not judged to linger while a call keeps one busy.
+     * Returns true for a set that reports the exit of the job's outermost main call. Event loops keep this set when
+     * another thread's guest call raises it: the loop captures the program's final state there, and a reusable guest's
+     * job ends only after the loop resumes it, so the job's threads are not judged to linger while a call keeps one
+     * busy. A main call that the program makes itself, such as a recursive one, is not kept: its thread goes on to run
+     * the job's code, and a call can need it to, for example to leave a monitor.
      *
      * @param set Event set.
      * @param mainClass Binary name of the job's main class.
-     * @return Whether the set holds the exit of a main method declared by the main class.
+     * @return Whether the set holds the exit of a main method declared by the main class, called by the guest.
      */
     static boolean exitsMain(EventSet set, String mainClass) {
         for (Event event : set) {
             if (event instanceof MethodExitEvent exit && isMainMethodExit(exit.method())
                     && exit.method().declaringType().name().equals(mainClass)) {
-                return true;
+                return calledByGuest(exit.thread());
             } // if
         } // for
         return false;
     } // exitsMain
+
+    /**
+     * Returns true when the guest made the call in a thread's top frame: below it there are only reflection frames and
+     * frames of the reusable guest's harness, which calls main reflectively, or no frames at all, as when a dedicated
+     * guest's launcher calls main natively. A stack that cannot be read counts as the guest's call.
+     *
+     * @param thread Thread suspended at the exit of a main method.
+     * @return Whether the exiting call is the job's entry call.
+     */
+    static boolean calledByGuest(ThreadReference thread) {
+        try {
+            List<StackFrame> frames = thread.frames();
+            for (StackFrame frame : frames.subList(Math.min(1, frames.size()), frames.size())) {
+                String type = frame.location().declaringType().name();
+                if (!type.startsWith("java.lang.reflect.") && !type.startsWith("jdk.internal.reflect.")
+                        && !type.startsWith("java.lang.invoke.")) {
+                    return type.startsWith(GuestHarness.class.getPackageName() + ".");
+                } // if
+            } // for
+            return true;
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            return true;
+        } // try
+    } // calledByGuest
 
     /**
      * Cleans up and disposes the JDI VirtualMachine safely.
@@ -960,7 +989,8 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()));
+                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()),
+                GuestInvocation.Pausable.dedicated(vm));
         try {
             processChronologicalEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis,
                     chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation);

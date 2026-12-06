@@ -3,6 +3,7 @@ package cs1302.tracer.internal.trace;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ClassLoaderReference;
 import com.sun.jdi.ClassNotLoadedException;
+import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.LocalVariable;
@@ -31,6 +32,13 @@ import java.util.Optional;
  * Execution supplies suspended threads and job observations; the active session retains budget and admission ownership.
  */
 final class SnapshotCapture {
+
+    /** Declaring classes and fields from a JDK internal lock to the thread that owns it. */
+    private static final String[][] INTERNAL_LOCK_OWNER = {
+        { "jdk.internal.misc.InternalLock", "lock" },
+        { "java.util.concurrent.locks.ReentrantLock", "sync" },
+        { "java.util.concurrent.locks.AbstractOwnableSynchronizer", "exclusiveOwnerThread" },
+    };
 
     /** Prevents utility construction. */
     private SnapshotCapture() {} // SnapshotCapture
@@ -689,10 +697,14 @@ final class SnapshotCapture {
     } // flushTargetStreams
 
     /**
-     * Flushes a specific PrintStream static field on java.lang.System. The flush lets other threads run, as other
-     * trusted guest calls do: the capture's event can suspend another thread while it holds the stream's lock, for
-     * example inside {@code println}, and a flush that let only the capturing thread run would wait for that lock
-     * until the deadline. {@link GuestInvocation} takes the events other threads raise meanwhile.
+     * Flushes a specific PrintStream static field on java.lang.System, unless another thread holds the stream's lock.
+     * The capture's event suspends every thread, so a thread that holds the lock, for example inside {@code println}
+     * or a {@code printf} that runs a submitted {@code toString}, would make the flush wait for it to finish printing;
+     * if that thread raised an event meanwhile, it would be held at that event while the flush stalled, and released
+     * without capture once the stall limit passed. The output it has written reaches a later step instead, and the
+     * job's output is drained in full when it ends. The flush lets other threads run, as other trusted guest calls
+     * do, so a lock that another thread takes after this check cannot block it until the deadline;
+     * {@link GuestInvocation} takes the events other threads raise meanwhile.
      *
      * @param systemClass The java.lang.System reference type.
      * @param fieldName The name of the field ("out" or "err").
@@ -706,6 +718,10 @@ final class SnapshotCapture {
             } // if
             Value val = systemClass.getValue(field);
             if (val instanceof ObjectReference printStreamRef) {
+                ThreadReference owner = streamLockOwner(printStreamRef);
+                if (owner != null && !owner.equals(thread)) {
+                    return;
+                } // if
                 ReferenceType psType = printStreamRef.referenceType();
                 List<Method> flushMethods = psType.methodsByName("flush", "()V");
                 if (!flushMethods.isEmpty()) {
@@ -716,5 +732,49 @@ final class SnapshotCapture {
             // Graceful degradation: do not interrupt tracing if flush invocation fails
         } // try
     } // flushPrintStreamField
+
+    /**
+     * Returns the thread that holds a print stream's lock while the guest is suspended. An exact
+     * {@code java.io.PrintStream} on JDKs that give it an internal lock, such as Java 21, holds a
+     * {@code ReentrantLock} through its {@code lock} field; a subclass, and a stream on JDKs without that field, locks
+     * its own monitor.
+     *
+     * @param stream Print stream.
+     * @return Owning thread, or null when no thread holds the lock or its owner cannot be read.
+     */
+    static ThreadReference streamLockOwner(ObjectReference stream) {
+        try {
+            Value lock = declaredField(stream, "java.io.PrintStream", "lock");
+            if (lock == null) {
+                return stream.virtualMachine().canGetMonitorInfo() ? stream.owningThread() : null;
+            } // if
+            Value value = lock;
+            for (String[] step : INTERNAL_LOCK_OWNER) {
+                value = value instanceof ObjectReference object ? declaredField(object, step[0], step[1]) : null;
+            } // for
+            return value instanceof ThreadReference owner ? owner : null;
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            return null;
+        } // try
+    } // streamLockOwner
+
+    /**
+     * Reads a field that a class declares, from an object of that class or a subclass.
+     *
+     * @param object Object.
+     * @param declaringClass Binary name of the class that declares the field.
+     * @param name Field name.
+     * @return Field value, or null when the object's class is not that class or a subclass, or the class declares no
+     *     such field.
+     */
+    private static Value declaredField(ObjectReference object, String declaringClass, String name) {
+        for (ReferenceType type = object.referenceType(); type instanceof ClassType cls; type = cls.superclass()) {
+            if (cls.name().equals(declaringClass)) {
+                Field field = cls.fieldByName(name);
+                return field == null ? null : object.getValue(field);
+            } // if
+        } // for
+        return null;
+    } // declaredField
 
 } // SnapshotCapture

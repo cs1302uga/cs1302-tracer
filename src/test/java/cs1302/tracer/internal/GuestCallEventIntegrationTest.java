@@ -87,10 +87,9 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
-     * As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. Its handler prints
-     * nothing: the default handler holds {@code System.err}'s lock while it prints the stack trace, and a capture of
-     * main that suspends the worker there cannot flush {@code System.err}, whether or not the tracer takes events
-     * during guest calls.
+     * As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. The default handler
+     * holds {@code System.err}'s lock while it prints the stack trace; a capture of main that suspends the worker there
+     * skips flushing {@code System.err} rather than waiting for the lock.
      */
     private static final String FOREIGN_EXCEPTION = """
             import java.util.AbstractMap;
@@ -104,7 +103,6 @@ class GuestCallEventIntegrationTest {
                         try { GO.await(); } catch (InterruptedException e) { return; }
                         fail(); // W
                     });
-                    worker.setUncaughtExceptionHandler((thread, e) -> { });
                     worker.start();
                     Box box = new Box();
                     int n = 1; // A
@@ -216,9 +214,9 @@ class GuestCallEventIntegrationTest {
 
     /**
      * A worker's capture at W calls a submitted map's {@code entrySet}, which sleeps, ignoring interrupts, for three
-     * times the stall limit, so the call stalls and releases held threads. Meanwhile {@code main} returns: it starts
-     * its 100 ms sleep only once the worker is about to reach W, so however slowly the worker starts, {@code main}
-     * returns during the call rather than before the capture.
+     * times the stall limit, so the call stalls and releases held threads. Meanwhile {@code main} returns: it waits
+     * until the call has begun, so however slowly the worker starts, {@code main} returns during the call rather than
+     * before the capture. Field-only inspection makes no call, so its worker lets {@code main} go after printing.
      */
     private static final String MAIN_RETURNS_DURING_CALL = """
             import java.util.AbstractMap;
@@ -226,22 +224,22 @@ class GuestCallEventIntegrationTest {
             import java.util.Set;
             import java.util.concurrent.CountDownLatch;
             public class Main {
+                static final CountDownLatch CALLED = new CountDownLatch(1);
                 public static void main(String[] args) throws Exception {
-                    CountDownLatch ready = new CountDownLatch(1);
                     Thread worker = new Thread(() -> {
                         Sleepy sleepy = new Sleepy();
-                        ready.countDown();
                         int w = 2; // W
                         System.out.println(w);
+                        CALLED.countDown();
                     });
                     worker.start();
-                    ready.await();
-                    Thread.sleep(100);
+                    CALLED.await();
                     System.out.println("main");
                 }
             }
             class Sleepy extends AbstractMap<String, Integer> {
                 public Set<Map.Entry<String, Integer>> entrySet() {
+                    Main.CALLED.countDown();
                     long end = System.nanoTime() + 1_500_000_000L;
                     while (System.nanoTime() < end) {
                         try { Thread.sleep(50); } catch (InterruptedException e) { }
@@ -259,11 +257,12 @@ class GuestCallEventIntegrationTest {
     private static final String JOB_ENDS_DURING_CALL = MAIN_RETURNS_DURING_CALL.replace(
             "Sleepy sleepy = new Sleepy();",
             "try { Thread.sleep(10_000); } catch (InterruptedException e) { } Sleepy sleepy = new Sleepy();")
-            .replace("ready.await();", "").replace("Thread.sleep(100);", "");
+            .replace("CALLED.await();", "");
 
     /**
      * A printer thread holds {@code System.out}'s lock while {@code printf} formats an argument whose {@code toString}
-     * sleeps, and {@code main} reaches W meanwhile. The capture flushes {@code System.out} first, which needs that lock.
+     * sleeps, and {@code main} reaches W meanwhile. The capture would flush {@code System.out} first, which needs that
+     * lock.
      */
     private static final String FLUSH_WAITS_FOR_PRINTER = """
             import java.util.concurrent.CountDownLatch;
@@ -282,6 +281,83 @@ class GuestCallEventIntegrationTest {
                     locked.await();
                     int w = 1; // W
                     printer.join();
+                }
+            }
+            """;
+
+    /**
+     * A printer thread holds {@code System.out}'s lock while {@code printf} formats an argument whose submitted
+     * {@code toString} takes steps, and {@code main} takes steps meanwhile. Under chronological capture, a flush of
+     * {@code System.out} at one of main's steps would wait for the printer, which would be held at its next step.
+     */
+    private static final String PRINTER_TAKES_STEPS = """
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    CountDownLatch inside = new CountDownLatch(1);
+                    Object slow = new Object() {
+                        public String toString() {
+                            inside.countDown();
+                            int s = 0;
+                            for (int i = 0; i < 5; i++) {
+                                s += i; // T
+                                try { Thread.sleep(20); } catch (InterruptedException e) { }
+                            }
+                            return "slow" + s;
+                        }
+                    };
+                    Thread printer = new Thread(() -> System.out.printf("%s%n", slow));
+                    printer.start();
+                    inside.await();
+                    int m = 0;
+                    for (int j = 0; j < 5; j++) {
+                        m += j; // M
+                        Thread.sleep(20);
+                    }
+                    printer.join();
+                    System.out.println(m);
+                } // END
+            }
+            """;
+
+    /**
+     * {@code main} holds a monitor while it calls itself, and a worker's capture calls a submitted map's
+     * {@code entrySet}, which needs that monitor. The inner call's exit is not the job's end, so it is not kept: the
+     * capture's call releases {@code main} once it has stalled, and {@code main} leaves the monitor.
+     */
+    private static final String RECURSIVE_MAIN_HOLDS_MONITOR = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final Object LOCK = new Object();
+                static final CountDownLatch LOCKED = new CountDownLatch(1);
+                public static void main(String[] args) throws Exception {
+                    if (args.length > 0) {
+                        return;
+                    }
+                    Thread worker = new Thread(() -> {
+                        Locked map = new Locked();
+                        try { LOCKED.await(); } catch (InterruptedException e) { }
+                        int w = 2; // W
+                        System.out.println(w);
+                    });
+                    worker.start();
+                    synchronized (LOCK) {
+                        LOCKED.countDown();
+                        Thread.sleep(200);
+                        main(new String[] { "again" });
+                    }
+                    worker.join();
+                    System.out.println("done");
+                }
+            }
+            class Locked extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    synchronized (Main.LOCK) {
+                        return Set.of();
+                    }
                 }
             }
             """;
@@ -781,7 +857,7 @@ class GuestCallEventIntegrationTest {
      * {@code main} returns while a worker's capture waits for a call that stalls. The exit of {@code main} is kept, not
      * released with the other held threads, so the final state is captured after the call and a reusable guest ends the
      * job only then, when the worker can finish: the job completes on every path, as it does with field-only
-     * inspection, and nothing is dropped. Field-only capture is quick, so its worker prints before {@code main}.
+     * inspection, and nothing is dropped. Under field-only inspection the worker prints before {@code main}.
      */
     @Test
     void mainReturningDuringACallIsHandledAfterTheCall() throws Exception {
@@ -802,12 +878,12 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
-     * The capture at W suspended a thread that holds {@code System.out}'s lock. Output flushing lets other threads
-     * run, as other trusted calls do, so the printer finishes and releases the lock, and the flush returns instead of
-     * waiting for the deadline. Field-only inspection does not flush.
+     * The capture at W suspended a thread that holds {@code System.out}'s lock. The capture skips that stream's flush
+     * instead of waiting for the lock, which the printer holds for a second, or for the deadline. Field-only
+     * inspection does not flush.
      */
     @Test
-    void aFlushWaitsForAPrinterThatHoldsTheStreamLock() throws Exception {
+    void aCaptureSkipsTheFlushOfAStreamThatAnotherThreadHolds() throws Exception {
         String source = FLUSH_WAITS_FOR_PRINTER;
         List<String> breakpoints = List.of(lineOf(source, "// W"));
         TraceFormat format = TraceFormat.MODERN;
@@ -819,6 +895,52 @@ class GuestCallEventIntegrationTest {
             run.assertCompleted("slow" + NL);
             assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// W"));
             assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
+     * Main's captures happen while the printer holds {@code System.out}'s lock and takes steps in a submitted
+     * {@code toString}. Each capture skips that flush, so the printer is never held at a step while a flush waits for
+     * it: no event is released, and the trace has every step that field-only inspection captures, on every path.
+     * The step at the exit of {@code main} is left out of the comparison: chronological capture omits it when it
+     * repeats the step before, which depends on when the printed output reaches the snapshots.
+     */
+    @Test
+    void aPrinterTakingStepsWhileItHoldsTheStreamLockKeepsThem() throws Exception {
+        String source = PRINTER_TAKES_STEPS;
+        TraceFormat format = TraceFormat.MODERN;
+        Run fields = api("printer steps", source, format, InspectionPolicy.FIELDS, null);
+        fields.assertCompleted("slow10" + NL + "10" + NL);
+        List<Run> runs = new ArrayList<>(List.of(cli("printer steps", source, format, InspectionPolicy.TRUSTED, null),
+                api("printer steps", source, format, InspectionPolicy.TRUSTED, null)));
+        runs.addAll(batch(List.of(job("printer steps", source, format, InspectionPolicy.TRUSTED, null))));
+        int end = line(source, "// END");
+        List<Integer> expected = fields.lines().stream().filter(line -> line != end).sorted().toList();
+        assertThat(expected).as("the printer's steps").contains(line(source, "// T"));
+        for (Run run : runs) {
+            run.assertCompleted("slow10" + NL + "10" + NL);
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+            assertThat(run.lines().stream().filter(line -> line != end).sorted().toList()).as(run.label())
+                    .isEqualTo(expected);
+        } // for
+    }
+
+    /**
+     * A recursive call of {@code main} returns while the outer call holds the monitor that a worker's capture call
+     * needs. That exit is released like any other held event once the call stalls, so the job completes on every path
+     * instead of waiting for the deadline.
+     */
+    @Test
+    void aRecursiveMainExitIsNotKeptDuringACall() throws Exception {
+        String source = RECURSIVE_MAIN_HOLDS_MONITOR;
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("recursive main", source, format, InspectionPolicy.TRUSTED,
+                null), api("recursive main", source, format, InspectionPolicy.TRUSTED, null),
+                api("recursive main", source, format, InspectionPolicy.FIELDS, null)));
+        runs.addAll(batch(List.of(job("recursive main", source, format, InspectionPolicy.TRUSTED, null))));
+        for (Run run : runs) {
+            run.assertCompleted("2" + NL + "done" + NL);
+            assertThat(run.lines()).as(run.label()).contains(line(source, "// W"));
         } // for
     }
 

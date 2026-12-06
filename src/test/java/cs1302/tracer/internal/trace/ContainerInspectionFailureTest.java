@@ -46,10 +46,10 @@ class ContainerInspectionFailureTest {
     }
 
     /**
-     * A collection's array accessor runs through {@link GuestInvocation}, which takes the events it and other threads
-     * raise, so inspection pauses no event request around the call: other threads keep reaching their breakpoints,
-     * steps, input reads, and exceptions while it runs. No request is read, disabled, or enabled, whether the accessor
-     * returns, throws, or loses the guest.
+     * A collection's array accessor runs through {@link GuestInvocation} as a quiet call, so inspection itself reads,
+     * disables, and enables no event request, whether the accessor returns, throws, or loses the guest. Only an event
+     * loop's open guest-call scope pauses requests, and only while no other thread of the job could reach them; without
+     * one, as here, the accessor runs directly.
      */
     @ParameterizedTest
     @ValueSource(strings = {"null", "throws", "disconnect"})
