@@ -289,20 +289,6 @@ final class GuestInvocation {
     } // systemThread
 
     /**
-     * Returns the live threads, other than the given one, that can run the job's code: every thread but JVM system
-     * threads and, when a loop on this thread opened a scope for the guest, the threads its {@link Pausable} excludes,
-     * such as a reusable guest's harness. A guest launched to include virtual threads lists them too.
-     *
-     * @param thread Thread suspended by the event being handled.
-     * @return The job's other live threads.
-     */
-    static List<ThreadReference> otherJobThreads(ThreadReference thread) {
-        Scope scope = scope(thread.virtualMachine());
-        return scope == null ? others(thread.virtualMachine(), thread, GuestInvocation::systemThread, other -> true)
-                : scope.others(thread);
-    } // otherJobThreads
-
-    /**
      * Returns the live threads of a guest, other than the given one, that are neither system threads nor excluded.
      *
      * @param vm Guest.
@@ -1212,7 +1198,9 @@ final class GuestInvocation {
         /**
          * Suspends again every thread that {@link #share} let run, once the call has returned and before the helper
          * handles the sets queued meanwhile, so the capture goes on with them suspended as before the call. A thread
-         * that has ended, or a guest that has disconnected, needs no suspension.
+         * that has ended, or a guest that has disconnected, needs no suspension. Nor does a thread that one of them
+         * started meanwhile: the capture's event suspended the whole guest, so JDWP suspends a thread that starts
+         * before the event loop resumes the guest, from its start until that resumption.
          */
         private void regain() {
             lock.lock();

@@ -45,10 +45,11 @@
  * suspended, releases them, except those at kept sets, and their events during that call are dropped; the event-loop
  * thread then records a diagnostic in its trace session. Event loops keep ownership of snapshots, deferred-set
  * handling, and resumption; the helper never uses the thread's trace session. Output flushing lets only the capturing
- * thread run: it skips both standard streams while another job thread runs an output stream or writer method or owns
- * such an object's monitor, and skips a stream whose JDK internal lock another thread holds. A call that lets only its
- * thread run and runs for the stall limit without raising an event of its own lets the other threads run until it
- * returns, then suspends them again. Guest launchers include virtual threads in the guest's thread list.</p>
+ * thread run: it skips both standard streams while any other thread, JVM system threads included, runs an output
+ * stream or writer method or owns such an object's monitor, and skips a stream whose JDK internal lock another thread
+ * holds or whose chain of streams ends at a JDK stream other than a file stream, such as a pipe. A call that lets
+ * only its thread run and runs for the stall limit without raising an event of its own lets the other threads run
+ * until it returns, then suspends them again. Guest launchers include virtual threads in the guest's thread list.</p>
  *
  * <p>Guest launchers pass the prepared binary dependency order from
  * {@link cs1302.tracer.internal.CompilationHelper.CompilationResult} through a job-owned descriptor.

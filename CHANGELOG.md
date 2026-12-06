@@ -231,16 +231,23 @@ None so far.
   before a snapshot lets only the capturing thread run, so when the capture
   paused another thread that held the stream's lock, for example in the middle of
   a `println`, the flush previously waited for the lock until the deadline.
-  Capture now skips both flushes while another thread of the program is running a
+  Capture now skips both flushes while another thread is running a
   method of an output stream or writer or owns such an object's monitor, as in
-  its own `synchronized` block on `System.out`, including a virtual thread and a
+  its own `synchronized` block on `System.out`, including a virtual thread, a
+  JVM thread such as the finalizer running a program's `finalize`, and a
   thread printing to a stream that a program-installed `System.out` or
   `System.err` wraps, and skips the flush of a stream whose JDK-internal lock
   another thread holds, as a thread printing a stack trace does on Java 21, so
   that buffered output appears at a later step; the job's full output is still
-  collected when it ends. Flushes still let only the capturing thread run, so no
+  collected when it ends. Capture also no longer flushes a program-installed
+  `System.out` or `System.err` whose output a JDK stream sends somewhere other
+  than a file, such as a `PipedOutputStream` or a `ByteArrayOutputStream`: that
+  output never reached the trace, and once the pipe's buffer filled, the flush
+  waited for the pipe's reader, until the deadline when the reader was the thread
+  being captured or reached a step during the flush. The buffered text now
+  reaches the pipe or buffer when the program flushes or closes the stream. Flushes still let only the capturing thread run, so no
   other thread can take a lock between the check and the flush. A flush that
-  waits for a lock the check cannot see, such as a monitor that a program's
+  waits for something the check cannot see, such as a monitor that a program's
   `PrintStream` subclass enters in `flush`, now lets the other threads run once it
   has taken half a second without reaching a debugger event of its own, and pauses them again
   when it returns, instead of waiting until the deadline; a thread that reaches an

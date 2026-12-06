@@ -33,8 +33,9 @@ invoke these guest methods:
 - `getRGB()` on a `java.awt.Color`, only when the object has no stored `value`
   field to read.
 - `flush()` on the objects currently installed as `System.out` and `System.err`,
-  before each snapshot, except while another thread is printing, and except on a
-  stream whose lock another thread holds; see
+  before each snapshot, except while another thread is printing, on a stream
+  whose lock another thread holds, and on a stream whose output goes to a pipe,
+  an in-memory buffer, or any other JDK destination but a file; see
   [a blocked call](#a-blocked-call-ends-at-the-tracing-deadline).
 
 These are the only guest methods the tracer invokes during capture. The heap calls
@@ -155,17 +156,23 @@ return on its own: it loops or waits for a thread that never answers, even once
 paused threads are let go.
 
 Capture flushes `System.out` and `System.err` with every other thread still
-paused, and only when no other thread of the program is running a method of an
+paused, and only when no other thread is running a method of an
 output stream or writer or holds such an object's lock, so no other thread can
 take a stream's lock while the flush waits for it. When the step's capture
 paused another thread in the middle of printing, such as in a `println`, in a
 `printf` whose argument's `toString` takes steps, in its own `synchronized`
 block on `System.out`, or while printing a stack trace, the flushes that could
 wait for it are skipped: buffered output appears at a later step, and the job's
-full output is still collected when it ends. The check covers virtual threads, and a
+full output is still collected when it ends. The check covers virtual threads,
+JVM threads such as the finalizer that runs a program's `finalize` method, and a
 thread printing to a stream that a program-installed `System.out` or
-`System.err` wraps, whose lock the flush would also wait for. A program's own
-stream can still make a flush wait for something the check cannot see, such as
+`System.err` wraps, whose lock the flush would also wait for. A program-installed
+`System.out` or `System.err` whose output a JDK stream sends somewhere other
+than a file, such as a `PipedOutputStream` or a `ByteArrayOutputStream`, is never
+flushed: its output does not reach the job's output, and a pipe's writer waits
+for its reader, which may be the very thread being captured. Its buffered text reaches the pipe or
+buffer when the program flushes or closes the stream. A program's own
+stream class can still make a flush wait for something the check cannot see, such as
 a `PrintStream` subclass whose `flush` enters another monitor that a paused
 thread holds. Once such a flush has taken half a second without reaching a
 debugger event of its own, the tracer lets the other threads run until it returns, as it does

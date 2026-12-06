@@ -413,8 +413,10 @@ another thread owns completes once that thread releases it.
 Output flushing decides and flushes while every other thread stays suspended.
 The capture's event has suspended every thread, and both flushes run with
 `ObjectReference.INVOKE_SINGLE_THREADED`, so unless a flush stalls, no other
-thread can take a lock between the checks and the end of both flushes. Capture lists the job's other live threads
-(`GuestInvocation.otherJobThreads`) and skips both flushes when one of them is
+thread can take a lock between the checks and the end of both flushes. Capture
+checks every other live thread of the guest, including JVM system threads such
+as the finalizer, which runs a program's `finalize`, and a reusable guest's
+harness, and skips both flushes when one of them is
 suspended in a method of an `OutputStream` or `Writer` subclass, for example
 inside `println` or a `printf` whose argument's `toString` takes steps, or owns
 the monitor of such an object, as a thread in a `synchronized` block on
@@ -423,19 +425,30 @@ reports virtual threads' monitors on Java 21 and 25, unlike
 `ObjectReference.owningThread`, which reports no virtual owner from Java 23.
 `GuestLauncher` launches every guest with JDI's `includevirtualthreads` option,
 so the guest's thread list includes virtual threads. Each flush is also skipped
-when another thread holds the JDK-internal lock that Java 21 gives an exact
-`PrintStream`, of the stream or of a stream it writes to through
-`FilterOutputStream.out` (`SnapshotCapture.lockedByAnother`):
-`Throwable.printStackTrace` holds that lock outside any stream method, for
-example while a submitted `getMessage` takes steps. The JDK's streams take their
-other locks only inside their own methods, and a flush of a JDK stream takes only
-the locks of the stream and of the streams it writes to, so these checks find
-every thread that can block it.
+(`SnapshotCapture.flushable`) when another thread holds the JDK-internal lock
+that Java 21 gives an exact `PrintStream`, of the stream or of a stream it
+writes to through `FilterOutputStream.out`: `Throwable.printStackTrace` holds
+that lock outside any stream method, for example while a submitted `getMessage`
+takes steps. It is skipped as well when that chain of streams ends at a JDK
+stream, one the boot loader defines, other than a `FileOutputStream` or a
+subclass of it, such as the `java.lang.System$Out` that Java 25 gives the
+standard streams. Skipped ends include a
+`PipedOutputStream`, a `ByteArrayOutputStream`, and a channel's or socket's
+stream. Such a flush adds nothing to the job's output, which the guest writes
+to the files of its standard streams, and it can wait for another thread rather
+than a lock: a pipe's writer waits until its reader makes room, and the reader
+can be a thread suspended in `PipedInputStream.read`, which no check reports, or
+the capturing thread itself, which no other thread can stand in for. The JDK's
+streams take their other locks only inside their own methods, and the flush of
+a chain of JDK streams that ends at a `FileOutputStream` waits only for the
+locks of those streams, so these checks find every thread that can block it.
 
 A program's own stream can wait for something the checks cannot see: a
-`PrintStream` subclass installed as `System.out`, or a stream it writes to, can
-enter another monitor, take a `java.util.concurrent` lock, wait for another
-thread, or initialize a class that another thread is initializing. Such a flush
+`PrintStream` subclass installed as `System.out`, or a stream of the program's
+own class at the end of its chain, can enter another monitor, take a
+`java.util.concurrent` lock, wait for another thread, such as the reader of a
+pipe that it writes to, or initialize a class that another thread is
+initializing. Such a flush
 would otherwise wait until the deadline, so `GuestInvocation` polls a
 single-threaded call. Once the call has run for
 `GuestInvocation.STALL_LIMIT_MILLIS` without raising an event of its own,
@@ -445,10 +458,14 @@ and their events are held and released as during any other call. Time alone
 decides because letting other threads run loses nothing that such a call keeps,
 and because JDWP reports no blocking of an invoking virtual thread. When the call returns, those threads are suspended again
 before the helper's acknowledgement, so the capture goes on with them suspended.
+A thread that one of them starts meanwhile needs no such suspension: the
+capture's event suspended the whole guest, so JDWP keeps a thread that starts
+before the loop resumes the guest suspended from its start until then.
 A flush that waits for a thread that, once running, raises an event before it
 releases the lock still loses that thread's steps when held threads are
-released; one that waits for something no thread does, even when all run, still
-waits until the deadline. Skipped output reaches a later step, and the job's
+released; one that waits for something no thread does, even when all run, such
+as a program's stream that writes to a pipe whose only reader is the capturing
+thread, still waits until the deadline. Skipped output reaches a later step, and the job's
 output is drained in full at the end.
 
 Collection and entry-set `toArray` calls are quiet calls

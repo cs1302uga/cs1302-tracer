@@ -238,7 +238,6 @@ class GuestInvocationTest {
         volatile Value holder;
         /** Whether the thread's class can be read although its {@code holder} field is null, as a virtual thread's. */
         volatile boolean holderless;
-        volatile VirtualMachine vm;
         final ThreadReference reference;
 
         GuestThread(String name, Object group) {
@@ -272,7 +271,6 @@ class GuestInvocationTest {
             case "name" -> name;
             case "threadGroup" -> answer(group);
             case "frames" -> answer(frames);
-            case "virtualMachine" -> vm;
             case "referenceType" -> {
                 if (holder == null && !holderless) {
                     throw new UnsupportedOperationException(method);
@@ -1410,26 +1408,6 @@ class GuestInvocationTest {
         job.alive(guest, program);
         try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
             assertThat(quietly(scope, job)).isEmpty();
-        } // try
-    }
-
-    /**
-     * The job's other live threads leave out the given thread, JVM system threads, threads that have ended, and, under
-     * a scope, the threads its loop says run no job code.
-     */
-    @Test
-    void theJobsOtherThreadsLeaveOutSystemThreadsAndTheHarness() {
-        Guest guest = new Guest();
-        Job job = new Job();
-        job.alive(guest, job.worker, job.harness);
-        job.caller.vm = guest.vm;
-        assertThat(GuestInvocation.otherJobThreads(job.caller.reference)).containsExactly(job.worker.reference,
-                job.harness.reference);
-        GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable);
-        try {
-            assertThat(GuestInvocation.otherJobThreads(job.caller.reference)).containsExactly(job.worker.reference);
-        } finally {
-            scope.close();
         } // try
     }
 

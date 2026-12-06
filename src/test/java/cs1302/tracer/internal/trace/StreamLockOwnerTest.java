@@ -2,6 +2,7 @@ package cs1302.tracer.internal.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.jdi.ClassLoaderReference;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
@@ -11,7 +12,6 @@ import com.sun.jdi.ObjectCollectedException;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StackFrame;
-import com.sun.jdi.ThreadGroupReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
@@ -26,8 +26,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Unit tests, with fake JDI mirrors, for the checks that let a capture skip flushing the standard streams:
  * {@link SnapshotCapture#usingStreams}, which finds another thread running an output stream or writer method or
- * owning such an object's monitor, and {@link SnapshotCapture#lockedByAnother}, which reads the internal lock that JDKs
- * such as Java 21 give an exact print stream, along the chain of streams that a standard stream writes to.
+ * owning such an object's monitor, and {@link SnapshotCapture#flushable}, which reads the internal lock that JDKs such
+ * as Java 21 give an exact print stream along the chain of streams that a standard stream writes to, and refuses a
+ * chain that ends at a JDK stream other than a file stream.
  */
 class StreamLockOwnerTest {
 
@@ -160,30 +161,68 @@ class StreamLockOwnerTest {
         return object(type(PRINT_STREAM, FILTER, "lock"), fields);
     }
 
+    /** A class that the program defines, through a class loader other than the boot loader. */
+    private static ClassType programType(String name, ClassType superclass) {
+        ClassLoaderReference loader = fake(ClassLoaderReference.class, "app loader", Map.of());
+        return (ClassType) Proxy.newProxyInstance(ClassType.class.getClassLoader(), new Class<?>[] { ClassType.class },
+                (self, method, arguments) -> switch (method.getName()) {
+                case "toString", "name" -> name;
+                case "equals" -> self == arguments[0];
+                case "hashCode" -> System.identityHashCode(self);
+                case "superclass" -> superclass;
+                case "classLoader" -> loader;
+                default -> null;
+                });
+    }
+
     /**
      * The flush of a stream that wraps another waits for the inner stream's lock as well as its own, so another
-     * thread's hold on either skips it, while the flushing thread's own hold does not. The walk ends at an object that
-     * is not a filter stream, at a filter stream that writes to nothing, and at a stream that the chain reaches again.
+     * thread's hold on either refuses it, while the flushing thread's own hold does not. The walk ends at an object
+     * that is not a filter stream, at a filter stream that writes to nothing, and at a stream that the chain reaches
+     * again.
      */
     @Test
     void aLockAnywhereInTheStreamsChainIsSeen() {
         ThreadReference flusher = fake(ThreadReference.class, "flusher", Map.of());
         ObjectReference file = object(type("java.io.FileOutputStream", OUTPUT_STREAM), Map.of());
-        assertThat(SnapshotCapture.lockedByAnother(wrapping(null, wrapping(PRINTER, file)), flusher)).isTrue();
-        assertThat(SnapshotCapture.lockedByAnother(wrapping(PRINTER, null), flusher)).isTrue();
-        assertThat(SnapshotCapture.lockedByAnother(wrapping(null, wrapping(flusher, file)), flusher))
-                .as("held by the flushing thread").isFalse();
-        assertThat(SnapshotCapture.lockedByAnother(wrapping(null, wrapping(null, file)), flusher)).isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(null, wrapping(PRINTER, file)), flusher)).isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(PRINTER, null), flusher)).isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(null, wrapping(flusher, file)), flusher))
+                .as("held by the flushing thread").isTrue();
+        assertThat(SnapshotCapture.flushable(wrapping(null, wrapping(null, file)), flusher)).isTrue();
         Map<String, Value> cycle = new HashMap<>();
-        ObjectReference looping = object(type(PRINT_STREAM, FILTER, "lock"), cycle);
+        ObjectReference looping = object(programType("Looping", type(PRINT_STREAM, FILTER, "lock")), cycle);
         cycle.put("out", looping);
-        assertThat(SnapshotCapture.lockedByAnother(looping, flusher)).as("a cycle").isFalse();
+        assertThat(SnapshotCapture.flushable(looping, flusher)).as("a cycle").isTrue();
     }
 
     /**
-     * A capture flushes a standard stream unless another thread holds a lock in its chain: the flush of the locked
-     * stream is skipped without looking up its {@code flush} method, and a stream that a field does not hold is not
-     * flushed.
+     * A chain that ends at a JDK stream other than a file stream, such as a pipe whose reader may be the flushing
+     * thread itself, or at a JDK filter stream that writes to nothing, is not flushed: its output cannot reach the
+     * job's output. One that ends at a file stream, including the subclass that Java 25 gives the standard streams,
+     * or at a program's own stream, is flushed.
+     */
+    @Test
+    void onlyAChainEndingAtAFileOrAProgramsStreamIsFlushed() {
+        ThreadReference flusher = fake(ThreadReference.class, "flusher", Map.of());
+        ObjectReference pipe = object(type("java.io.PipedOutputStream", OUTPUT_STREAM), Map.of());
+        ObjectReference bytes = object(type("java.io.ByteArrayOutputStream", OUTPUT_STREAM), Map.of());
+        ObjectReference own = object(programType("Tee", OUTPUT_STREAM), Map.of());
+        ClassType fileStream = type("java.io.FileOutputStream", OUTPUT_STREAM);
+        ObjectReference file = object(fileStream, Map.of());
+        ObjectReference standard = object(type("java.lang.System$Out", fileStream), Map.of());
+        assertThat(SnapshotCapture.flushable(wrapping(null, wrapping(null, pipe)), flusher)).as("pipe").isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(null, bytes), flusher)).as("bytes").isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(null, null), flusher)).as("nothing").isFalse();
+        assertThat(SnapshotCapture.flushable(wrapping(null, own), flusher)).as("own").isTrue();
+        assertThat(SnapshotCapture.flushable(wrapping(null, file), flusher)).as("file").isTrue();
+        assertThat(SnapshotCapture.flushable(wrapping(null, standard), flusher)).as("standard").isTrue();
+    }
+
+    /**
+     * A capture flushes a standard stream unless another thread holds a lock in its chain or the chain ends away from
+     * a file: such a flush is skipped without looking up its {@code flush} method, and a stream that a field does not
+     * hold is not flushed.
      */
     @Test
     void aCaptureSkipsTheFlushOfALockedStream() throws Exception {
@@ -191,7 +230,8 @@ class StreamLockOwnerTest {
         java.lang.reflect.Method flush = SnapshotCapture.class.getDeclaredMethod("flushPrintStreamField",
                 ReferenceType.class, String.class, ThreadReference.class);
         flush.setAccessible(true);
-        for (Value held : new Value[] { wrapping(PRINTER, null), null }) {
+        ObjectReference pipe = object(type("java.io.PipedOutputStream", OUTPUT_STREAM), Map.of());
+        for (Value held : new Value[] { wrapping(PRINTER, null), wrapping(null, pipe), null }) {
             List<String> asked = Collections.synchronizedList(new ArrayList<>());
             Field field = fake(Field.class, "out", Map.of());
             ReferenceType system = (ReferenceType) Proxy.newProxyInstance(ReferenceType.class.getClassLoader(),
@@ -271,9 +311,10 @@ class StreamLockOwnerTest {
     }
 
     /**
-     * While another job thread runs a stream method or owns a stream's monitor, a capture flushes neither standard
+     * While another live thread runs a stream method or owns a stream's monitor, a capture flushes neither standard
      * stream, even when neither stream's internal lock names an owner, as for a stream that {@code System.out} wraps
-     * or a virtual owner on Java 23 and later; otherwise it goes on to flush them.
+     * or a virtual owner on Java 23 and later; otherwise it goes on to flush them. Every other thread counts, whatever
+     * its group: a JVM system thread, such as the finalizer, can print while it runs a program's {@code finalize}.
      */
     @Test
     void aCaptureFlushesNeitherStreamWhileAnotherThreadUsesOne() throws Exception {
@@ -284,16 +325,12 @@ class StreamLockOwnerTest {
                         asked.add(method.getName());
                         return method.getName().equals("toString") ? "System" : null;
                     });
-            ThreadGroupReference group = fake(ThreadGroupReference.class, "main", Map.of("name", "main", "parent",
-                    fake(ThreadGroupReference.class, "system", Map.of())));
-            ThreadReference printer = fake(ThreadReference.class, "printer", Map.of("threadGroup", group, "frames",
+            ThreadReference printer = fake(ThreadReference.class, "Finalizer", Map.of("frames",
                     using.equals("writing") ? List.of(frame(PRINT)) : List.of(frame(MAIN)), "ownedMonitors",
                     using.equals("owning") ? List.of(object(PRINT, Map.of())) : List.of()));
-            Map<String, Object> vmAnswers = new HashMap<>(Map.of("classesByName", List.of(system)));
-            VirtualMachine vm = fake(VirtualMachine.class, "vm", vmAnswers);
-            ThreadReference capturing = fake(ThreadReference.class, "main", Map.of("isSuspended", true,
-                    "virtualMachine", vm));
-            vmAnswers.put("allThreads", List.of(capturing, printer));
+            ThreadReference capturing = fake(ThreadReference.class, "main", Map.of("isSuspended", true));
+            VirtualMachine vm = fake(VirtualMachine.class, "vm", Map.of("classesByName", List.of(system),
+                    "allThreads", List.of(capturing, printer)));
             java.lang.reflect.Method flush = SnapshotCapture.class.getDeclaredMethod("flushTargetStreams",
                     VirtualMachine.class, ThreadReference.class);
             flush.setAccessible(true);

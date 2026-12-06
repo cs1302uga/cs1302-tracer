@@ -364,6 +364,90 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
+     * The program installs a {@code System.out} that buffers into a pipe of 1024 bytes and prints 4000 bytes to it,
+     * which stay buffered. A flush of {@code System.out} at W would wait for the reader, suspended in
+     * {@code PipedInputStream.read}, an input stream method, to make room; once the reader ran, it would reach T while
+     * the flush still waited, and be held there.
+     */
+    private static final String PIPE_READER = """
+            import java.io.BufferedOutputStream;
+            import java.io.IOException;
+            import java.io.PipedInputStream;
+            import java.io.PipedOutputStream;
+            import java.io.PrintStream;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    PipedInputStream in = new PipedInputStream(1024);
+                    PipedOutputStream pipe = new PipedOutputStream(in);
+                    PrintStream orig = System.out;
+                    int[] total = new int[1];
+                    Thread reader = new Thread(() -> {
+                        try {
+                            byte[] buf = new byte[64];
+                            for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                                total[0] += n; // T
+                            }
+                        } catch (IOException e) {
+                            total[0] = -1;
+                        }
+                    });
+                    reader.start();
+                    System.setOut(new PrintStream(new BufferedOutputStream(pipe, 8192), false));
+                    System.out.print("x".repeat(4000));
+                    int w = 1; // W
+                    System.out.close();
+                    reader.join();
+                    orig.println(total[0] + w);
+                }
+            }
+            """;
+
+    /**
+     * As {@link #PIPE_READER}, but the capture at R runs on the pipe's only reader, while main waits for it outside any
+     * stream method: a flush of {@code System.out} there would wait for room that only the flushing thread could
+     * make, even with every other thread running.
+     */
+    private static final String PIPE_SELF = """
+            import java.io.BufferedOutputStream;
+            import java.io.IOException;
+            import java.io.PipedInputStream;
+            import java.io.PipedOutputStream;
+            import java.io.PrintStream;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    PipedInputStream in = new PipedInputStream(1024);
+                    PipedOutputStream pipe = new PipedOutputStream(in);
+                    PrintStream orig = System.out;
+                    CountDownLatch printed = new CountDownLatch(1);
+                    CountDownLatch reading = new CountDownLatch(1);
+                    int[] total = new int[1];
+                    Thread reader = new Thread(() -> {
+                        try {
+                            printed.await();
+                            int r = 1; // R
+                            reading.countDown();
+                            byte[] buf = new byte[64];
+                            for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                                total[0] += n;
+                            }
+                        } catch (IOException | InterruptedException e) {
+                            total[0] = -1;
+                        }
+                    });
+                    reader.start();
+                    System.setOut(new PrintStream(new BufferedOutputStream(pipe, 8192), false));
+                    System.out.print("x".repeat(4000));
+                    printed.countDown();
+                    reading.await();
+                    System.out.close();
+                    reader.join();
+                    orig.println(total[0]);
+                }
+            }
+            """;
+
+    /**
      * A submitted collection's {@code iterator}, which the capture's {@code toArray} calls at A, starts a thread that
      * steps through BG while the call sleeps, and {@code main} joins it later. No other thread of the job is alive when
      * the call begins, so the call pauses the job's requests, and the started thread must end that pause before it
@@ -1011,14 +1095,16 @@ class GuestCallEventIntegrationTest {
      * {@code ObjectReference.owningThread} does not report from Java 23, for a printer of the stream that a
      * program-installed {@code System.out} wraps, whose lock the flush of {@code System.out} would wait for, and for a
      * platform or virtual printer that calls {@code toString} in its own {@code synchronized} block on
-     * {@code System.out}, outside any stream method. The step at the exit of {@code main} is left out of the
-     * comparison: chronological capture omits it when it repeats the step before, which depends on when the printed
-     * output reaches the snapshots.
+     * {@code System.out}, outside any stream method. It holds as well for a daemon printer in the JVM's top-level
+     * thread group, which the tracer counts as a JVM system thread, as it does the finalizer that runs a program's
+     * {@code finalize}. The step at the exit of {@code main} is left out of the comparison: chronological capture
+     * omits it when it repeats the step before, which depends on when the printed output reaches the snapshots.
      *
      * @param printer The printer's case.
      */
     @ParameterizedTest
-    @ValueSource(strings = { "platform", "virtual", "wrapped", "synchronized", "synchronized virtual" })
+    @ValueSource(strings = { "platform", "virtual", "wrapped", "synchronized", "synchronized virtual",
+            "system daemon" })
     void aPrinterTakingStepsWhileItHoldsTheStreamLockKeepsThem(String printer) throws Exception {
         String synchronizedPrint = "{ synchronized (System.out) { String text = slow.toString(); "
                 + "System.out.println(text); } }";
@@ -1029,6 +1115,11 @@ class GuestCallEventIntegrationTest {
                 .replace("STREAM.printf(\"%s%n\", slow)", synchronizedPrint);
         case "virtual" -> PRINTER_TAKES_STEPS.replace("THREAD", "Thread.ofVirtual().unstarted")
                 .replace("STREAM", "System.out");
+        case "system daemon" -> PRINTER_TAKES_STEPS
+                .replace("THREAD", "Thread.ofPlatform().group(top).daemon().unstarted")
+                .replace("STREAM", "System.out")
+                .replace("/*SETUP*/", "ThreadGroup top = Thread.currentThread().getThreadGroup(); "
+                        + "while (top.getParent() != null) { top = top.getParent(); }");
         case "wrapped" -> PRINTER_TAKES_STEPS.replace("THREAD", "new Thread").replace("STREAM", "orig")
                 .replace("/*SETUP*/", "java.io.PrintStream orig = System.out; "
                         + "System.setOut(new java.io.PrintStream(orig, true));");
@@ -1048,6 +1139,81 @@ class GuestCallEventIntegrationTest {
             assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
             assertThat(run.lines().stream().filter(line -> line != end).sorted().toList()).as(run.label())
                     .isEqualTo(expected);
+        } // for
+    }
+
+    /**
+     * A capture still flushes the standard streams, whose output reaches the job's output: a character that
+     * {@code System.out.write} leaves in the stream's buffer, with no newline to flush it, shows at the next step on
+     * every path, on Java 21, whose standard streams end at a {@code FileOutputStream}, and on Java 25, whose standard
+     * streams end at a subclass of it. On a dedicated guest, nothing else flushes it, as field-only inspection, which
+     * does not flush, shows.
+     */
+    @Test
+    void aCaptureFlushesOutputThatTheStandardStreamBuffers() throws Exception {
+        String source = """
+                public class Main {
+                    public static void main(String[] args) {
+                        System.out.write('?');
+                        int w = 1; // W
+                        System.out.println(w);
+                    }
+                }
+                """;
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("buffered", source, format, InspectionPolicy.TRUSTED, null),
+                api("buffered", source, format, InspectionPolicy.TRUSTED, null)));
+        runs.addAll(batch(List.of(job("buffered", source, format, InspectionPolicy.TRUSTED, null))));
+        for (Run run : runs) {
+            run.assertCompleted("?1" + NL);
+            assertThat(stdoutAt(run, line(source, "// W"))).as(run.label()).isEqualTo("?");
+        } // for
+        Run fields = cli("buffered", source, format, InspectionPolicy.FIELDS, null);
+        fields.assertCompleted("?1" + NL);
+        assertThat(stdoutAt(fields, line(source, "// W"))).as(fields.label()).isEmpty();
+    }
+
+    /** The output that a run's first step at a line shows. */
+    private static String stdoutAt(Run run, int line) {
+        for (JsonElement step : run.steps()) {
+            if (step.getAsJsonObject().get("line").getAsInt() == line) {
+                return step.getAsJsonObject().get("stdout").getAsString();
+            } // if
+        } // for
+        throw new AssertionError(run.label() + ": no step at " + line);
+    }
+
+    /**
+     * A capture does not flush a {@code System.out} whose output goes to a pipe, whose writer waits for its reader. At
+     * main's step W, the reader is not held at T while a flush waits for it, so it keeps every step: each read takes
+     * at most 64 of the 4000 bytes, so T is reached at least 63 times. At the reader's own step R, the capture does
+     * not wait, until the deadline, for room that only the reader could make. Every path completes without releasing
+     * an event.
+     *
+     * @param reader The reader's case.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "other thread", "capturing thread" })
+    void aCaptureDoesNotFlushAStreamThatWritesToAPipe(String reader) throws Exception {
+        boolean self = reader.equals("capturing thread");
+        String source = self ? PIPE_SELF : PIPE_READER;
+        List<String> breakpoints = self ? List.of(lineOf(source, "// R"))
+                : List.of(lineOf(source, "// W"), lineOf(source, "// T"));
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("pipe", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("pipe", source, format, InspectionPolicy.TRUSTED, breakpoints)));
+        runs.addAll(batch(List.of(job("pipe", source, format, InspectionPolicy.TRUSTED, breakpoints))));
+        for (Run run : runs) {
+            run.assertCompleted((self ? "4000" : "4001") + NL);
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+            if (self) {
+                assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// R"));
+            } else {
+                int read = line(source, "// T");
+                assertThat(run.lines()).as(run.label()).contains(line(source, "// W"));
+                assertThat(run.lines().stream().filter(step -> step == read).count()).as(run.label())
+                        .isGreaterThanOrEqualTo(63);
+            } // if
         } // for
     }
 

@@ -57,7 +57,8 @@ class DebuggerFailureTest {
         var field = mirror(Field.class, Map.of());
         var primitive = mirror(ReferenceType.class,
                 Map.of("fieldByName", field, "getValue", mirror(IntegerValue.class, Map.of("value", 1))));
-        var missingMethod = mirror(ReferenceType.class, Map.of("methodsByName", List.of()));
+        var missingMethod = mirror(ReferenceType.class, Map.of("methodsByName", List.of(), "classLoader",
+                mirror(ClassLoaderReference.class, Map.of())));
         var stream = mirror(ObjectReference.class, Map.of("referenceType", missingMethod));
         var noFlush = mirror(ReferenceType.class, Map.of("fieldByName", field, "getValue", stream));
         for (var system : List.of(missingField, primitive, noFlush)) {
