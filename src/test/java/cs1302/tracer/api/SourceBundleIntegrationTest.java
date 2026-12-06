@@ -217,8 +217,12 @@ class SourceBundleIntegrationTest {
         assertThat(outcome.status()).isEqualTo("failed");
         assertThat(outcome.stopReason()).isEqualTo("compile_error");
         assertThat(outcome.phase()).isEqualTo("compile");
-        assertThat(outcome.diagnostics()).isNotEmpty();
+        assertThat(outcome.diagnostics()).anySatisfy(diagnostic -> assertThat(diagnostic)
+                .contains("Compilation of provided Java source code failed", "Broken.java:1: error: ")
+                .doesNotContain("Problem stacktrace"));
         assertThat(outcome.traceJson()).isEqualTo("null");
+        assertThat(Tracer.discoverBreakpoints(bundle.source()).diagnostics()).singleElement().asString()
+                .contains("Broken.java:1: error: ").doesNotContain("Problem stacktrace");
     }
 
     @ParameterizedTest

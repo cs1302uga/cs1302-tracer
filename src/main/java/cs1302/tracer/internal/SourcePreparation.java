@@ -86,17 +86,20 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
     /**
      * Prepares sources and binary dependencies for one job.
      * @param source Submitted source text.
-     * @param inputPath Original source location.
+     * @param inputPath Original source location, which also names undelimited source in parse failures.
      * @param discovery Permitted source evidence.
      * @param classPath Deferred dependency configuration.
      * @return Owned preparation.
      * @throws IOException On dependency or compilation I/O failure.
+     * @throws IllegalArgumentException If source cannot be parsed or compiled; see
+     *     {@link CompilationHelper#parseSources(String, Optional)}.
      */
     public static SourcePreparation prepare(String source, Optional<Path> inputPath, Discovery discovery,
             TraceClassPath classPath) throws IOException {
         PreparedClassPath dependencies = PreparedClassPath.prepare(classPath);
         try {
-            return prepareSource(CompilationHelper.parseSources(source), inputPath, discovery, dependencies);
+            return prepareSource(CompilationHelper.parseSources(source, inputPath), inputPath, discovery,
+                    dependencies);
         } catch (IOException | RuntimeException | Error failure) {
             closeAfterFailure(dependencies, failure);
             throw failure;

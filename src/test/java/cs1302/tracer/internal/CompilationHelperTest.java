@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -202,11 +203,25 @@ public class CompilationHelperTest {
     class CompilationErrorsAndResources {
 
         @Test
-        @DisplayName("should throw IllegalArgumentException on syntax error during AST parsing")
+        @DisplayName("should report syntax errors that stop AST parsing as javac reports them")
         void shouldThrowOnSyntaxError() {
-            String invalidSyntax = "public class BadSyntax { public static void main(String[] args) { int x = ; } }";
+            String invalidSyntax = "public class BadSyntax {\n public static void main(String[] args) {\n"
+                    + "  int x = ;\n  int y = ;\n }\n}\n";
             assertThatThrownBy(() -> CompilationHelper.compile(invalidSyntax))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Parsing failed");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith(CompilationHelper.COMPILATION_FAILED + "BadSyntax.java:3: error: ")
+                    .hasMessageContaining("BadSyntax.java:4: error: ")
+                    .hasMessageNotContaining("Problem stacktrace");
+        }
+
+        @Test
+        @DisplayName("should name unparsed undelimited source by its input path")
+        void shouldNameUnparsedSourceByInputPath() {
+            assertThatThrownBy(() -> CompilationHelper.parseSources("public class A { int x = ; }",
+                    Optional.of(Path.of("given", "A.java"))))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith(CompilationHelper.COMPILATION_FAILED
+                            + Path.of("given", "A.java") + ":1: error: ");
         }
 
         @Test
@@ -347,7 +362,50 @@ public class CompilationHelperTest {
 
             assertThatThrownBy(() -> CompilationHelper.parseMultiFileStream(badStream))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Parsing failed for Broken.java");
+                    .hasMessageStartingWith(CompilationHelper.COMPILATION_FAILED + "Broken.java:1: error: ")
+                    .hasMessageNotContaining("Valid.java");
+        }
+
+        @Test
+        @DisplayName("should report every unparsed segment after javac accepts the stream")
+        void shouldReportEverySegmentJavacAccepts() {
+            String stream = """
+                    // --- app/Main.java ---
+                    package app;
+                    public class Main {
+                        public static void main(String[] args) {
+                            enum Mode { ON }
+                        }
+                    }
+                    // --- Fine.java ---
+                    class Fine {}
+                    // --- Other.java ---
+                    class Other { void f() { enum E { X } } }
+                    """;
+            assertThatThrownBy(() -> CompilationHelper.parseMultiFileStream(stream))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SyntaxDiagnostics.ANALYSIS_FAILED
+                            + "app/Main.java:4:14: error: Parse error. Found \"{\"\n"
+                            + "Other.java:1:31: error: Parse error. Found \"{\"");
+        }
+
+        @Test
+        @DisplayName("should report rules checked after parsing, which javac rejects only when compiling")
+        void shouldReportPostParseProblemsJavacParses() {
+            String source = """
+                    public class Main {
+                        public static void main(String[] args) {
+                            int x = 1;
+                            5 = x;
+                        }
+                    }
+                    private class Helper {}
+                    """;
+            assertThatThrownBy(() -> CompilationHelper.parseSources(source, Optional.of(Path.of("Main.java"))))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SyntaxDiagnostics.ANALYSIS_FAILED
+                            + "Main.java:4:9: error: Illegal left hand side of an assignment.\n"
+                            + "Main.java:7:1: error: 'private' is not allowed here.");
         }
 
         @Test

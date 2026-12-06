@@ -269,6 +269,12 @@ See [program requirements](../guides/tracing.md#program-requirements) for public
 and entry-method selection, and [multiple-file input](../guides/tracing.md#submit-multiple-files)
 for the bundle syntax and file-relative line numbering.
 
+`trace` and `list-breakpoints` report syntax errors in submitted source as javac
+reports them, naming an undelimited `--input` file by the path as given and bundle
+files by their delimiter paths. Source that javac's parser accepts but source
+analysis rejects fails with located parser messages; see
+[syntax-error diagnostics](../BOUNDED_TRACING.md#syntax-error-diagnostics).
+
 Under default `TRUSTED` inspection, ordinary and envelope CLI tracing can discover
 neighboring sources for a packaged entry file. `list-breakpoints` also uses this
 neighboring-source discovery:

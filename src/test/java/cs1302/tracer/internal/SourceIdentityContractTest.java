@@ -114,8 +114,8 @@ class SourceIdentityContractTest {
             System.setErr(previous);
         }
         assertThat(exit).hasValue(1);
-        assertThat(errors.toString(StandardCharsets.UTF_8)).contains("Parsing failed")
-                .doesNotContain("Class-path entry is not a directory");
+        assertThat(errors.toString(StandardCharsets.UTF_8)).contains(CompilationHelper.COMPILATION_FAILED + input
+                + ":1: error: ").doesNotContain("Class-path entry is not a directory");
     }
 
 }

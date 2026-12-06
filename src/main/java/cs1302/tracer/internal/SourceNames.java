@@ -24,15 +24,18 @@ public final class SourceNames {
      * A fresh parser uses the same language level as source preparation. Parsed nodes are not retained.
      *
      * @param source One file's Java source text, without bundle delimiters.
+     * @param identifier Description of the input, such as its file path, that names it in parse problems.
      * @return The inferred path with forward slashes and a {@code .java} suffix.
-     * @throws IllegalArgumentException If the source cannot be parsed or its filename is ambiguous.
+     * @throws IllegalArgumentException If the source cannot be parsed or its filename is ambiguous. Parse
+     *     problems follow the message prefix one per line, as {@code identifier:line:column: error: message}.
      */
-    public static String inferPath(String source) {
+    public static String inferPath(String source, String identifier) {
         JavaParser parser = new JavaParser(new ParserConfiguration()
                 .setLanguageLevel(ParserConfiguration.LanguageLevel.CURRENT));
         ParseResult<CompilationUnit> parsed = parser.parse(source);
         if (!parsed.isSuccessful()) {
-            throw new IllegalArgumentException("Cannot infer source path: " + parsed.getProblems());
+            throw new IllegalArgumentException("Cannot infer source path:\n"
+                    + SyntaxDiagnostics.describe(identifier, parsed.getProblems()));
         } // if
         CompilationUnit unit = parsed.getResult().orElseThrow();
         List<TypeDeclaration<?>> publicTypes = publicTypes(unit);

@@ -219,12 +219,13 @@ public class App {
         } // readInputFile
 
         /**
-         * Returns the optional absolute Path to the input file.
+         * Returns the input file's path as given on the command line, which parse failures report.
+         * Source-root discovery resolves it against the working directory.
          *
          * @return Optional containing the input Path.
          */
         protected Optional<Path> getInputPath() {
-            return input != null ? Optional.of(input.toPath().toAbsolutePath()) : Optional.empty();
+            return input != null ? Optional.of(input.toPath()) : Optional.empty();
         } // getInputPath
 
         /**
@@ -561,7 +562,7 @@ public class App {
             String source = readInputFile();
 
             try {
-                CompilationHelper.ParsedSources parsed = CompilationHelper.parseSources(source);
+                CompilationHelper.ParsedSources parsed = CompilationHelper.parseSources(source, getInputPath());
                 try (SourcePreparation prepared = SourcePreparation.prepareParsed(parsed, getInputPath(),
                         SourcePreparation.Discovery.NEIGHBORS, dependencies.resolve())) {
                     CompilationResult compilationResult = prepared.compilation();

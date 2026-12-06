@@ -47,8 +47,9 @@ its process management is outside the tracing Java API.</p>
 <h2>Requirements and resource ownership</h2>
 <p>Use a full JDK 21 or later and the tracer's runtime dependencies. The regular library JAR
 requires those dependencies on the application class path. Submitted language features depend on the
-active JDK and parser support. Java tracing calls use the running JDK and do not run the CLI's
-{@code JAVA_HOME}/{@code PATH} preflight.</p>
+active JDK and parser support: syntax errors are reported as javac reports them, while source that javac's
+parser accepts but the tracer's parser rejects fails preparation with located parser messages. Java
+tracing calls use the running JDK and do not run the CLI's {@code JAVA_HOME}/{@code PATH} preflight.</p>
 <p>{@link cs1302.tracer.api.SourceBundle} owns captured source text independently of the original files.
 {@link cs1302.tracer.api.TraceClassPath} records dependency selections without opening files;
 borrowed dependencies must remain available and unchanged until tracing or discovery returns.

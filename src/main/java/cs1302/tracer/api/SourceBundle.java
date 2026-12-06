@@ -371,7 +371,7 @@ public final class SourceBundle {
             validateEncoding(source, identifier);
             String path;
             try {
-                path = SourceNames.inferPath(source);
+                path = SourceNames.inferPath(source, identifier);
             } catch (IllegalArgumentException failure) {
                 rejectDelimiters(source, identifier);
                 throw failure;
