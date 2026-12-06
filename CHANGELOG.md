@@ -204,13 +204,24 @@ None so far.
   steps are captured as if the program had loaded it. Another thread's event is
   handled right after the step whose capture made the call, as if the thread had
   reached it then. The call might need that paused thread, for example to enter a
-  monitor the thread holds, and the tracer cannot tell whether it does, so once a
-  call has run for half a second with a thread paused, the tracer lets the thread
-  go on. That thread's events during the call, and other threads' events during
-  the rest of the call, are then not captured: their steps are missing, input read
-  in them is missing from later `stdinConsumed` and `stdinOffset` values, and the
-  result's diagnostics say that events were released. Such a trace previously
-  stopped with `timeout`. A guest exit during a call still ends the job as
+  monitor the thread holds, and the tracer cannot tell whether it does. The thread
+  stays paused while the calling thread keeps running or raising events of its
+  own, however slowly the machine runs. Once the calling thread has been blocked,
+  waiting, or sleeping for half a second, or, while a thread is paused, the call
+  has raised 10,000 events of its own or run for five seconds without raising
+  one, as a call that spins until the paused thread acts does, the tracer lets
+  the paused threads go on. Their events
+  during the call, and other threads' events during the rest of the call, are then
+  not captured: their steps are missing, input read in them is missing from later
+  `stdinConsumed` and `stdinOffset` values, and the result's diagnostics say that
+  events were released. Such a trace previously stopped with `timeout`. The event
+  count does not depend on the machine's speed or load, but a call that waits half
+  a second for a slow thread it does not need, or runs five seconds without
+  events of its own, can still drop steps, so such traces can differ between
+  runs. The exit
+  of `main` and a reusable guest's job-completion sentinel are never released: a
+  call running when `main` returns keeps the final state, and a reusable guest
+  ends the job only after the call. A guest exit during a call still ends the job as
   `guest_exit` with the snapshot being captured. A call still ends at the deadline
   when its code never returns on its own, or when it flushes `System.out` or
   `System.err` while the capture has paused another thread that holds the stream's
@@ -219,8 +230,12 @@ None so far.
   thread running; other threads previously ran during these calls too. In a
   multithreaded program, other threads therefore advance less while a step is
   captured, and timing-dependent values and output can differ. Collection
-  `toArray` inspection still pauses breakpoint, method-exit, and exception
-  requests, now only to save a debugger round trip per event. This applies to the
+  `toArray` inspection no longer disables breakpoint, method-exit, and exception
+  requests while it runs. Other threads run during the call, so in a
+  multithreaded program their selected breakpoints, chronological steps, uncaught
+  exceptions, and observed input reads during it were previously missing from the
+  trace without a diagnostic; they are now captured after the call. Reads that
+  trusted inspection's own calls make are still not observed. This applies to the
   CLI and to Java API and batch jobs on dedicated and reusable guests, in
   final-state, selected-breakpoint, and chronological capture, and to both
   formats. Field-only inspection and multithread capture make no guest calls and

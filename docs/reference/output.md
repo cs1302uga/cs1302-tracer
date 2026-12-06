@@ -120,12 +120,15 @@ behind them; of the direct stream reads, only `System.in.read(byte[])` advances 
 operating-system read or every custom reader's buffering. Each job starts with a
 fresh cursor. See [input as a consumption cursor](../explanation/trace-model.md#input-is-a-consumption-cursor).
 
-Input observation is paused while trusted collection inspection invokes `toArray()`.
-Reads made by that accessor are not recorded, including calls to the supported
-reader methods above. They still consume guest input, so `stdinConsumed` and
-`stdinOffset` can lag behind. Later observed reads do not reliably reconstruct the
-skipped reads, especially when input values repeat. Reader observation resumes
-after the accessor finishes. `FIELDS` avoids these collection accessor calls.
+Reads made by trusted inspection's own guest calls, such as a collection's
+`toArray()` or a map's `entrySet()` and entry accessors, are not recorded,
+including calls to the supported reader methods above. They still consume guest
+input, so `stdinConsumed` and `stdinOffset` can lag behind. Later observed reads
+do not reliably reconstruct the skipped reads, especially when input values
+repeat. Reads that other threads make while such a call runs are observed, unless
+the call releases those threads as the
+[blocked-call explanation](../explanation/inspection-policies.md#a-blocked-call-ends-at-the-tracing-deadline)
+describes. `FIELDS` avoids these accessor calls.
 
 Snapshot `stdout` and `stderr` contain cumulative captured output. Chronological
 snapshots record progress; after execution, the final snapshot receives trailing

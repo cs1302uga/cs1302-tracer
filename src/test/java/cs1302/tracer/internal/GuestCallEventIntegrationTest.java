@@ -32,13 +32,15 @@ import picocli.CommandLine;
 
 /**
  * Real-guest tests for events that other threads raise while a trusted inspection call runs (issue #96), and for
- * calls that fail, contend for monitors, or outlive the guest. Each program captures {@code main} at line A while a
- * worker thread is about to hit a selected breakpoint, throw, hold a monitor, or exit the guest; the capture's guest
- * call ({@code entrySet} of a submitted map, or a synchronized wrapper's accessor) runs while the worker does so.
- * Every run is checked on a dedicated guest through the CLI command, on a persistent guest through {@link Tracer}, and
- * on one reused {@link BatchTracer} guest, and is compared with field-only inspection, which makes no guest calls and
- * so shows what the event loop does with the same events between captures. Every run uses a finite deadline, so a
- * stalled call fails the test as {@code stopped}/{@code timeout} instead of hanging it.
+ * calls that fail, contend for monitors, or outlive the guest or the job. Most programs capture {@code main} at line A
+ * while a worker thread is about to hit a selected breakpoint, throw, hold a monitor, or exit the guest; the capture's
+ * guest call ({@code entrySet} or {@code toArray} of a collection, or a synchronized wrapper's accessor) runs while the
+ * worker does so. Each case runs on a dedicated guest through the CLI command and on a persistent guest through
+ * {@link Tracer}, except where its comment names the paths it needs, and {@link #consecutiveJobsOnAReusedGuest} runs
+ * most cases again as consecutive jobs on one reused {@link BatchTracer} guest. Where field-only inspection, which
+ * makes no guest calls, captures the same events between captures, a case compares the trusted steps with it. Every
+ * run uses a finite deadline, so a stalled call fails the test as {@code stopped}/{@code timeout} instead of hanging
+ * it.
  */
 @Timeout(400)
 class GuestCallEventIntegrationTest {
@@ -87,7 +89,8 @@ class GuestCallEventIntegrationTest {
     /**
      * As {@link #FOREIGN_BREAKPOINT}, but the released worker throws an uncaught exception at W. Its handler prints
      * nothing: the default handler holds {@code System.err}'s lock while it prints the stack trace, and a capture of
-     * main that suspends the worker there cannot flush {@code System.err}, with or without this change.
+     * main that suspends the worker there cannot flush {@code System.err}, whether or not the tracer takes events
+     * during guest calls.
      */
     private static final String FOREIGN_EXCEPTION = """
             import java.util.AbstractMap;
@@ -124,7 +127,8 @@ class GuestCallEventIntegrationTest {
 
     /**
      * The worker holds {@code box}'s monitor when it hits W, and the capture's {@code entrySet} needs that monitor:
-     * the call can finish only if the worker leaves W, which is the case the hold limit releases.
+     * the call can finish only if the worker leaves W, and the call's thread, blocked on the monitor, shows no
+     * progress, which is the case the stall limit releases.
      */
     private static final String HELD_MONITOR = """
             import java.util.AbstractMap;
@@ -197,6 +201,88 @@ class GuestCallEventIntegrationTest {
                         Thread.onSpinWait(); // SPIN
                     }
                     return Set.of();
+                }
+            }
+            """;
+
+    /**
+     * As {@link #FOREIGN_BREAKPOINT}, but the capture's {@code entrySet} runs a busy loop, raising no events, for three
+     * times the stall limit while the worker is held at W. The call's thread keeps running, so the worker stays held
+     * however slowly the guest runs; the call ends well before the hold limit, which bounds a stretch without events.
+     */
+    private static final String BUSY_CALL = FOREIGN_BREAKPOINT.replace(
+            "try { Thread.sleep(100); } catch (InterruptedException e) { }",
+            "long end = System.nanoTime() + 1_500_000_000L; while (System.nanoTime() < end) { }");
+
+    /**
+     * A worker's capture at W calls a submitted map's {@code entrySet}, which sleeps, ignoring interrupts, for three
+     * times the stall limit, so the call stalls and releases held threads. Meanwhile {@code main} returns.
+     */
+    private static final String MAIN_RETURNS_DURING_CALL = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            public class Main {
+                public static void main(String[] args) throws Exception {
+                    Thread worker = new Thread(() -> {
+                        Sleepy sleepy = new Sleepy();
+                        int w = 2; // W
+                        System.out.println(w);
+                    });
+                    worker.start();
+                    Thread.sleep(100);
+                    System.out.println("main");
+                }
+            }
+            class Sleepy extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    long end = System.nanoTime() + 1_500_000_000L;
+                    while (System.nanoTime() < end) {
+                        try { Thread.sleep(50); } catch (InterruptedException e) { }
+                    }
+                    return Set.of();
+                }
+            }
+            """;
+
+    /**
+     * As {@link #MAIN_RETURNS_DURING_CALL}, but the worker reaches W only when a reusable guest's harness interrupts it
+     * after {@code main} returns. The harness joins the worker, which the capture's call keeps busy, for 250 ms, then
+     * marks the guest for replacement and reaches its job-completion sentinel while the call still runs.
+     */
+    private static final String JOB_ENDS_DURING_CALL = MAIN_RETURNS_DURING_CALL.replace(
+            "Sleepy sleepy = new Sleepy();",
+            "try { Thread.sleep(10_000); } catch (InterruptedException e) { } Sleepy sleepy = new Sleepy();")
+            .replace("Thread.sleep(100);", "");
+
+    /**
+     * Three workers step through W while {@code main}'s captures at A inspect its list with {@code toArray}, which lets
+     * them run. Field-only inspection captures every hit of A and W.
+     */
+    private static final String STEPS_DURING_TO_ARRAY = """
+            import java.util.ArrayList;
+            import java.util.List;
+            public class Main {
+                static void work() {
+                    for (int i = 0; i < 15; i++) {
+                        int w = i; // W
+                    }
+                }
+                public static void main(String[] args) throws Exception {
+                    List<Thread> workers = new ArrayList<>();
+                    for (int t = 0; t < 3; t++) {
+                        Thread worker = new Thread(Main::work);
+                        workers.add(worker);
+                        worker.start();
+                    }
+                    List<String> mine = new ArrayList<>();
+                    for (int i = 0; i < 10; i++) {
+                        mine.add("m" + i); // A
+                    }
+                    for (Thread worker : workers) {
+                        worker.join();
+                    }
+                    System.out.println(mine.size());
                 }
             }
             """;
@@ -573,9 +659,9 @@ class GuestCallEventIntegrationTest {
 
     /**
      * The worker hits W while it holds the monitor the capture's call needs. Holding the worker would block the call
-     * until the deadline, so once the call has waited past the hold limit the worker is released: the trace completes,
-     * and W, whose event was released during the call, is not captured. Field-only inspection makes no call and
-     * captures W.
+     * until the deadline, so once the call has been blocked for the stall limit the worker is released: the trace
+     * completes, and W, whose event was released during the call, is not captured. Field-only inspection makes no call
+     * and captures W.
      */
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
@@ -595,14 +681,15 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
-     * The call needs the held worker, and the call's own breakpoints in the spin loop raise events continuously. The
-     * helper checks the hold limit after each set it handles, so those events cannot postpone the release: the trace
-     * completes instead of spinning until the deadline, and reports the dropped step W. The step at LOOP is main's
-     * own {@code size} call after the worker finishes; the spin loop's steps during the call are not captured.
+     * The call needs the held worker and spins, raising events on its own breakpoints continuously, so it never
+     * stalls; the event limit releases the worker, and the trace completes instead of spinning until the deadline. It
+     * reports the dropped step W. The step at LOOP is main's own {@code size} call after the worker finishes; the spin
+     * loop's steps during the call are not captured. This checks only that the release happens before the deadline;
+     * {@code GuestInvocationTest} checks, with a fake clock, how the call's own events count toward the limits.
      */
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
-    void aCallsOwnEventsCannotPostponeTheRelease(TraceFormat format) throws Exception {
+    void aCallSpinningOnAHeldThreadIsReleasedAtTheEventLimit(TraceFormat format) throws Exception {
         String source = SPIN_UNTIL_RELEASED;
         List<String> breakpoints = List.of(lineOf(source, "// A"), lineOf(source, "// W"), lineOf(source, "// LOOP"),
                 lineOf(source, "// SPIN"));
@@ -615,8 +702,100 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
+     * The worker hits W while the capture's call runs a busy loop for three times the stall limit. The call's thread
+     * keeps running, so the worker is not released: its step is captured after A, as field-only inspection captures
+     * it, and nothing is dropped.
+     */
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aCallThatKeepsRunningKeepsTheHeldThreadsStep(TraceFormat format) throws Exception {
+        String source = BUSY_CALL;
+        List<String> breakpoints = aAndW(source);
+        List<Integer> expected = List.of(line(source, "// A"), line(source, "// W"));
+        for (Run run : List.of(cli("busy", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("busy", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("busy", source, format, InspectionPolicy.FIELDS, breakpoints))) {
+            run.assertCompleted("2" + NL + "1" + NL);
+            assertThat(run.lines()).as(run.label()).isEqualTo(expected);
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
+     * Other threads keep running while a capture's {@code toArray} runs, and every request stays enabled, so each
+     * breakpoint they reach then is captured after the call: the trace has every hit of A and W that field-only
+     * inspection captures, on every path.
+     */
+    @Test
+    void stepsOtherThreadsTakeDuringToArrayAreCaptured() throws Exception {
+        String source = STEPS_DURING_TO_ARRAY;
+        List<String> breakpoints = List.of(lineOf(source, "// A"), lineOf(source, "// W"));
+        int a = line(source, "// A");
+        int w = line(source, "// W");
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("toArray", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("toArray", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("toArray", source, format, InspectionPolicy.FIELDS, breakpoints)));
+        runs.addAll(batch(List.of(job("toArray", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                job("toArray again", source, format, InspectionPolicy.TRUSTED, breakpoints))));
+        for (Run run : runs) {
+            run.assertCompleted("10" + NL);
+            assertThat(run.lines()).as(run.label()).filteredOn(line -> line == a).hasSize(10);
+            assertThat(run.lines()).as(run.label()).filteredOn(line -> line == w).hasSize(45);
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
+     * {@code main} returns while a worker's capture waits for a call that stalls. The exit of {@code main} is kept, not
+     * released with the other held threads, so the final state is captured after the call and a reusable guest ends the
+     * job only then, when the worker can finish: the job completes on every path, as it does with field-only
+     * inspection, and nothing is dropped. Field-only capture is quick, so its worker prints before {@code main}.
+     */
+    @Test
+    void mainReturningDuringACallIsHandledAfterTheCall() throws Exception {
+        String source = MAIN_RETURNS_DURING_CALL;
+        List<String> breakpoints = List.of(lineOf(source, "// W"));
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("main returns", source, format, InspectionPolicy.TRUSTED,
+                breakpoints), api("main returns", source, format, InspectionPolicy.TRUSTED, breakpoints)));
+        runs.addAll(batch(List.of(job("main returns", source, format, InspectionPolicy.TRUSTED, breakpoints))));
+        Run fields = api("main returns", source, format, InspectionPolicy.FIELDS, breakpoints);
+        fields.assertCompleted("2" + NL + "main" + NL);
+        runs.add(fields);
+        for (Run run : runs) {
+            assertThat(run.complete()).as(run.raw()).isTrue();
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// W"));
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
+     * On a reused guest, the harness reaches its job-completion sentinel while a worker's capture still waits for a
+     * call that stalls. The sentinel is kept, not dropped when the call releases held threads, so the loop ends the
+     * job there. The capture's call kept the worker running past the harness's 250 ms join, so the guest is replaced
+     * and the job reports {@code guest_exit}, as any job whose threads outlive that join does; W is captured, and the
+     * next job runs on the replacement guest.
+     */
+    @Test
+    void theJobCompletionSentinelIsKeptDuringACall() throws Exception {
+        String source = JOB_ENDS_DURING_CALL;
+        List<String> breakpoints = List.of(lineOf(source, "// W"));
+        List<Run> runs = batch(List.of(job("ends", source, TraceFormat.MODERN, InspectionPolicy.TRUSTED, breakpoints),
+                job("next", FOREIGN_BREAKPOINT, TraceFormat.MODERN, InspectionPolicy.TRUSTED,
+                        aAndW(FOREIGN_BREAKPOINT))));
+        Run ended = runs.get(0);
+        assertThat(ended.stopReason()).as(ended.raw()).isEqualTo("guest_exit");
+        assertThat(ended.lines()).as(ended.label()).containsExactly(line(source, "// W"));
+        assertThat(ended.raw()).as("the sentinel is not dropped").doesNotContain(DROPPED);
+        runs.get(1).assertCompleted("2" + NL + "1" + NL);
+        assertThat(runs.get(1).lines()).as(runs.get(1).label()).containsExactly(line(FOREIGN_BREAKPOINT, "// A"),
+                line(FOREIGN_BREAKPOINT, "// W"));
+    }
+
+    /**
      * The guest exits while the capture at A waits for a call. The call returns, the capture keeps its snapshot, and
-     * the job ends as a guest exit, as it does with field-only inspection and on origin/main. Only the dedicated guest
+     * the job ends as a guest exit, as it does with field-only inspection. Only the dedicated guest
      * waits for the guest process to end before it reports, so only its result is sure to carry the exit code; a
      * persistent guest's result carries it when the process has already ended.
      */

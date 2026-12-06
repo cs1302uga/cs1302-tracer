@@ -36,7 +36,8 @@ loaders, modules, and module layers without fields, so it does not traverse the 
 <p>Trusted set inspection invokes {@code toArray()} and preserves the returned element order and references.
 Unmodifiable set views retain their wrapper identities and reflect backing changes in later snapshots.
 A guest exception or null array result uses the ordinary fallback for the inspected object.
-These collection calls pause reader observation; input they consume can be absent from the logical input cursor.
+Reads that these collection calls make are not observed; input they consume can be absent from the logical input
+cursor.
 Field-only and multithread capture inspect raw storage without these collection calls.</p>
 
 <p>The separate Maven launcher plugin resolves this library and starts

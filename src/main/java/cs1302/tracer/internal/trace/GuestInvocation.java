@@ -72,17 +72,22 @@ import java.util.function.Predicate;
  * event it raises, and each poll, every {@value #POLL_MILLIS} ms, that finds it {@linkplain
  * ThreadReference#THREAD_STATUS_RUNNING running}, shows that the call is progressing. A call that has shown no progress
  * for {@value #STALL_LIMIT_MILLIS} ms, because its thread is blocked, waiting, or sleeping, is taken to be waiting for
- * a held thread; a call that keeps progressing can still be spinning until a held thread acts, so threads held for
- * {@value #HOLD_LIMIT_MILLIS} ms are released however the call progresses. Either way the helper releases every held
- * thread, whether or not the call needs it: a held class-prepare set is admitted and resumed, and every other held set
- * is dropped without a snapshot, input observation, or exception record, as is any other thread's suspending set for
- * the rest of that call. Their threads have moved on, so the loop could no longer capture the state that the events
- * reported. The helper checks after each set it handles as well as at each poll, so a call whose own thread raises
- * events continuously cannot postpone the release past the hold limit. When the call ends, the event-loop thread tells
- * its trace session that sets were dropped, and the session adds a diagnostic to the result. A set that the loop
- * {@linkplain #open(VirtualMachine, ClassPrepareHandler, Predicate) keeps}, such as a reusable guest's job-completion
- * sentinel, is held like any other until the loop settles, but is never released or dropped: the loop needs it to end
- * the job, and its thread runs no code that a call can need.
+ * a held thread. A call that keeps progressing can still be spinning until a held thread acts, so the helper also
+ * releases held threads once the call has raised {@value #EVENT_LIMIT} events of its own since it first held one, or
+ * has run for {@value #HOLD_LIMIT_MILLIS} ms without raising one. The event limit depends only on the code the call
+ * runs, not on how fast the guest runs it, so how long a call whose progress shows in its own events keeps held threads
+ * does not depend on the machine's speed or load; only a stall, or a stretch of code that raises no events, is measured
+ * in time. Either way the helper releases every held thread, whether or not the call needs it: a held class-prepare set
+ * is admitted and resumed, and every other held set is dropped without a snapshot, input observation, or exception
+ * record, as is any other thread's suspending set for the rest of that call. Their threads have moved on, so the loop
+ * could no longer capture the state that the events reported. The helper checks after each set it handles as well as at
+ * each poll. When the call ends, the event-loop thread tells its trace session that sets were dropped, and the session
+ * adds a diagnostic to the result. A set that the loop {@linkplain #open(VirtualMachine, ClassPrepareHandler,
+ * Predicate) keeps}, the exit of the job's main method or a reusable guest's job-completion sentinel, is held like any
+ * other until the loop settles, but is never released or dropped, and does not start the limits: the loop needs it to
+ * capture the final state or end the job, and its thread has finished the job's code. Only a call that needs the main
+ * thread after its main method returns, such as one that enters the class monitor of a {@code synchronized} main
+ * method, can wait for such a set until the deadline.
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
@@ -100,8 +105,11 @@ final class GuestInvocation {
     /** How long a call may show no progress, in milliseconds, before threads held at deferred events are released. */
     static final long STALL_LIMIT_MILLIS = 500;
 
-    /** How long threads may be held during one call, in milliseconds, before they are released. */
+    /** How long a call may run without raising an event of its own, in milliseconds, while threads are held. */
     static final long HOLD_LIMIT_MILLIS = 5_000;
+
+    /** How many events of its own a call may raise while threads are held before they are released. */
+    static final int EVENT_LIMIT = 10_000;
 
     /** How often, in milliseconds, the helper checks a call's progress while threads are held. */
     static final long POLL_MILLIS = 50;
@@ -155,17 +163,6 @@ final class GuestInvocation {
                 InvocationException;
 
     } // Call
-
-    /**
-     * Opens a scope on the calling event-loop thread for the guest calls its captures make.
-     *
-     * @param vm Guest whose events the loop takes.
-     * @param handler The loop's class-prepare handling.
-     * @return Scope to close when the loop ends.
-     */
-    static Scope open(VirtualMachine vm, ClassPrepareHandler handler) {
-        return open(vm, handler, set -> false);
-    } // open
 
     /**
      * Opens a scope on the calling event-loop thread for the guest calls its captures make, keeping the sets that the
@@ -377,7 +374,8 @@ final class GuestInvocation {
         private boolean calling;
         private ThreadReference invoking;
         private boolean holding;
-        private long heldSince;
+        private long eventAt;
+        private int events;
         private long progressAt;
         private boolean releasing;
         private boolean disconnected;
@@ -476,8 +474,7 @@ final class GuestInvocation {
                         waiting.hold();
                     } // if
                     if (waiting.held && !holding && !kept.test(waiting.set)) {
-                        holding = true;
-                        heldSince = progressAt;
+                        startHolding(progressAt);
                         helper.interrupt();
                     } // if
                 } // for
@@ -778,6 +775,8 @@ final class GuestInvocation {
                 deferred.add(new Deferred(set, thread));
             } else if (thread.equals(invoking)) {
                 progressAt = clock.getAsLong();
+                eventAt = progressAt;
+                events++;
                 handleInternally(set);
             } else if (classPrepare(set)) {
                 handleInternally(set);
@@ -791,8 +790,7 @@ final class GuestInvocation {
                 waiting.hold();
                 deferred.add(waiting);
                 if (!holding && !kept.test(set)) {
-                    holding = true;
-                    heldSince = clock.getAsLong();
+                    startHolding(clock.getAsLong());
                 } // if
             } // if
         } // dispatch
@@ -831,15 +829,27 @@ final class GuestInvocation {
         } // admit
 
         /**
-         * Releases every held thread that the loop does not keep once the running call has stalled for the stall limit
-         * or held threads for the hold limit.
+         * Starts measuring the limits for the threads held during the running call.
+         *
+         * @param now Current time in nanoseconds.
+         */
+        private void startHolding(long now) {
+            holding = true;
+            eventAt = now;
+            events = 0;
+        } // startHolding
+
+        /**
+         * Releases every held thread that the loop does not keep once the running call has stalled for the stall limit,
+         * raised the event limit's number of its own events, or run for the hold limit without raising one.
          */
         private void releaseIfDue() {
             if (!calling || !holding) {
                 return;
             } // if
             long now = clock.getAsLong();
-            if (now - heldSince < TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS) && !stalled(now)) {
+            if (events < EVENT_LIMIT && now - eventAt < TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS)
+                    && !stalled(now)) {
                 return;
             } // if
             holding = false;

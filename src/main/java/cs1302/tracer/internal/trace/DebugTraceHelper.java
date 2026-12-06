@@ -315,7 +315,7 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses));
+                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()));
         try {
             processBreakpointEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis, snapshots,
                     loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation);
@@ -536,6 +536,25 @@ public class DebugTraceHelper {
         return !method.isPrivate() && method.name().equals("main")
                 && (method.signature().equals(mainJniSignature) || method.signature().equals(noArgJniSignature));
     } // isMainMethodExit
+
+    /**
+     * Returns true for a set that reports the exit of the job's main method. Event loops keep this set when another
+     * thread's guest call raises it: the loop captures the program's final state there, and a reusable guest's job
+     * ends only after the loop resumes it, so the job's threads are not judged to linger while a call keeps one busy.
+     *
+     * @param set Event set.
+     * @param mainClass Binary name of the job's main class.
+     * @return Whether the set holds the exit of a main method declared by the main class.
+     */
+    static boolean exitsMain(EventSet set, String mainClass) {
+        for (Event event : set) {
+            if (event instanceof MethodExitEvent exit && isMainMethodExit(exit.method())
+                    && exit.method().declaringType().name().equals(mainClass)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // exitsMain
 
     /**
      * Cleans up and disposes the JDI VirtualMachine safely.
@@ -941,7 +960,7 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses));
+                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()));
         try {
             processChronologicalEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis,
                     chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.jdi.AbsentInformationException;
+import com.sun.jdi.Location;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
@@ -16,6 +17,7 @@ import com.sun.jdi.event.ClassPrepareEvent;
 import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventQueue;
 import com.sun.jdi.event.EventSet;
+import com.sun.jdi.event.MethodExitEvent;
 import com.sun.jdi.event.ThreadStartEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
@@ -148,6 +150,15 @@ class GuestInvocationTest {
             await("a check of the limits", () -> reads.get() >= before + 2);
         }
 
+        /**
+         * Offers a suspending set of another thread during a call and waits until the helper has held it, so a later
+         * move of the clock cannot change when the hold began.
+         */
+        void hold(Sent sent) throws InterruptedException {
+            deliver(sent);
+            checked();
+        }
+
         /** Disconnects the guest: removals fail from now on. */
         void disconnect() {
             queue.add(gone);
@@ -238,6 +249,22 @@ class GuestInvocationTest {
                 : null);
     }
 
+    private static BreakpointEvent breakpointAt(GuestThread thread, Location location) {
+        return fake(BreakpointEvent.class, "breakpoint", (name, arguments) -> switch (name) {
+        case "thread" -> thread.reference;
+        case "location" -> location;
+        default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private static MethodExitEvent exit(GuestThread thread, Method method) {
+        return fake(MethodExitEvent.class, "exit", (name, arguments) -> switch (name) {
+        case "thread" -> thread.reference;
+        case "method" -> method;
+        default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
     private static ClassPrepareEvent prepare(GuestThread thread) {
         return fake(ClassPrepareEvent.class, "prepare", (name, arguments) -> name.equals("thread") ? thread.reference
                 : null);
@@ -283,6 +310,7 @@ class GuestInvocationTest {
         case "name" -> name;
         case "signature" -> signature;
         case "declaringType" -> type;
+        case "isPrivate" -> false;
         default -> throw new UnsupportedOperationException(method);
         });
     }
@@ -310,7 +338,7 @@ class GuestInvocationTest {
         Method intValue = method("java.lang.Integer", "intValue", "()I");
         assertThat(GuestInvocation.invoke(receiver(guest, options), null, intValue, List.of(), 0)).isSameAs(RESULT);
         assertThat(GuestInvocation.nextDeferred(guest.vm)).isNull();
-        GuestInvocation.Scope scope = GuestInvocation.open(other.vm, IGNORE);
+        GuestInvocation.Scope scope = GuestInvocation.open(other.vm, IGNORE, set -> false);
         try {
             GuestInvocation.invoke(receiver(guest, options), null, intValue, List.of(), 0);
             assertThat(GuestInvocation.nextDeferred(guest.vm)).isNull();
@@ -340,7 +368,7 @@ class GuestInvocationTest {
     void platformAccessorsRunSingleThreadedAndOtherCallsKeepTheirOptions() throws Exception {
         Guest guest = new Guest();
         List<Integer> options = new ArrayList<>();
-        GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE);
+        GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE, set -> false);
         try {
             GuestInvocation.invoke(receiver(guest, options), null, method("java.lang.Enum", "hashCode", "()I"),
                     List.of(), 0);
@@ -358,8 +386,8 @@ class GuestInvocationTest {
         Guest inner = new Guest();
         List<Integer> options = new ArrayList<>();
         Method intValue = method("java.lang.Integer", "intValue", "()I");
-        GuestInvocation.Scope first = GuestInvocation.open(outer.vm, IGNORE);
-        GuestInvocation.open(inner.vm, IGNORE).close();
+        GuestInvocation.Scope first = GuestInvocation.open(outer.vm, IGNORE, set -> false);
+        GuestInvocation.open(inner.vm, IGNORE, set -> false).close();
         GuestInvocation.invoke(receiver(outer, options), null, intValue, List.of(), 0);
         first.close();
         GuestInvocation.invoke(receiver(outer, options), null, intValue, List.of(), 0);
@@ -610,25 +638,33 @@ class GuestInvocationTest {
     }
 
     /**
-     * The invoking thread's own sets keep arriving after the hold limit has passed, so the helper never finds the
-     * queue idle; it checks the limit after each set it handles, so the held thread is still released. The sets show
-     * progress, which postpones only the stall limit.
+     * The invoking thread's own sets show that the call progresses, so they restart the hold limit, which bounds only
+     * a stretch without them; however slowly they arrive, the event limit, which counts them, releases the held thread
+     * once the call has raised that many while holding it. The helper counts each set as it handles it, so sets that
+     * never let the queue go idle cannot postpone the release.
      */
     @Test
-    void theCallsOwnSetsCannotPostponeTheRelease() throws Exception {
+    void theCallsOwnSetsRestartTheHoldLimitAndCountTowardTheEventLimit() throws Exception {
         Guest guest = new Guest();
         GuestThread main = new GuestThread("main");
         GuestThread worker = new GuestThread("worker");
         Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        long limit = GuestInvocation.HOLD_LIMIT_MILLIS;
         try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
-                guest.deliver(held);
-                guest.at(GuestInvocation.HOLD_LIMIT_MILLIS);
-                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                while (worker.resumes.get() == 0 && System.nanoTime() < end) {
+                guest.hold(held);
+                guest.at(limit - 1);
+                guest.deliver(set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main)));
+                guest.at(2 * limit - 2);
+                guest.checked();
+                assertThat(worker.resumes).as("the call's own set restarted the hold limit").hasValue(0);
+                for (int i = 2; i < GuestInvocation.EVENT_LIMIT; i++) {
                     guest.deliver(set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main)));
-                } // while
-                assertThat(worker.resumes).as("released while the call's own sets kept arriving").hasValue(1);
+                } // for
+                guest.checked();
+                assertThat(worker.resumes).as("held below the event limit").hasValue(0);
+                guest.deliver(set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main)));
+                await("the release at the event limit", () -> worker.resumes.get() == 1);
             });
             assertThat(drainDeferred(guest.vm)).isEmpty();
         } // try
@@ -643,7 +679,7 @@ class GuestInvocationTest {
         Sent second = set(guest, "second", EventRequest.SUSPEND_ALL, breakpoint(worker));
         try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
-                guest.deliver(first);
+                guest.hold(first);
                 guest.at(GuestInvocation.HOLD_LIMIT_MILLIS / 2);
                 guest.deliver(second);
                 guest.checked();
@@ -668,7 +704,7 @@ class GuestInvocationTest {
         Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
         try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
-                guest.deliver(held);
+                guest.hold(held);
                 guest.at(GuestInvocation.STALL_LIMIT_MILLIS - 1);
                 guest.checked();
                 assertThat(worker.resumes).as("held while the stall is short").hasValue(0);
@@ -694,7 +730,7 @@ class GuestInvocationTest {
         long stall = GuestInvocation.STALL_LIMIT_MILLIS;
         try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
-                guest.deliver(held);
+                guest.hold(held);
                 guest.at(2 * stall);
                 guest.checked();
                 assertThat(worker.resumes).as("held while the call runs").hasValue(0);
@@ -722,7 +758,7 @@ class GuestInvocationTest {
         Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
         try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
             call(scope, main, () -> {
-                guest.deliver(held);
+                guest.hold(held);
                 guest.at(2 * GuestInvocation.STALL_LIMIT_MILLIS);
                 guest.checked();
                 assertThat(worker.resumes).as("held").hasValue(0);
@@ -737,7 +773,7 @@ class GuestInvocationTest {
         Sent stranded = set(gone, "stranded", EventRequest.SUSPEND_ALL, breakpoint(stuck));
         try (GuestInvocation.Scope scope = gone.open(IGNORE)) {
             assertThat(call(scope, caller, () -> {
-                gone.deliver(stranded);
+                gone.hold(stranded);
                 gone.at(GuestInvocation.STALL_LIMIT_MILLIS);
                 await("the status read", () -> caller.statusReads.get() == 1);
             })).isSameAs(RESULT);
@@ -786,6 +822,30 @@ class GuestInvocationTest {
         } // try
     }
 
+    /** The loops keep the exit of the job's main method and, on a reusable guest, the job-completion sentinel. */
+    @Test
+    void theLoopsKeepTheMainExitAndTheJobCompletionSentinel() {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        int all = EventRequest.SUSPEND_ALL;
+        Method entry = method("Main", "main", "([Ljava/lang/String;)V");
+        assertThat(DebugTraceHelper.exitsMain(set(guest, "main exit", all, threadStart(), exit(main, entry)).set(),
+                "Main")).isTrue();
+        assertThat(DebugTraceHelper.exitsMain(set(guest, "helper exit", all, exit(main, method("Main", "helper",
+                "()V"))).set(), "Main")).isFalse();
+        assertThat(DebugTraceHelper.exitsMain(set(guest, "other main exit", all, exit(main, method("Other", "main",
+                "()V"))).set(), "Main")).isFalse();
+        assertThat(DebugTraceHelper.exitsMain(set(guest, "bp", all, breakpoint(main)).set(), "Main")).isFalse();
+        Location sentinel = fake(Location.class, "sentinel", (name, arguments) -> null);
+        Location elsewhere = fake(Location.class, "elsewhere", (name, arguments) -> null);
+        assertThat(PersistentGuestSession.reaches(set(guest, "sentinel", all, threadStart(),
+                breakpointAt(main, sentinel)).set(), sentinel)).isTrue();
+        assertThat(PersistentGuestSession.reaches(set(guest, "elsewhere", all, breakpointAt(main, elsewhere)).set(),
+                sentinel)).isFalse();
+        assertThat(PersistentGuestSession.reaches(set(guest, "exit", all, exit(main, entry)).set(), sentinel))
+                .isFalse();
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Close
 
@@ -812,7 +872,7 @@ class GuestInvocationTest {
     @Test
     void closeWithoutACallHasNoHelperToEnd() {
         Guest guest = new Guest();
-        GuestInvocation.open(guest.vm, IGNORE).close();
+        GuestInvocation.open(guest.vm, IGNORE, set -> false).close();
         assertThat(GuestInvocation.nextDeferred(guest.vm)).isNull();
     }
 

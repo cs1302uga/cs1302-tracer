@@ -33,8 +33,10 @@ reified type evidence, without owning guest execution or completed-snapshot admi
 A guest method that the tracer itself invokes during capture, such as a trusted inspection accessor or an output
 flush, as opposed to code the program runs. While it runs, the call's scope takes the guest's events: the invoking
 thread's events and every class preparation are handled without a snapshot, and other threads' events are deferred
-and handled by the event loop after the capture, as if they had arrived then. A call that runs past the hold limit
-with other threads paused lets them go; their events during that call are dropped, and the job's diagnostics say so.
+and handled by the event loop after the capture, as if they had arrived then. A call that stops making progress for
+the stall limit, raises the event limit's number of its own events, or runs for the hold limit without raising one,
+while other threads are paused, lets them go; their events during that call are dropped, and the job's diagnostics
+say so. The exit of `main` and a reusable guest's job-completion sentinel are never let go this way.
 Event loops own deferred-set handling, snapshots, and resumption; the call's scope owns only event handling during
 calls.
 

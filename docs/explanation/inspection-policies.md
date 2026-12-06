@@ -72,9 +72,9 @@ inspection runs the student's code at every snapshot that reaches such an object
 Later snapshots, guest output, and the rest of the run can then reflect work the
 tracer caused rather than work the program performed.
 
-Collection `toArray()` inspection also pauses input observation. Input consumed
-by the accessor affects the guest but is omitted from the input cursor; later
-observed reads may leave the cursor behind. `FIELDS` avoids these accessor calls.
+Input that an accessor call reads, such as in a collection's `toArray()`,
+affects the guest but is omitted from the input cursor; later observed reads may
+leave the cursor behind. `FIELDS` avoids these accessor calls.
 See the [input-observation boundary](../reference/output.md#input-and-output-observations).
 
 A call that throws does not fail the snapshot. If a collection or map accessor
@@ -107,15 +107,36 @@ call, as if the thread had reached it then.
 
 The call might need that paused thread, for example to enter a monitor the
 thread holds or to wait for a value the thread sets, and the tracer cannot tell
-whether it does. So once a call has run for half a second with a thread paused,
-the tracer lets the thread go on, whether or not the call needs it. The events
-that thread reached during the call, and any that other threads reach during the
-rest of the call, are then not captured: their steps are missing, and input
-those threads read then is missing from later `stdinConsumed` and `stdinOffset`
-values. The job still completes, and its result diagnostics say that events were
-released this way. A trusted trace of a multithreaded program
-whose guest calls run longer than half a second can therefore lose other
-threads' steps; field-only inspection makes no guest calls and keeps them.
+whether it does. While a thread is paused, the tracer therefore watches the
+calling thread. As long as that thread keeps running or reaching events of its
+own, the call is making progress, however slowly the machine runs, and the paused
+thread stays paused. The tracer lets the paused threads go on, whether or not the
+call needs them, once the calling thread has been blocked, waiting, or sleeping
+for half a second without such progress. Because a call can also spin until the
+paused thread acts, the tracer lets them go on as well once the call has reached
+10,000 events of its own, such as breakpoints in the program's code, while a
+thread was paused, or has run for five seconds without reaching any. The events those threads reached during the call, and any that other
+threads reach during the rest of the call, are then not captured: their steps
+are missing, and input those threads read then is missing from later
+`stdinConsumed` and `stdinOffset` values. The job still completes, and its result
+diagnostics say that events were released this way. Field-only inspection makes
+no guest calls and keeps those steps.
+
+The count of a call's own events depends only on the code it runs, so a call
+whose progress shows in its events keeps paused threads equally long on a fast
+or a heavily loaded machine. Whether a trace loses steps can still depend on
+timing in two cases: a call that waits half a second for a thread that is slow
+but not paused, or that runs code without events of its own, such as a long
+computation in JDK code, for five seconds, releases paused threads it did not
+need. The end of `main` and, on a reusable guest, the end of
+the job are never released this way: a call running when `main` returns keeps
+the program's final state, and a reusable guest ends the job only after the
+call. A call that needs the main thread after `main` returns, such as one that
+enters the class monitor of a `synchronized` `main` method, waits until the
+deadline. A reusable guest still waits only 250 milliseconds for job threads
+after `main` returns, so a call that keeps one of them busy past that wait makes
+the job report `guest_exit`, as the
+[batch lifecycle](../reference/batch.md) describes for any lingering thread.
 
 A call therefore ends at the deadline only when the code it runs does not
 return on its own: it loops or waits for a thread that never answers, even once

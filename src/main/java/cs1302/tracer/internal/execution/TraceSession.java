@@ -503,9 +503,9 @@ public final class TraceSession implements AutoCloseable {
         } // if
         if (droppedGuestEvents) {
             diagnostics.add("Debugger events that other threads raised during trusted guest calls were released"
-                    + " without capture once a call outlasted the hold limit for paused threads; those threads'"
-                    + " steps during the calls are missing, and input they read then is missing from later input"
-                    + " observation.");
+                    + " without capture once a call stopped making progress or kept them paused too long; those"
+                    + " threads' steps during the calls are missing, and input they read then is missing from later"
+                    + " input observation.");
         } // if
         if (stopped == null && guestFailed) {
             stopped = "guest_exception";

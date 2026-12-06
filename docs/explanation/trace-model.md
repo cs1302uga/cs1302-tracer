@@ -173,7 +173,8 @@ jobs), `InputStreamReader` reads and direct `System.in.read()` or
 behind what the program has read. Of the direct stream reads, only the
 single-argument `System.in.read(byte[])` advances it there.
 
-Trusted collection inspection pauses reader observation during `toArray()`.
+Reads made by trusted inspection's own guest calls, such as a collection's
+`toArray()` or a map's `entrySet()`, are not observed.
 Those accessor reads consume guest input without moving the cursor, and later
 observed reads may not recover the skipped input. `FIELDS` avoids those calls;
 the [output reference](../reference/output.md#input-and-output-observations) defines

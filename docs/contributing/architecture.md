@@ -358,16 +358,38 @@ helper only queues sets: resuming the guest would invalidate the stack frames
 that the capture is reading.
 
 A held thread can be one the call needs, such as a thread that owns a monitor
-the call's code enters, and the helper cannot tell whether it is. If a call is
-still running `GuestInvocation.HOLD_LIMIT_MILLIS` (500 ms) after it began with
-threads held, or after it first held one, the helper therefore releases them
-whether or not the call needs them: a held class-prepare set is admitted, and
-every other held set, and any other thread's suspending set for the rest of that
-call, is resumed without a snapshot, input observation, or exception record.
-The helper checks the limit after each set it handles as well as when the queue
-is idle, so a call whose own thread raises events continuously cannot postpone
-the release. When the call ends, the event-loop thread tells its
-`TraceSession`, which adds a diagnostic to the job's result. The wrapper accessors on an exact `java.lang` primitive
+the call's code enters, and the helper cannot tell whether it is. While threads
+are held, the helper treats each event the invoking thread raises, and each poll
+(every `GuestInvocation.POLL_MILLIS`, 50 ms) that finds it
+`THREAD_STATUS_RUNNING`, as progress; `ThreadReference.status()` needs no
+suspension. If the call shows no progress for
+`GuestInvocation.STALL_LIMIT_MILLIS` (500 ms), because its thread is blocked,
+waiting, or sleeping, the helper releases held threads whether or not the call
+needs them. A call that spins until a held thread acts keeps progressing, so the
+helper also releases them once the call has raised
+`GuestInvocation.EVENT_LIMIT` (10,000) events of its own since the first hold,
+or has run for `GuestInvocation.HOLD_LIMIT_MILLIS` (5 s) without raising one. On
+release, a held class-prepare set is admitted, and every other held set, and any
+other thread's suspending set for the rest of that call, is resumed without a
+snapshot, input observation, or exception record. The event count depends only
+on the code the call runs, so a call whose progress shows in its own events
+keeps held threads equally long however slowly the guest runs; only a stall of a
+call that did not need them, or a stretch of five seconds without the call's own
+events, still drops events because of timing. The helper checks the limits after
+each set it handles as well as at each poll, so a call whose own thread raises
+events continuously cannot postpone the release past the event limit. Each loop also names the sets
+it keeps: the exit of the job's main method, where the loop captures the final
+state, and, in `PersistentGuestSession`, the harness's job-completion sentinel.
+A kept set is held like any other but never released or dropped, and does not
+start the hold limit. A call running when `main` returns therefore keeps the
+final state, and a reusable guest's harness cannot end the job, or judge the
+thread making the call to linger, until the call finishes; if the harness
+reaches its sentinel during a later call, the loop still ends the job there. The
+scope takes its clock as a parameter, so unit tests move time explicitly. When
+the call ends, the event-loop thread tells its `TraceSession`, which adds a
+diagnostic to the job's result.
+
+The wrapper accessors on an exact `java.lang` primitive
 wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
 a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
@@ -402,16 +424,13 @@ representations. Collection recognition follows interfaces, including inherited 
 interfaces. Capture preserves the inspected wrapper identity and the element array's
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
-set-specific kind. During the collection accessor call, heap inspection
-temporarily disables enabled breakpoint, method-exit, and exception requests. The
-guest-call helper would resume their events, so this saves a debugger round trip
-for each event the accessor raises; it is a performance measure, not a deadlock
-guard. Map accessors, flushing, and other guest calls keep their requests
-enabled. Static lambda watchpoints stay enabled because they suspend no thread
-and record the initializer's object. Reader observation is also paused: accessor
-reads consume guest input without updating the logical cursor, and later observed
-reads do not reliably reconstruct them. Heap inspection restores those requests in
-`finally`; initially disabled requests remain disabled. See the
+set-specific kind. Heap inspection disables no event requests during accessor
+calls: other threads keep running during a collection's `toArray`, so a request
+disabled then would hide their breakpoints, steps, exceptions, and input reads
+without a trace. The guest-call helper handles the accessor's own events without
+a snapshot or input observation, so accessor reads consume guest input without
+updating the logical cursor, and later observed reads do not reliably
+reconstruct them. See the
 [input-observation boundary](../reference/output.md#input-and-output-observations).
 `JavaTimeInspection` selects validated stored component fields for
 recognized `java.time` value objects under trusted inspection, without guest calls.
