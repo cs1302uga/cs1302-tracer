@@ -72,8 +72,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * observation, or exception record, as is any other thread's suspending set for the rest of that call. Their threads
  * have moved on, so the loop could no longer capture the state that the events reported. The helper checks the limit
  * after each set it handles as well as when the queue is idle, so a call whose own thread raises events continuously
- * cannot postpone the release. When the call ends, the event-loop thread reports the number of dropped sets to its
- * trace session, which adds a diagnostic to the result.
+ * cannot postpone the release. When the call ends, the event-loop thread tells its trace session that sets were
+ * dropped, and the session adds a diagnostic to the result.
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
@@ -337,7 +337,7 @@ final class GuestInvocation {
         private boolean releasing;
         private boolean disconnected;
         private RuntimeException failure;
-        private int dropped;
+        private boolean dropped;
 
         /**
          * Creates a scope.
@@ -437,8 +437,8 @@ final class GuestInvocation {
         } // begin
 
         /**
-         * Marks the call as finished, reports the sets dropped during it to this thread's trace session, and takes
-         * the first failure of a handler that ran during it.
+         * Marks the call as finished, tells this thread's trace session if sets were dropped during it, and takes the
+         * first failure of a handler that ran during it.
          *
          * @return Handler failure, or null.
          */
@@ -448,12 +448,12 @@ final class GuestInvocation {
                 calling = false;
                 releaseAt = 0;
                 releasing = false;
-                if (dropped > 0) {
+                if (dropped) {
                     TraceSession session = TraceSession.current();
                     if (session != null) {
-                        session.guestEventsDropped(dropped);
+                        session.guestEventsDropped();
                     } // if
-                    dropped = 0;
+                    dropped = false;
                 } // if
                 RuntimeException failed = failure;
                 failure = null;
@@ -733,7 +733,7 @@ final class GuestInvocation {
                 deferred.add(new Deferred(set, thread));
             } else if (releasing) {
                 set.resume();
-                dropped++;
+                dropped = true;
             } else {
                 Deferred waiting = new Deferred(set, thread);
                 waiting.hold();
@@ -794,7 +794,7 @@ final class GuestInvocation {
                             if (classPrepare(next.set)) {
                                 admit(next.set);
                             } else {
-                                dropped++;
+                                dropped = true;
                             } // if
                         } finally {
                             next.thread.resume();

@@ -511,7 +511,7 @@ class GuestInvocationTest {
      * Sets that arrive after a call, before the loop settles, stay deferred with their own suspension; the next call
      * holds the suspending ones that have a thread. That call then outlasts the hold limit: the held class-prepare set
      * is admitted, the other held set is dropped, a later suspending set is resumed and dropped, and sets that were
-     * never held stay deferred for the loop. The two dropped sets are reported to the loop's trace session.
+     * never held stay deferred for the loop. The loop's trace session is told that sets were dropped.
      */
     @Test
     void heldThreadsAreReleasedWhenACallOutlastsTheHoldLimit() throws Exception {
@@ -545,8 +545,7 @@ class GuestInvocationTest {
             assertThat(drainDeferred(guest.vm)).containsExactly(quiet.set(), quietStart.set());
             call(scope, main, () -> { });
             assertThat(session.result("modern", null, null).diagnostics())
-                    .filteredOn(message -> message.contains("released without capture"))
-                    .singleElement().asString().startsWith("2 debugger event set(s)");
+                    .filteredOn(message -> message.contains("released without capture")).hasSize(1);
         } // try
     }
 

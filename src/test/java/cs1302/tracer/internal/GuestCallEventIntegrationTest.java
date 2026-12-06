@@ -163,9 +163,10 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
-     * The capture's {@code entrySet} releases the worker and spins until the worker passes W, so the call needs the
-     * worker, while the spin loop's own steps raise events on the invoking thread far more often than once a
-     * millisecond.
+     * The capture's {@code entrySet} at A releases the worker and spins until the worker passes W, so the call needs
+     * the worker, while breakpoints in the spin loop raise events on the invoking thread far more often than once a
+     * millisecond. Only a breakpoint run can show this: under chronological capture, the step before the worker starts
+     * already inspects the map, and that call can never return.
      */
     private static final String SPIN_UNTIL_RELEASED = """
             import java.util.AbstractMap;
@@ -192,7 +193,7 @@ class GuestCallEventIntegrationTest {
             class Spin extends AbstractMap<String, Integer> {
                 public Set<Map.Entry<String, Integer>> entrySet() {
                     Main.GO.countDown();
-                    while (!Main.ready) {
+                    while (!Main.ready) { // LOOP
                         Thread.onSpinWait(); // SPIN
                     }
                     return Set.of();
@@ -585,7 +586,7 @@ class GuestCallEventIntegrationTest {
                 api("held", source, format, InspectionPolicy.TRUSTED, breakpoints))) {
             run.assertCompleted("2" + NL + "1" + NL);
             assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
-            assertThat(run.raw()).as(run.label()).contains("1 debugger event set(s)", DROPPED);
+            assertThat(run.raw()).as(run.label()).contains(DROPPED);
         } // for
         Run fields = api("held", source, format, InspectionPolicy.FIELDS, breakpoints);
         fields.assertCompleted("2" + NL + "1" + NL);
@@ -594,19 +595,22 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
-     * The call needs the held worker, and the call's own steps raise events continuously. The helper checks the hold
-     * limit after each set it handles, so those events cannot postpone the release: the trace completes instead of
-     * spinning until the deadline, and reports the steps it dropped.
+     * The call needs the held worker, and the call's own breakpoints in the spin loop raise events continuously. The
+     * helper checks the hold limit after each set it handles, so those events cannot postpone the release: the trace
+     * completes instead of spinning until the deadline, and reports the dropped step W. The step at LOOP is main's
+     * own {@code size} call after the worker finishes; the spin loop's steps during the call are not captured.
      */
-    @Test
-    void aCallsOwnEventsCannotPostponeTheRelease() throws Exception {
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void aCallsOwnEventsCannotPostponeTheRelease(TraceFormat format) throws Exception {
         String source = SPIN_UNTIL_RELEASED;
-        for (Run run : List.of(cli("spin", source, TraceFormat.MODERN, InspectionPolicy.TRUSTED, null),
-                api("spin", source, TraceFormat.PYTUTOR, InspectionPolicy.TRUSTED, null))) {
+        List<String> breakpoints = List.of(lineOf(source, "// A"), lineOf(source, "// W"), lineOf(source, "// LOOP"),
+                lineOf(source, "// SPIN"));
+        for (Run run : List.of(cli("spin", source, format, InspectionPolicy.TRUSTED, breakpoints),
+                api("spin", source, format, InspectionPolicy.TRUSTED, breakpoints))) {
             run.assertCompleted("1 0" + NL);
             assertThat(run.raw()).as(run.label()).contains(DROPPED);
-            assertThat(run.lines()).as(run.label()).contains(line(source, "// A"))
-                    .doesNotContain(line(source, "// SPIN"));
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"), line(source, "// LOOP"));
         } // for
     }
 

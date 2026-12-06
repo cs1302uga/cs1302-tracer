@@ -50,7 +50,7 @@ public final class TraceSession implements AutoCloseable {
     private boolean extracting;
     private boolean guestFailed;
     private boolean droppedSnapshot;
-    private long droppedGuestEvents;
+    private boolean droppedGuestEvents;
     private String phase = "source";
     private final List<String> diagnostics = new ArrayList<>();
     private final boolean evalEnumHash;
@@ -425,13 +425,11 @@ public final class TraceSession implements AutoCloseable {
     } // guestException
 
     /**
-     * Records debugger events that other guest threads raised during a trusted guest call and that the tracer released
-     * without a snapshot, input observation, or exception record so that the call could finish.
-     *
-     * @param count Number of dropped event sets.
+     * Records that the tracer released debugger events that other guest threads raised during a trusted guest call
+     * without a snapshot, input observation, or exception record, so that the call could finish.
      */
-    public void guestEventsDropped(long count) {
-        droppedGuestEvents += count;
+    public void guestEventsDropped() {
+        droppedGuestEvents = true;
     } // guestEventsDropped
 
     /**
@@ -503,11 +501,11 @@ public final class TraceSession implements AutoCloseable {
                     : phase.equals("compile") || phase.equals("source") ? "compile_error" : "tracer_error";
             diagnostics.add(failure.toString());
         } // if
-        if (droppedGuestEvents > 0) {
-            diagnostics.add(droppedGuestEvents + " debugger event set(s) that other threads raised during trusted"
-                    + " guest calls were released without capture once a call outlasted the hold limit for paused"
-                    + " threads; those steps are missing, and input that those threads read then is missing from"
-                    + " later input observation.");
+        if (droppedGuestEvents) {
+            diagnostics.add("Debugger events that other threads raised during trusted guest calls were released"
+                    + " without capture once a call outlasted the hold limit for paused threads; those threads'"
+                    + " steps during the calls are missing, and input they read then is missing from later input"
+                    + " observation.");
         } // if
         if (stopped == null && guestFailed) {
             stopped = "guest_exception";
