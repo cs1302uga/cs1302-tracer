@@ -247,8 +247,8 @@ class BoundedExecutionTest {
                 """);
         String diagnostic = preparationFailure(run(List.of("cs1302.tracer.internal.App", "trace",
                 "--result-envelope", "-a", "-f", format, "-i", source.toString())));
-        assertThat(diagnostic).isEqualTo("java.lang.IllegalArgumentException: Source analysis cannot parse Java"
-                + " source that javac accepts:\n" + source + ":3:14: error: Parse error. Found \"{\"");
+        assertThat(diagnostic).isEqualTo("java.lang.IllegalArgumentException: Source analysis rejects Java"
+                + " source that javac's parser accepts:\n" + source + ":3:14: error: Parse error. Found \"{\"");
     }
 
     @Test

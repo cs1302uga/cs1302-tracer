@@ -207,9 +207,11 @@ source destinations, and invokes javac with debug information. It parses every
 submitted file before reporting a JavaParser failure; `SyntaxDiagnostics` then
 has javac parse, without type resolution or output, every submitted file under its
 reported name (the input path, delimiter path, or inferred public-type path). Javac's
-syntax errors use the compilation-failure message; when javac accepts the files,
-each JavaParser problem is reported by location without `Problem.toString()`, whose
-text includes JavaParser's stack trace. `SourceNames` uses the same problem form.
+syntax errors use the compilation-failure message. When javac's parser accepts the
+files, each JavaParser problem is reported by location without `Problem.toString()`,
+whose text includes JavaParser's stack trace. That case includes JavaParser validator
+problems, such as an illegal modifier, that javac would reject only in a full compile,
+which this check does not run. `SourceNames` uses the same problem form.
 `CompilationHelper` returns a closeable compiled-program description; source evidence is reparsed with symbol
 resolution under the selected discovery policy. Normal preparation resolves
 dependencies before parsing source. CLI listing parses first and passes that

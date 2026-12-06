@@ -132,8 +132,8 @@ public class CompilationHelper {
      * @return Parsed submitted files and their resource-independent description.
      * @throws IllegalArgumentException If a submitted file cannot be parsed or named. When source analysis cannot
      *     parse a file, javac parses every submitted file and the message carries javac's syntax errors in the
-     *     form of a compilation failure; if javac accepts them, the message lists each source-analysis problem
-     *     as {@code path:line:column: error: message}.
+     *     form of a compilation failure; if javac's parser accepts them, the message lists each source-analysis
+     *     problem as {@code path:line:column: error: message}.
      */
     public static ParsedSources parseSources(String rawInput, Optional<Path> inputPath) {
         return new ParsedSources(rawInput, parseMultiFileStream(rawInput, inputPath));

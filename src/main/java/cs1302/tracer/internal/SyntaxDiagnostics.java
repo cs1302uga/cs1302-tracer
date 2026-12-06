@@ -24,15 +24,19 @@ import javax.tools.ToolProvider;
  *
  * <p>Source analysis parses every submitted file with JavaParser before javac compiles it. When JavaParser rejects
  * a file, javac parses every submitted file, so syntax errors read as javac reports them for any other file: each
- * error with its path, line, source line, and caret. When javac accepts every file, the source uses syntax that
- * source analysis does not support, and each JavaParser problem is reported by path, line, and column, without
- * JavaParser's expected-token list or its stack trace. Javac only parses here; it neither resolves types nor writes
+ * error with its path, line, source line, and caret. Javac only parses here; it neither resolves types nor writes
  * class files, so neither dependencies nor neighboring sources affect the result.
+ *
+ * <p>When javac's parser accepts every file, JavaParser rejected something a parse alone does not reject: syntax
+ * that source analysis does not support, such as a local enum, or a rule JavaParser checks after parsing, such as
+ * a modifier that is not allowed where it appears. Javac reports the latter only during a full compile, which is
+ * not run here. Each JavaParser problem is then reported by path, line, and column, without JavaParser's
+ * expected-token list or its stack trace.
  */
 final class SyntaxDiagnostics {
 
-    /** Message prefix used when javac accepts source that source analysis cannot parse. */
-    static final String ANALYSIS_FAILED = "Source analysis cannot parse Java source that javac accepts:\n";
+    /** Message prefix used when javac's parser accepts source that source analysis rejects. */
+    static final String ANALYSIS_FAILED = "Source analysis rejects Java source that javac's parser accepts:\n";
 
     /** Name reported for undelimited source with no input path and no single public top-level type. */
     static final String UNNAMED = "<source>";
@@ -72,7 +76,7 @@ final class SyntaxDiagnostics {
      * Builds the failure for submitted files that JavaParser could not all parse.
      *
      * @param parts Every submitted file, in submission order, at least one of them unparsed.
-     * @return Javac's syntax errors in javac's compilation-failure form, or, when javac accepts every file,
+     * @return Javac's syntax errors in javac's compilation-failure form, or, when javac parses every file,
      *     each JavaParser problem by path, line, and column.
      */
     static IllegalArgumentException rejection(List<Part> parts) {

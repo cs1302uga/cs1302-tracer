@@ -390,6 +390,25 @@ public class CompilationHelperTest {
         }
 
         @Test
+        @DisplayName("should report rules checked after parsing, which javac rejects only when compiling")
+        void shouldReportPostParseProblemsJavacParses() {
+            String source = """
+                    public class Main {
+                        public static void main(String[] args) {
+                            int x = 1;
+                            5 = x;
+                        }
+                    }
+                    private class Helper {}
+                    """;
+            assertThatThrownBy(() -> CompilationHelper.parseSources(source, Optional.of(Path.of("Main.java"))))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SyntaxDiagnostics.ANALYSIS_FAILED
+                            + "Main.java:4:9: error: Illegal left hand side of an assignment.\n"
+                            + "Main.java:7:1: error: 'private' is not allowed here.");
+        }
+
+        @Test
         @DisplayName("should parse multi-file stream with varied delimiters and package inference")
         void shouldParseMultiFileStream() {
             String multiFileStream = """

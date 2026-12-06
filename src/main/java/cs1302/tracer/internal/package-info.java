@@ -18,7 +18,7 @@
  * rendering validation. Breakpoint listing uses its logical paths and existing debug-line matching rules.
  * Resolver-equipped ASTs and neighboring evidence remain with source preparation and analysis.
  * When JavaParser rejects submitted source, parsing reports javac's syntax errors for every submitted file,
- * or, when javac accepts the files, each JavaParser problem by path, line, and column.</p>
+ * or, when javac's parser accepts the files, each JavaParser problem by path, line, and column.</p>
  *
  * <p>{@link cs1302.tracer.internal.SourceDelimiters} recognizes the shared source-stream grammar.
  * {@link cs1302.tracer.internal.SourceNames} supplies source-name inference to compilation and the supported

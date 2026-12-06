@@ -452,11 +452,14 @@ None so far.
   its path, line, source line, and caret. An undelimited `--input` file is named by
   the path as given, a bundle file by its delimiter path, and other undelimited
   source (stdin, `Tracer`, batch `source`) by its public type's package-relative
-  path, such as `app/Two.java`. When javac accepts source that JavaParser cannot
-  parse, such as a local enum declared inside a method, the job still fails, now
-  with `Source analysis cannot parse Java source that javac accepts:` and one
-  `path:line:column: error: message` line per JavaParser problem, without the
-  expected-token list or stack trace. `SourceBundle.Builder.addInferredSource` and
+  path, such as `app/Two.java`. When javac's parser accepts source that JavaParser
+  rejects, the job still fails, now with `Source analysis rejects Java source that
+  javac's parser accepts:` and one `path:line:column: error: message` line per
+  JavaParser problem, without the expected-token list or stack trace. This covers
+  syntax JavaParser does not support, such as a local enum declared inside a
+  method, and rules JavaParser checks after parsing, such as a top-level `private`
+  class, which javac rejects only when compiling; those keep JavaParser's message
+  rather than javac's. `SourceBundle.Builder.addInferredSource` and
   `addInferredFile` report unparseable source in that form after `Cannot infer
   source path:`. `status`, `stopReason`, and `phase` are unchanged (`failed`,
   `compile_error`, `compile`), as are the CLI exit status and the JSON structure.

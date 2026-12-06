@@ -64,8 +64,8 @@ class BatchSyntaxDiagnosticsTest {
                 .contains("app/Two.java:6: error: ").doesNotContain("Problem stacktrace", "expected one of");
         assertThat(failure(results.get(1))).startsWith(compilationFailed + "src/app/Two.java:5: error: ")
                 .contains("src/app/Two.java:6: error: ").doesNotContain("Problem stacktrace", "expected one of");
-        assertThat(failure(results.get(2))).isEqualTo("java.lang.IllegalArgumentException: Source analysis cannot"
-                + " parse Java source that javac accepts:\nLocal.java:3:14: error: Parse error. Found \"{\"");
+        assertThat(failure(results.get(2))).isEqualTo("java.lang.IllegalArgumentException: Source analysis rejects"
+                + " Java source that javac's parser accepts:\nLocal.java:3:14: error: Parse error. Found \"{\"");
         assertThat(results.get(3).get("status").getAsString()).isEqualTo("completed");
         assertThat(results.get(3).get("stdout").getAsString()).isEqualTo("after\n");
     } // reusableWorkerReportsEachSourceFailureAndThenTraces

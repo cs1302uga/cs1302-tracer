@@ -271,8 +271,8 @@ for the bundle syntax and file-relative line numbering.
 
 `trace` and `list-breakpoints` report syntax errors in submitted source as javac
 reports them, naming an undelimited `--input` file by the path as given and bundle
-files by their delimiter paths. Source that javac accepts but source analysis cannot
-parse fails with located parser messages; see
+files by their delimiter paths. Source that javac's parser accepts but source
+analysis rejects fails with located parser messages; see
 [syntax-error diagnostics](../BOUNDED_TRACING.md#syntax-error-diagnostics).
 
 Under default `TRUSTED` inspection, ordinary and envelope CLI tracing can discover

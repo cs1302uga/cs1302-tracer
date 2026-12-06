@@ -265,17 +265,28 @@ it. When JavaParser rejects a file, javac parses every submitted file, and the
 followed by every javac syntax error with its path, line, source line, and caret.
 Undelimited input is named by the `--input` path as given; Java, batch, and stdin
 input by the package-relative path of its single public top-level type (for
-example `app/Two.java`), or `<source>` when there is none. Files in a delimited
+example `app/Two.java`), or `<source>` when there is not exactly one. Files in a delimited
 bundle are named by their delimiter paths, and their lines count from the line
 after the delimiter.
 
-If javac parses every file, the source uses syntax that source analysis does not
-support, such as a local enum declared inside a method. The job still fails with
-`failed` / `compile_error`, in phase `compile`, and the diagnostic begins
-`Source analysis cannot parse Java source that javac accepts:`, followed by one
-`path:line:column: error: message` line per JavaParser problem. The line and
-column are where JavaParser's problem starts, usually the last token it accepted;
-the message names the token it found, without its expected-token list or stack trace.
+If javac's parser accepts every file, the job still fails with `failed` /
+`compile_error`, in phase `compile`, and the diagnostic begins
+`Source analysis rejects Java source that javac's parser accepts:`, followed by
+one `path:line:column: error: message` line per JavaParser problem, without
+JavaParser's expected-token list or stack trace. Two kinds of problem reach this
+case:
+
+- Syntax that source analysis does not support, such as a local enum declared
+  inside a method, which javac compiles. The line and column are where
+  JavaParser's problem starts, usually the last token it accepted, and the
+  message names the token it found.
+- Rules JavaParser checks after parsing, such as a modifier that is not allowed
+  where it appears (a top-level `private class Helper {}`) or an assignment to
+  something that is not a variable (`5 = x;`). Javac rejects these source files
+  too, but only when it compiles them, which this check does not do. The message
+  is therefore JavaParser's (`'private' is not allowed here.`), not javac's
+  (`modifier private not allowed here`).
+
 As elsewhere, diagnostic wording is not a stable identifier.
 
 ### Trace payload
