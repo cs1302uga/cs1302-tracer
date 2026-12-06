@@ -272,10 +272,11 @@ public final class PersistentGuestSession implements AutoCloseable {
     /**
      * Returns the newest object ID the guest's debugger agent has issued, as an upper bound on its object table.
      *
-     * <p>The JDWP agent keeps one table entry for every object it has ever identified to the debugger and walks the
-     * whole table on every VM-wide suspend and resume. Entries leave the table only after their objects are
-     * collected, so the table carries over from job to job on a reused guest (issue #104). The agent assigns IDs
-     * sequentially and never reuses one, so the ID of a freshly created object bounds the table's size.</p>
+     * <p>The JDWP agent keeps one table entry for each object it has identified to the debugger and walks the whole
+     * table on every VM-wide suspend and resume. An entry leaves the table only after its object is collected or the
+     * debugger disposes of its ID, which JDI does rarely and in batches, so the table carries over from job to job on
+     * a reused guest (issue #104). The agent assigns IDs sequentially and never reuses one, so the ID of a freshly
+     * created object bounds the table's size.</p>
      *
      * <p>Call this only between jobs, from the thread that owns the session, while the guest is parked at the ready
      * sentinel where {@code cleanupJobRun} leaves it. The probe creates one guest string over JDWP and so consumes one

@@ -475,7 +475,7 @@ source file in the request to get the same compilation from both.
   when done, as the `try` block does. The processor never closes your streams.
   For files, pass `Files.newInputStream` and `Files.newBufferedWriter` streams.
 - A worker's guest JVM runs at most `maxJobsPerWorker` jobs before it is replaced,
-  and fewer after jobs that identify many objects to the debugger.
+  and fewer once its jobs have together identified many objects to the debugger.
   `maxJobsPerWorker(1)` gives every job a fresh guest; see
   [guest reuse](../reference/batch.md#guest-reuse-between-jobs).
 

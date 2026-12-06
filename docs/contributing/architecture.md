@@ -84,7 +84,9 @@ sentinel; it is read last, only for a guest that is otherwise reusable, and a
 failed read replaces the guest. The guest's JDWP agent assigns object IDs in
 order without reuse, keeps a table entry for each ID it has sent, and walks the
 whole table on every transition into and out of a VM-wide suspend. Entries leave
-only when their objects are collected while unpinned, so an ID-heavy job, such as
+mainly when their objects are collected while unpinned; the agent also drops one
+when the debugger disposes of its ID, which JDI does rarely and in batches. An
+ID-heavy job, such as
 trusted inspection of a collection that boxes new elements, would otherwise slow
 every later job on that guest ([#104](https://github.com/cs1302uga/cs1302-tracer/issues/104)). The
 replacement runs before the job's `TraceSession` exists, outside its elapsed time

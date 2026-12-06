@@ -34,11 +34,12 @@ public final class BatchTraceWorker implements AutoCloseable {
     /**
      * Object-ID watermark at which a reusable guest is replaced before the next job (issue #104).
      *
-     * <p>The guest's JDWP agent keeps an entry for every object ID it has issued and walks all of them on each
-     * VM-wide suspend and resume, so jobs that identify many objects, such as trusted inspection of a collection
-     * whose iterator creates new elements, make every later job on the same guest slower. Replacing the guest
-     * costs one guest startup and discards the table. The limit balances that startup cost {@code S} against the
-     * per-entry cost {@code k} each later job pays: {@code L = S / k}, clamped to [5,000, 20,000].</p>
+     * <p>The guest's JDWP agent keeps an entry for each object ID it has issued, until the object is collected or the
+     * debugger disposes of the ID, and walks all of them on each VM-wide suspend and resume, so jobs that identify
+     * many objects, such as trusted inspection of a collection whose iterator creates new elements, make every later
+     * job on the same guest slower. Replacing the guest costs one guest startup and discards the table. The limit
+     * balances that startup cost {@code S} against the per-entry cost {@code k} each later job pays:
+     * {@code L = S / k}, clamped to [5,000, 20,000].</p>
      *
      * <p>Calibrated on 2026-12-06 on macOS (Apple silicon) with JDK 25.0.5 and JDK 21.0.13. {@code S}, the median of
      * 20 {@code close()} plus {@code create()} cycles, was 58 ms on both JDKs. Counting the slower first job on a cold
@@ -46,8 +47,13 @@ public final class BatchTraceWorker implements AutoCloseable {
      * the 101,757 IDs each job added, was 143 &micro;s (JDK 21) and 186 &micro;s (JDK 25, under heavy host load) per
      * carried ID for trusted inspection of a collection that boxes new elements, and 36 to 37 &micro;s for a
      * field-only job run after such jobs. {@code S / k} is 310 to 1,600, or 860 to 7,500 with the cold-guest cost, so
-     * the limit is the clamp's floor. Light jobs add about 14 IDs each and reach the limit only after about 350 jobs,
-     * past the default {@code maxJobsPerWorker}.</p>
+     * the limit is the clamp's floor.</p>
+     *
+     * <p>Ordinary jobs also count toward the limit. A fresh guest starts at a watermark of about 240, and its first job
+     * adds about 280 one-time IDs. After that, a hello-world job adds about 15 IDs, while a job that reads a
+     * {@code Scanner}, builds a short stream or fills a 100-element list of strings adds about 130 to 230. A worker
+     * running only such small jobs therefore replaces its guest about every 20 to 35 jobs, often before the default
+     * {@code maxJobsPerWorker}; at 0.16 to 0.27 s per replacement that amortizes to about 5 to 14 ms per job.</p>
      */
     static final long OBJECT_ID_LIMIT = 5_000L;
 
