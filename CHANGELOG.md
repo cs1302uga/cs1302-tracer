@@ -394,6 +394,8 @@ None so far.
 
 ### Commits
 
+- [`c011622`](https://github.com/cs1302uga/cs1302-tracer/commit/c0116220c0316d17a9e09008db30e6528a2af6fd) Take other threads' events during tracer guest calls so trusted inspection no longer blocks.
+- [`b3eecc7`](https://github.com/cs1302uga/cs1302-tracer/commit/b3eecc725a9d5d7f3179b8fdc1775f39ca054d3c) Link #94, #95 and #98 in the Unreleased changelog.
 - [`64a4d94`](https://github.com/cs1302uga/cs1302-tracer/commit/64a4d94f1a202b107e78e3e1da587fd6fa625181) Show static lambda text only on the initializer's object.
 - [`c8670a9`](https://github.com/cs1302uga/cs1302-tracer/commit/c8670a9e61624c7cf5b9f65812899455be3a59c7) Wait for dedicated guests to exit when no deadline is set.
 - [`09849d8`](https://github.com/cs1302uga/cs1302-tracer/commit/09849d84ef9217f309ea3dff3ee6554dd9be5df5) Link #92 and #93 in the Unreleased changelog.
