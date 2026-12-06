@@ -3,6 +3,7 @@ package cs1302.tracer.internal.trace;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ClassLoaderReference;
 import com.sun.jdi.ClassNotLoadedException;
+import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.LocalVariable;
@@ -21,16 +22,27 @@ import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Assembles complete snapshots, owning prepass ordering, static-field presentation order, and shared heap traversal.
  * Execution supplies suspended threads and job observations; the active session retains budget and admission ownership.
  */
 final class SnapshotCapture {
+
+    /** Declaring classes and fields from a JDK internal lock to the thread that owns it. */
+    private static final String[][] INTERNAL_LOCK_OWNER = {
+        { "jdk.internal.misc.InternalLock", "lock" },
+        { "java.util.concurrent.locks.ReentrantLock", "sync" },
+        { "java.util.concurrent.locks.AbstractOwnableSynchronizer", "exclusiveOwnerThread" },
+    };
 
     /** Prevents utility construction. */
     private SnapshotCapture() {} // SnapshotCapture
@@ -666,7 +678,15 @@ final class SnapshotCapture {
     } // collectStatics
 
     /**
-     * Flushes standard output and standard error in the target VM via JDI method invocation.
+     * Flushes standard output and standard error in the target VM via JDI method invocation, unless another thread
+     * may hold a lock that the flushes would wait for, or a stream's output goes to a JDK destination other than a
+     * file. The capture's event has suspended every thread, and the flushes run with
+     * {@link ObjectReference#INVOKE_SINGLE_THREADED}, so unless a flush stalls, no other thread runs between these
+     * checks and the end of both flushes, and none can take a lock after them. {@link #usingStreams} checks every
+     * other live thread, including JVM system threads, since a finalizer or cleaner action can print, and skips both
+     * flushes; {@link #flushable} skips the flush of one stream. A flush that still waits, for something that the
+     * checks cannot see, lets the other threads run once it has stalled; see {@link GuestInvocation}. Output that a
+     * skipped flush leaves buffered reaches a later step, and the job's output is drained in full when it ends.
      *
      * @param vm The JDI VirtualMachine.
      * @param thread The suspended thread on which to invoke flush.
@@ -677,7 +697,7 @@ final class SnapshotCapture {
         } // if
         try {
             List<ReferenceType> systemClasses = vm.classesByName("java.lang.System");
-            if (systemClasses.isEmpty()) {
+            if (systemClasses.isEmpty() || usingStreams(otherThreads(vm, thread))) {
                 return;
             } // if
             ReferenceType systemClass = systemClasses.get(0);
@@ -689,7 +709,104 @@ final class SnapshotCapture {
     } // flushTargetStreams
 
     /**
-     * Flushes a specific PrintStream static field on java.lang.System.
+     * Returns every live thread of a guest but the given one, JVM system threads and virtual threads included.
+     *
+     * @param vm Guest.
+     * @param thread Thread to leave out.
+     * @return The other live threads.
+     */
+    private static List<ThreadReference> otherThreads(VirtualMachine vm, ThreadReference thread) {
+        List<ThreadReference> others = new ArrayList<>(vm.allThreads());
+        others.remove(thread);
+        return others;
+    } // otherThreads
+
+    /**
+     * Returns true when any of the given suspended threads may hold a lock of an output stream or writer: it is
+     * suspended in a method that a subclass of {@code java.io.OutputStream} or {@code java.io.Writer} declares or
+     * inherits from one, such as {@code PrintStream.println} or a {@code printf} that is running a submitted
+     * {@code toString}, or it owns the monitor of such a stream or writer, as a thread in a {@code synchronized} block
+     * on {@code System.out} does. The JDK's streams and writers take their own locks, including the internal
+     * {@code java.util.concurrent} locks that some JDKs give them, only inside their methods, and the flush of a chain
+     * of JDK streams that ends at a {@code java.io.FileOutputStream} waits only for the locks of those streams, so
+     * these checks find every thread that can block it; {@link #flushable} refuses a chain that ends at another JDK
+     * stream, such as a pipe, whose writer waits for its reader. {@link ThreadReference#ownedMonitors} reports virtual
+     * threads' monitors too, which {@link ObjectReference#owningThread} does not from Java 23. A JDK internal lock that
+     * is held outside stream methods, as {@code Throwable.printStackTrace} holds a print stream's on Java 21, is also
+     * {@link #flushable}'s concern. A stack or monitor list that cannot be read, because the thread is running or has
+     * ended or the guest cannot report monitors, counts as showing no stream.
+     *
+     * @param threads Threads to check.
+     * @return Whether one of them is using a stream.
+     */
+    static boolean usingStreams(List<ThreadReference> threads) {
+        Map<ReferenceType, Boolean> streams = new HashMap<>();
+        Predicate<ReferenceType> stream = type -> streams.computeIfAbsent(type, SnapshotCapture::stream);
+        for (ThreadReference other : threads) {
+            if (writing(other, stream) || ownsStream(other, stream)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // usingStreams
+
+    /**
+     * Returns true when a thread is suspended in a method of an output stream or writer.
+     *
+     * @param thread Thread to check.
+     * @param stream Selects output stream and writer types.
+     * @return Whether a frame of the thread runs a stream or writer method.
+     */
+    private static boolean writing(ThreadReference thread, Predicate<ReferenceType> stream) {
+        try {
+            for (StackFrame frame : thread.frames()) {
+                if (stream.test(frame.location().declaringType())) {
+                    return true;
+                } // if
+            } // for
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            // A running or ended thread's stack cannot be read.
+        } // try
+        return false;
+    } // writing
+
+    /**
+     * Returns true when a thread owns the monitor of an output stream or writer.
+     *
+     * @param thread Thread to check.
+     * @param stream Selects output stream and writer types.
+     * @return Whether the thread owns such a monitor.
+     */
+    private static boolean ownsStream(ThreadReference thread, Predicate<ReferenceType> stream) {
+        try {
+            for (ObjectReference monitor : thread.ownedMonitors()) {
+                if (stream.test(monitor.referenceType())) {
+                    return true;
+                } // if
+            } // for
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            // A running or ended thread's monitors, or those of a guest that cannot report them, cannot be read.
+        } // try
+        return false;
+    } // ownsStream
+
+    /**
+     * Returns true for a subclass of {@code java.io.OutputStream} or {@code java.io.Writer}, or one of those classes.
+     *
+     * @param type Declaring type of a running method, or type of an owned monitor.
+     * @return Whether the type is an output stream or writer.
+     */
+    private static boolean stream(ReferenceType type) {
+        for (ReferenceType next = type; next instanceof ClassType cls; next = cls.superclass()) {
+            if (cls.name().equals("java.io.OutputStream") || cls.name().equals("java.io.Writer")) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // stream
+
+    /**
+     * Flushes a specific PrintStream static field on java.lang.System with only the given thread running.
      *
      * @param systemClass The java.lang.System reference type.
      * @param fieldName The name of the field ("out" or "err").
@@ -702,11 +819,11 @@ final class SnapshotCapture {
                 return;
             } // if
             Value val = systemClass.getValue(field);
-            if (val instanceof ObjectReference printStreamRef) {
+            if (val instanceof ObjectReference printStreamRef && flushable(printStreamRef, thread)) {
                 ReferenceType psType = printStreamRef.referenceType();
                 List<Method> flushMethods = psType.methodsByName("flush", "()V");
                 if (!flushMethods.isEmpty()) {
-                    printStreamRef.invokeMethod(thread, flushMethods.get(0), Collections.emptyList(),
+                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(),
                             ObjectReference.INVOKE_SINGLE_THREADED);
                 } // if
             } // if
@@ -714,5 +831,89 @@ final class SnapshotCapture {
             // Graceful degradation: do not interrupt tracing if flush invocation fails
         } // try
     } // flushPrintStreamField
+
+    /**
+     * Returns true when a capture may flush a print stream, given the chain of streams that it writes to through
+     * {@code FilterOutputStream.out}, such as the stream that a program-installed {@code System.out} wraps. The flush
+     * is refused when a thread other than the given one holds the JDK internal lock of a print stream in the chain: on
+     * JDKs that give an exact {@code java.io.PrintStream} such a lock, such as Java 21,
+     * {@code Throwable.printStackTrace} holds it while it formats the stack trace, outside any stream method, for
+     * example while a submitted {@code getMessage} takes steps; the lock is not a monitor, so {@link #usingStreams}
+     * cannot see it. The flush is also refused when the chain ends at a JDK stream, one that the boot loader defines,
+     * other than a {@code java.io.FileOutputStream} or a subclass of it, such as the {@code java.lang.System$Out} that
+     * Java 25 gives the standard streams. Refused ends include a {@code PipedOutputStream}, a
+     * {@code ByteArrayOutputStream}, a channel's or socket's stream, and a JDK filter stream that writes to no stream.
+     * Such a flush adds nothing to the job's output, which the guest writes to the files of its standard streams, and
+     * it can wait for another thread, or for the capturing thread itself: a pipe's writer waits until its reader makes
+     * room, so no lock check can tell whether it would return. A chain that ends at a program's own stream is flushed.
+     * A chain that reaches a stream again ends at the stream before it.
+     *
+     * @param stream Print stream to flush.
+     * @param thread Thread that would flush it.
+     * @return Whether the stream may be flushed.
+     */
+    static boolean flushable(ObjectReference stream, ThreadReference thread) {
+        Set<ObjectReference> seen = new HashSet<>();
+        ObjectReference end = stream;
+        for (Value next = stream; next instanceof ObjectReference object && seen.add(object);
+                next = declaredField(object, "java.io.FilterOutputStream", "out")) {
+            ThreadReference owner = streamLockOwner(object);
+            if (owner != null && !owner.equals(thread)) {
+                return false;
+            } // if
+            end = object;
+        } // for
+        ReferenceType type = end.referenceType();
+        if (type.classLoader() != null) {
+            return true;
+        } // if
+        for (ReferenceType next = type; next instanceof ClassType cls; next = cls.superclass()) {
+            if (cls.name().equals("java.io.FileOutputStream")) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // flushable
+
+    /**
+     * Returns the thread that holds a print stream's JDK internal lock while the guest is suspended: an exact
+     * {@code java.io.PrintStream}, on JDKs that give it such a lock, holds a {@code ReentrantLock} through its
+     * {@code lock} field. A subclass, and a stream on JDKs without that field, lock the stream's monitor instead, which
+     * {@link #usingStreams} checks.
+     *
+     * @param stream Output stream.
+     * @return Owning thread, or null when the stream has no internal lock, no thread holds it, or its owner cannot be
+     *     read.
+     */
+    static ThreadReference streamLockOwner(ObjectReference stream) {
+        try {
+            Value value = declaredField(stream, "java.io.PrintStream", "lock");
+            for (String[] step : INTERNAL_LOCK_OWNER) {
+                value = value instanceof ObjectReference object ? declaredField(object, step[0], step[1]) : null;
+            } // for
+            return value instanceof ThreadReference owner ? owner : null;
+        } catch (RuntimeException unreadable) {
+            return null;
+        } // try
+    } // streamLockOwner
+
+    /**
+     * Reads a field that a class declares, from an object of that class or a subclass.
+     *
+     * @param object Object.
+     * @param declaringClass Binary name of the class that declares the field.
+     * @param name Field name.
+     * @return Field value, or null when the object's class is not that class or a subclass, or the class declares no
+     *     such field.
+     */
+    static Value declaredField(ObjectReference object, String declaringClass, String name) {
+        for (ReferenceType type = object.referenceType(); type instanceof ClassType cls; type = cls.superclass()) {
+            if (cls.name().equals(declaringClass)) {
+                Field field = cls.fieldByName(name);
+                return field == null ? null : object.getValue(field);
+            } // if
+        } // for
+        return null;
+    } // declaredField
 
 } // SnapshotCapture

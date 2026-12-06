@@ -29,6 +29,20 @@ roots, preserving shared identity and cycles under the selected inspection polic
 descendant traversal and source-observed lambda representations, subject to session budgets and
 reified type evidence, without owning guest execution or completed-snapshot admission.
 
+**Tracer guest call**:
+A guest method that the tracer itself invokes during capture, such as a trusted inspection accessor or an output
+flush, as opposed to code the program runs. While it runs, the call's scope takes the guest's events: the invoking
+thread's events and every class preparation are handled without a snapshot, and other threads' events are deferred
+and handled by the event loop after the capture, as if they had arrived then. A call that stops making progress for
+the stall limit, raises the event limit's number of its own events, or runs for the hold limit without raising one,
+while other threads are paused, lets them go; their events during that call are dropped, and the job's diagnostics
+say so. The exit of the outermost `main` call and a reusable guest's job-completion sentinel are never let go this
+way. An output flush lets only the capturing thread run; if it runs for the stall limit without raising an event of its
+own, the other threads run until it returns. A collection's `toArray` call pauses the job's breakpoint, method-exit, and exception
+requests while no other thread of the job is alive, until a job thread starts during the call.
+Event loops own deferred-set handling, snapshots, and resumption; the call's scope owns only event handling during
+calls.
+
 **Trace-job resolution**:
 Interpretation of a caller's requested settings under its caller profile to determine effective budgets, inspection, capture intent, source-discovery policy, and presentation choices. Resolution preserves the caller's validation timing and failure semantics; it is distinct from executing the job or rendering its output.
 

@@ -10,6 +10,7 @@ import com.sun.jdi.Location;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StringReference;
+import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
@@ -66,6 +67,11 @@ public final class PersistentGuestSession implements AutoCloseable {
     private final Field shouldTerminateField;
     private final Location readyLocation;
     private final Location completedLocation;
+    /**
+     * The harness's own thread, seen at its ready hook. It runs no job code, so a quiet guest call can pause the job's
+     * requests while it is alive; the harness's hook breakpoints are not job requests and stay enabled.
+     */
+    private volatile ThreadReference harnessThread;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile boolean alive;
     private int completedJobCount;
@@ -711,17 +717,26 @@ public final class PersistentGuestSession implements AutoCloseable {
         boolean jobComplete = false;
         ctx.inputObservation().start(vm);
 
-        while (!jobComplete) {
-            for (Event event : DebugTraceHelper.nextEvents(vm)) {
-                jobComplete = dispatchJobEvent(event, ctx, recorded);
-                if (jobComplete) {
-                    break;
-                } // if
-                if (suspendsGuest(event)) {
-                    vm.resume();
-                } // if
-            } // for
-        } // while
+        ThreadReference harness = harnessThread;
+        GuestInvocation.Scope calls = GuestInvocation.open(vm, cpe -> admitJobClass(cpe, ctx),
+                set -> reaches(set, completedLocation) || DebugTraceHelper.exitsMain(set, ctx.cr().mainClass()),
+                new GuestInvocation.Pausable(ctx::jobRequests, thread -> !thread.equals(harness)));
+        try {
+            while (!jobComplete) {
+                for (Event event : DebugTraceHelper.nextEvents(vm)) {
+                    jobComplete = dispatchJobEvent(event, ctx, recorded);
+                    if (jobComplete) {
+                        break;
+                    } // if
+                    if (suspendsGuest(event)) {
+                        calls.settle();
+                        vm.resume();
+                    } // if
+                } // for
+            } // while
+        } finally {
+            calls.close();
+        } // try
     } // executeJobEventLoop
 
     /**
@@ -752,19 +767,7 @@ public final class PersistentGuestSession implements AutoCloseable {
     boolean dispatchJobEvent(Event event, JobContext ctx, boolean[] recorded)
             throws Exception {
         switch (event) {
-        case ClassPrepareEvent cpe -> {
-            if (ctx.cr().compiledClassNames().contains(cpe.referenceType().name())) {
-                ClassLoaderReference cl = cpe.referenceType().classLoader();
-                ctx.jobLoader().compareAndSet(null, cl);
-                if (Objects.equals(ctx.jobLoader().get(), cl)) {
-                    List<BreakpointRequest> bprs = DebugTraceHelper.registerBreakpoints(vm, cpe.referenceType(),
-                            ctx.safeSpecs());
-                    ctx.jobRequests().addAll(bprs);
-                    ctx.jobRequests().addAll(StaticLambdaOrigins.watch(vm, cpe.referenceType(), ctx.sourceAnalysis()));
-                    ctx.loadedClasses().add(cpe.referenceType());
-                } // if
-            } // if
-        } // case
+        case ClassPrepareEvent cpe -> admitJobClass(cpe, ctx);
         case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
         case BreakpointEvent bpe -> {
             if (handleBreakpointEvent(bpe, ctx, recorded)) {
@@ -791,6 +794,45 @@ public final class PersistentGuestSession implements AutoCloseable {
         } // switch
         return false;
     } // dispatchJobEvent
+
+    /**
+     * Admits a prepared class that the job compiled and its class loader defined: registers it with
+     * {@link JobClassRegistration} and keeps the created requests as job requests, while its class-prepare event still
+     * holds the guest suspended. The job loop and {@link GuestInvocation} calls made during its captures share this
+     * handling, so a class first loaded by a trusted inspection call is admitted before its code runs.
+     *
+     * @param cpe Class-prepare event.
+     * @param ctx Job execution context.
+     * @throws com.sun.jdi.AbsentInformationException If line info is absent.
+     */
+    void admitJobClass(ClassPrepareEvent cpe, JobContext ctx) throws com.sun.jdi.AbsentInformationException {
+        if (ctx.cr().compiledClassNames().contains(cpe.referenceType().name())) {
+            ClassLoaderReference cl = cpe.referenceType().classLoader();
+            ctx.jobLoader().compareAndSet(null, cl);
+            if (Objects.equals(ctx.jobLoader().get(), cl)) {
+                ctx.jobRequests().addAll(JobClassRegistration.register(vm, cpe.referenceType(), ctx.safeSpecs(),
+                        ctx.sourceAnalysis(), ctx.loadedClasses()));
+            } // if
+        } // if
+    } // admitJobClass
+
+    /**
+     * Returns true for a set with a breakpoint event at a location. The job loop keeps the set that the harness raises
+     * at its job-completion sentinel when another thread's guest call raises it: the loop ends the job only when it
+     * sees that set, and the harness thread runs no code there that the call can need.
+     *
+     * @param set Event set.
+     * @param location Breakpoint location.
+     * @return Whether the set holds a breakpoint event at the location.
+     */
+    static boolean reaches(EventSet set, Location location) {
+        for (Event event : set) {
+            if (event instanceof BreakpointEvent bpe && bpe.location().equals(location)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // reaches
 
     /**
      * Handles a breakpoint event during job execution.
@@ -937,6 +979,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 for (Event event : eventSet) {
                     if (event instanceof BreakpointEvent bpe) {
                         if (bpe.location().equals(readyLocation)) {
+                            harnessThread = bpe.thread();
                             ready = true;
                             break;
                         } // if

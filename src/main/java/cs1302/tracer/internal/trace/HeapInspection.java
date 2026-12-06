@@ -24,8 +24,6 @@ import com.sun.jdi.StringReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
-import com.sun.jdi.request.EventRequest;
-import com.sun.jdi.request.EventRequestManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -265,7 +263,7 @@ final class HeapInspection {
             try {
                 Method getRGB = ct.concreteMethodByName("getRGB", "()I");
                 if (getRGB != null) {
-                    Value val = or.invokeMethod(this.mainThread, getRGB, java.util.List.of(), 0);
+                    Value val = GuestInvocation.invoke(or, this.mainThread, getRGB, java.util.List.of(), 0);
                     if (val instanceof PrimitiveValue pv) {
                         argbVal = pv.intValue();
                     } // if
@@ -359,12 +357,14 @@ final class HeapInspection {
     } // handleCollection
 
     /**
-     * Invokes a collection accessor with source, reader, and exception observation paused.
-     * JDI reports accessor exceptions through InvocationException; suspending events would deadlock
-     * the event consumer waiting for this call. Accessor reads consume input without advancing its
-     * logical cursor. Restore only requests that were enabled before inspection, even on failure. Static lambda
-     * watchpoints stay enabled: they suspend no thread, and {@link StaticLambdaOrigins} must still record a static
-     * initializer store that the accessor makes.
+     * Invokes a collection's zero-argument array accessor. JDI reports accessor exceptions through InvocationException.
+     * {@link GuestInvocation} takes the events that the accessor and other threads raise while it runs: the accessor's
+     * own events, including its input reads, produce no step or input observation, so input it consumes is absent from
+     * the logical cursor, and other threads' events are handled after the capture. The call is
+     * {@linkplain GuestInvocation#invokeQuietly quiet}: when no other thread of the job is alive, the job's breakpoint,
+     * method-exit, and exception requests are paused while it runs, so a submitted collection's iteration does not
+     * send each of its steps' events to the helper. Otherwise every request stays enabled, so other threads, which
+     * keep running during the call, still reach their breakpoints, steps, input reads, and exceptions.
      *
      * @param object Collection being inspected.
      * @param method Zero-argument array accessor.
@@ -377,17 +377,8 @@ final class HeapInspection {
     private ArrayReference invokeCollectionArray(ObjectReference object, Method method)
             throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
             InvocationException {
-        EventRequestManager manager = object.virtualMachine().eventRequestManager();
-        java.util.List<EventRequest> candidates = new ArrayList<>(manager.exceptionRequests());
-        candidates.addAll(manager.breakpointRequests());
-        candidates.addAll(manager.methodExitRequests());
-        java.util.List<EventRequest> requests = candidates.stream().filter(EventRequest::isEnabled).toList();
-        requests.forEach(EventRequest::disable);
-        try {
-            return (ArrayReference) object.invokeMethod(this.mainThread, method, java.util.List.of(), 0);
-        } finally {
-            requests.forEach(EventRequest::enable);
-        } // try
+        return (ArrayReference) GuestInvocation.invokeQuietly(object, this.mainThread, method, java.util.List.of(),
+                0);
     } // invokeCollectionArray
 
     /**
@@ -557,7 +548,7 @@ final class HeapInspection {
             try {
                 Method hashCodeMethod = ct.concreteMethodByName("hashCode", "()I");
                 if (hashCodeMethod != null) {
-                    or.invokeMethod(this.mainThread, hashCodeMethod, java.util.List.of(), 0);
+                    GuestInvocation.invoke(or, this.mainThread, hashCodeMethod, java.util.List.of(), 0);
                 } // if
             } catch (Exception ignored) {
                 // fallback to uninitialized hash
@@ -661,8 +652,8 @@ final class HeapInspection {
         } // if
 
         try {
-            PrimitiveValue primitiveValue = (PrimitiveValue) value.invokeMethod(this.mainThread, getterMethod,
-                    java.util.List.of(), 0);
+            PrimitiveValue primitiveValue = (PrimitiveValue) GuestInvocation.invoke(value, this.mainThread,
+                    getterMethod, java.util.List.of(), 0);
             return Optional.of(primitive(primitiveValue));
         } catch (IllegalArgumentException | ClassNotLoadedException | InvalidTypeException
                 | InvocationException e) {
@@ -717,11 +708,11 @@ final class HeapInspection {
 
         try {
             Method entrySet = ct.concreteMethodByName("entrySet", "()Ljava/util/Set;");
-            ObjectReference entries = (ObjectReference) or.invokeMethod(this.mainThread, entrySet, java.util.List.of(),
-                    0);
+            ObjectReference entries = (ObjectReference) GuestInvocation.invoke(or, this.mainThread, entrySet,
+                    java.util.List.of(), 0);
             ClassType entriesCt = (ClassType) entries.referenceType();
             Method entriesToArray = entriesCt.concreteMethodByName("toArray", "()[Ljava/lang/Object;");
-            ArrayReference ar = (ArrayReference) entries.invokeMethod(this.mainThread, entriesToArray,
+            ArrayReference ar = (ArrayReference) GuestInvocation.invokeQuietly(entries, this.mainThread, entriesToArray,
                     java.util.List.of(), 0);
             TraceSession.elements(ar.length() * 2L);
             java.util.Map<TraceValue, TraceValue> map = new HashMap<>();
@@ -729,11 +720,11 @@ final class HeapInspection {
                 ObjectReference entry = (ObjectReference) ar.getValue(i);
                 ClassType entryCt = (ClassType) entry.referenceType();
                 Method entryGetKey = entryCt.concreteMethodByName("getKey", "()Ljava/lang/Object;");
-                ObjectReference entryKey = (ObjectReference) entry.invokeMethod(this.mainThread, entryGetKey,
-                        java.util.List.of(), 0);
+                ObjectReference entryKey = (ObjectReference) GuestInvocation.invoke(entry, this.mainThread,
+                        entryGetKey, java.util.List.of(), 0);
                 Method entryGetValue = entryCt.concreteMethodByName("getValue", "()Ljava/lang/Object;");
-                ObjectReference entryValue = (ObjectReference) entry.invokeMethod(this.mainThread, entryGetValue,
-                        java.util.List.of(), 0);
+                ObjectReference entryValue = (ObjectReference) GuestInvocation.invoke(entry, this.mainThread,
+                        entryGetValue, java.util.List.of(), 0);
                 map.put(this.mapReference(entryKey),
                         this.mapReference(entryValue));
             } // for

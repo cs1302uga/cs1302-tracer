@@ -22,7 +22,8 @@
  * conversion. Inspection preserves trusted invocation and field-only policies. Trusted collection capture
  * recognizes implemented interfaces, including set wrappers, preserves returned element order and identities,
  * and falls back for the inspected object when its accessor throws a guest exception or returns null.
- * Collection accessor calls pause reader observation, so input consumed there can be absent from the logical cursor.
+ * Reads that inspection's own guest calls make are not observed, so input consumed there can be absent from the
+ * logical cursor.
  * {@link cs1302.tracer.internal.trace.JavaTimeInspection} selects validated stored components of supported
  * {@code java.time} objects for trusted inspection without guest calls. Heap inspection retains their
  * budget accounting and descendant admission; field-only inspection retains raw fields. Field-only inspection keeps
@@ -31,6 +32,24 @@
  *
  * <p>Dedicated and persistent guest execution share capture and observation policies. Retained snapshots must remain
  * valid after guest completion or reuse, without depending on mutable buffers from later jobs.</p>
+ *
+ * <p>Package-private {@code GuestInvocation} makes every guest method call the tracer makes, such as trusted
+ * inspection's accessor calls and output flushing. Each event loop opens its scope with the loop's class admission,
+ * which {@code JobClassRegistration} shares between dedicated and persistent loops, with the sets the loop keeps: the
+ * exit of the job's outermost main call and, on a reusable guest, the job-completion sentinel, and with the job events
+ * that collection {@code toArray} calls pause while no other thread of the job is alive, until a job thread starts
+ * during the call. While a call runs, the scope's helper thread takes the guest's events: the invoking thread's events
+ * and other threads' class preparations are handled without a snapshot, and other threads' events are deferred, with
+ * their threads kept suspended, until the loop has finished the capture and handles them in order. A call whose thread
+ * stops making progress for a stall limit, or that reaches an event limit or a hold limit while threads are kept
+ * suspended, releases them, except those at kept sets, and their events during that call are dropped; the event-loop
+ * thread then records a diagnostic in its trace session. Event loops keep ownership of snapshots, deferred-set
+ * handling, and resumption; the helper never uses the thread's trace session. Output flushing lets only the capturing
+ * thread run: it skips both standard streams while any other thread, JVM system threads included, runs an output
+ * stream or writer method or owns such an object's monitor, and skips a stream whose JDK internal lock another thread
+ * holds or whose chain of streams ends at a JDK stream other than a file stream, such as a pipe. A call that lets
+ * only its thread run and runs for the stall limit without raising an event of its own lets the other threads run
+ * until it returns, then suspends them again. Guest launchers include virtual threads in the guest's thread list.</p>
  *
  * <p>Guest launchers pass the prepared binary dependency order from
  * {@link cs1302.tracer.internal.CompilationHelper.CompilationResult} through a job-owned descriptor.

@@ -160,28 +160,129 @@ None so far.
   initializer's store cannot be told apart. The watchpoints do not suspend guest
   threads. Under trusted inspection, a capture can run a static initializer inside
   a guest call, such as a collection's `toArray`, a map's `entrySet`, or an
-  overridden `Color.getRGB` or `PrintStream.flush`. If the declaring class was
-  loaded before that call, the store is still recorded and the trace does not
-  stall. The step whose capture made the call shows the field without its body,
-  even when the field is never reassigned, and later steps show the body while the
-  field keeps that object. A guest call that is the first to load a submitted class
-  still stalls until the tracing deadline, as before. A trace now also stalls until
-  its deadline if such a call stores to a watched field more than about 10,000
-  times before that field's initializer runs; the released version completes it.
+  overridden `Color.getRGB` or `PrintStream.flush`. The store is still recorded,
+  and the trace does not stall however many times the call stores to the field.
+  A call that is the first to load the class no longer stalls either; see the
+  guest-call entry for [#96](https://github.com/cs1302uga/cs1302-tracer/issues/96).
+  As in the released version, capture flushes output before it reads static
+  fields and makes its other guest calls after, so an initializer that a flush
+  runs shows its body from the step being captured, and one that any other guest
+  call runs leaves that step showing the field as it was before the call; later
+  steps show the body while the field keeps that object.
   This applies to the CLI and to Java API and batch jobs on dedicated and reusable
   guests, in final-state, selected-breakpoint, chronological, and multithread
   capture, under both inspection policies, and to both formats (Python Tutor
   `JAVA_LAMBDA` and modern `sam`). The JSON structure is unchanged. Values change
-  only for reassigned static lambda fields, for objects that such a field shared,
-  and, under trusted inspection, for a static lambda field at the step whose
-  capture ran its static initializer through a guest call, which could previously
-  show the body there. Regenerate cached traces of such programs. Raw heap object
-  IDs, which are not stable across runs, can also differ in traces with
-  reconstructed static lambdas. Method-reference initializers are still not
-  reconstructed. No supported
+  only for reassigned static lambda fields and for objects that such a field
+  shared. Regenerate cached traces of such programs. Raw heap object IDs, which
+  are not stable across runs, can also differ in traces with reconstructed static
+  lambdas. Method-reference initializers are still not reconstructed. No supported
   Java API or CLI changes; in the internal `SourceAnalysis` class,
   `findStaticLambdaImplementation` returns no text for a field excluded by the
   same-line rule.
+
+- **Guest calls during trusted capture**
+  ([#96](https://github.com/cs1302uga/cs1302-tracer/issues/96)): trusted
+  inspection and output flushing call guest methods while the tracer captures a
+  step, such as a collection's `toArray`, a map's `entrySet` and its entries'
+  accessors, a wrapper's value accessor, an enum's `hashCode`, and
+  `PrintStream.flush`. The tracer previously took no debugger events during such a
+  call, so the call, and the trace, stalled until the tracing deadline (`timeout`)
+  whenever the call or another thread raised an event that pauses the guest. That
+  happened when the call was the first code to load a class the job compiled, for
+  example a submitted `Map` whose `entrySet` creates the first instance of its
+  entry class; when it hit a breakpoint in submitted code, as a submitted `Map`'s
+  accessors do under chronological capture; when submitted code it ran threw an
+  exception, as a submitted `Map` whose `entrySet` throws does; and when another
+  thread reached a selected breakpoint, a chronological step, an observed input
+  read, or an uncaught exception while the call ran. Without a deadline
+  (`--unlimited`, `--timeout-ms 0`, or the unlimited defaults of
+  `trace --result-envelope` and batch requests), such traces never finished.
+  The tracer now takes events during every guest call. The calling thread's
+  events produce no steps; a class it loads is admitted, with its breakpoints and
+  static lambda watchpoints, before the class's code runs, so the class's later
+  steps are captured as if the program had loaded it. Another thread's event is
+  handled right after the step whose capture made the call, as if the thread had
+  reached it then. The call might need that paused thread, for example to enter a
+  monitor the thread holds, and the tracer cannot tell whether it does. The thread
+  stays paused while the calling thread keeps running or raising events of its
+  own, however slowly the machine runs. Once the calling thread has been blocked,
+  waiting, or sleeping for half a second since a thread was first paused (for a
+  virtual calling thread, only after the call has raised an event of its own), or,
+  while a thread is paused, the call
+  has raised 10,000 events of its own or run for five seconds without raising
+  one, as a call that spins until the paused thread acts does, the tracer lets
+  the paused threads go on. Their events
+  during the call, and other threads' events during the rest of the call, are then
+  not captured: their steps are missing, input read in them is missing from later
+  `stdinConsumed` and `stdinOffset` values, and the result's diagnostics say that
+  events were released. Such a trace previously stopped with `timeout`. The event
+  count does not depend on the machine's speed or load, but a call that waits half
+  a second for a slow thread it does not need, or runs five seconds without
+  events of its own, can still drop steps, so such traces can differ between
+  runs. The exit
+  of the program's outermost `main` call and a reusable guest's job-completion
+  sentinel are never released: a call running when `main` returns keeps the final
+  state, and a reusable guest ends the job only after the call. A `main` call that
+  the program makes itself, such as a recursive one, is released like any other
+  step. A guest exit during a call still ends the job as
+  `guest_exit` with the snapshot being captured. A call still ends at the deadline
+  when its code never returns on its own. Flushing `System.out` and `System.err`
+  before a snapshot lets only the capturing thread run, so when the capture
+  paused another thread that held the stream's lock, for example in the middle of
+  a `println`, the flush previously waited for the lock until the deadline.
+  Capture now skips both flushes while another thread is running a
+  method of an output stream or writer or owns such an object's monitor, as in
+  its own `synchronized` block on `System.out`, including a virtual thread, a
+  JVM thread such as the finalizer running a program's `finalize`, and a
+  thread printing to a stream that a program-installed `System.out` or
+  `System.err` wraps, and skips the flush of a stream whose JDK-internal lock
+  another thread holds, as a thread printing a stack trace does on Java 21, so
+  that buffered output appears at a later step; the job's full output is still
+  collected when it ends. Capture also no longer flushes a program-installed
+  `System.out` or `System.err` whose output a JDK stream sends somewhere other
+  than a file, such as a `PipedOutputStream` or a `ByteArrayOutputStream`: that
+  output never reached the trace, and once the pipe's buffer filled, the flush
+  waited for the pipe's reader, until the deadline when the reader was the thread
+  being captured or reached a step during the flush. The buffered text now
+  reaches the pipe or buffer when the program flushes or closes the stream. Flushes still let only the capturing thread run, so no
+  other thread can take a lock between the check and the flush. A flush that
+  waits for something the check cannot see, such as a monitor that a program's
+  `PrintStream` subclass enters in `flush`, now lets the other threads run once it
+  has taken half a second without reaching a debugger event of its own, and pauses them again
+  when it returns, instead of waiting until the deadline; a thread that reaches an
+  event before it releases that lock is let go as above, and its steps during the
+  flush are missing. To see virtual threads, the tracer now launches every guest
+  JVM with JDI's `includevirtualthreads` option.
+  Wrapper value accessors and `Enum.hashCode` now run with only the capturing
+  thread running; other threads previously ran during these calls too. In a
+  multithreaded program, other threads therefore advance while a step is captured
+  during its collection or map accessors but not during its wrapper or enum
+  accessors or, unless a flush stalls, its output flush, and timing-dependent
+  values and output can differ. Collection
+  `toArray` inspection previously disabled breakpoint, method-exit, and exception
+  requests while it ran. It now does so only while no other thread of the program
+  is alive, counting a virtual thread and a non-daemon thread in the JVM's system
+  thread group, and a thread that the call itself starts ends the pause before it
+  runs, so its steps are captured after the call; a `finalize` method or `Cleaner`
+  action run by the JVM's own threads during such a call is still not captured.
+  Other threads run during the call, so in a multithreaded program their
+  selected breakpoints, chronological steps, uncaught exceptions, and observed
+  input reads during it were previously missing from the trace without a
+  diagnostic; they are now captured after the call. While another thread is
+  alive, each event that a program-defined collection's iteration raises during
+  the call costs a debugger round trip, so chronological traces of such
+  multithreaded programs take longer than before and can reach a deadline they
+  previously met. Reads that
+  trusted inspection's own calls make are still not observed. This applies to the
+  CLI and to Java API and batch jobs on dedicated and reusable guests, in
+  final-state, selected-breakpoint, and chronological capture, and to both
+  formats. Field-only inspection and multithread capture make no guest calls and
+  are unchanged. The JSON structure is unchanged. Traces that previously stopped
+  with `timeout` for these reasons now complete or end as the program does, and
+  the guide's
+  [blocked-call explanation](docs/explanation/inspection-policies.md#a-blocked-call-ends-at-the-tracing-deadline)
+  describes what still blocks. No Java API or CLI changes.
 
 - **Reusable-guest initialization frames**
   ([#76](https://github.com/cs1302uga/cs1302-tracer/issues/76)): single-stack Java

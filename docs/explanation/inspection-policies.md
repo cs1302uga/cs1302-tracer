@@ -33,7 +33,10 @@ invoke these guest methods:
 - `getRGB()` on a `java.awt.Color`, only when the object has no stored `value`
   field to read.
 - `flush()` on the objects currently installed as `System.out` and `System.err`,
-  before each snapshot.
+  before each snapshot, except while another thread is printing, on a stream
+  whose lock another thread holds, and on a stream whose output goes to a pipe,
+  an in-memory buffer, or any other JDK destination but a file; see
+  [a blocked call](#a-blocked-call-ends-at-the-tracing-deadline).
 
 These are the only guest methods the tracer invokes during capture. The heap calls
 run on the suspended event thread at the capture point.
@@ -72,9 +75,9 @@ inspection runs the student's code at every snapshot that reaches such an object
 Later snapshots, guest output, and the rest of the run can then reflect work the
 tracer caused rather than work the program performed.
 
-Collection `toArray()` inspection also pauses input observation. Input consumed
-by the accessor affects the guest but is omitted from the input cursor; later
-observed reads may leave the cursor behind. `FIELDS` avoids these accessor calls.
+Input that an accessor call reads, such as in a collection's `toArray()`,
+affects the guest but is omitted from the input cursor; later observed reads may
+leave the cursor behind. `FIELDS` avoids these accessor calls.
 See the [input-observation boundary](../reference/output.md#input-and-output-observations).
 
 A call that throws does not fail the snapshot. If a collection or map accessor
@@ -92,13 +95,91 @@ the guest process, which also ends a call blocked inside it. The job reports
 the completed snapshots. A reusable batch guest terminated this way is replaced
 before its worker runs another job.
 
-A call can also block when it is the first to load a class that the job compiled.
-The tracer pauses the guest whenever such a class loads and cannot handle that
-pause while it waits for the call, so the call ends at the deadline. A call that
-initializes a class with a
-[reconstructed static lambda](../reference/output.md#static-lambda-fields) and
-stores to that field more than about 10,000 times before its initializer runs
-blocks the same way.
+While a call runs, the tracer keeps taking the guest's debugger events, so the
+events a call raises do not block it. A call can be the first code to load a
+class the job compiled: the tracer prepares that class's breakpoints before its
+code runs, and later steps in the class are captured as if the program had
+loaded it. A call can hit breakpoints in the program's own code or store to a
+[reconstructed static lambda](../reference/output.md#static-lambda-fields)
+field any number of times. The call's own events produce no steps.
+
+Other threads keep running during most calls. A breakpoint, step, input read, or
+uncaught exception that another thread reaches during a call keeps that thread
+paused, and the tracer handles the event right after the step that made the
+call, as if the thread had reached it then. This includes a thread that the call
+itself starts, such as one that a program-defined collection's `iterator` starts.
+One exception remains: a collection's `toArray` call made while no other thread of
+the program is alive turns breakpoints off for its duration, so the steps of a
+`finalize` method or `Cleaner` action that the JVM's own threads run then are not
+captured.
+
+The call might need that paused thread, for example to enter a monitor the
+thread holds or to wait for a value the thread sets, and the tracer cannot tell
+whether it does. While a thread is paused, the tracer therefore watches the
+calling thread. As long as that thread keeps running or reaching events of its
+own, the call is making progress, however slowly the machine runs, and the paused
+thread stays paused. The tracer lets the paused threads go on, whether or not the
+call needs them, once the calling thread has been blocked, waiting, or sleeping
+for half a second without such progress since the first thread was paused.
+Because a call can also spin until the paused thread acts, the tracer lets them
+go on as well once the call has reached 10,000 events of its own, such as
+breakpoints in the program's code, while a thread was paused, or has run for
+five seconds without reaching any. A virtual calling thread does not show the
+tracer that it is blocked until the call reaches an event of its own, so before
+then only those two limits let paused threads go. The events those threads reached during the
+call, and any that other threads reach during the rest of the call, are then not
+captured: their steps
+are missing, and input those threads read then is missing from later
+`stdinConsumed` and `stdinOffset` values. The job still completes, and its result
+diagnostics say that events were released this way. Field-only inspection makes
+no guest calls and keeps those steps.
+
+The count of a call's own events depends only on the code it runs, so a call
+whose progress shows in its events keeps paused threads equally long on a fast
+or a heavily loaded machine. Whether a trace loses steps can still depend on
+timing in two cases: a call that waits half a second for a thread that is slow
+but not paused, or that runs code without events of its own, such as a long
+computation in JDK code, for five seconds, releases paused threads it did not
+need. The end of the program's outermost `main` call and, on a reusable guest,
+the end of the job are never released this way: a call running when `main`
+returns keeps the program's final state, and a reusable guest ends the job only
+after the call. A `main` call that the program makes itself, such as a recursive
+one, is released like any other step. A call that needs the main thread after
+`main` returns, such as one that enters the class monitor of a `synchronized`
+`main` method, waits until the deadline. A reusable guest still waits only 250 milliseconds for job threads
+after `main` returns, so a call that keeps one of them busy past that wait makes
+the job report `guest_exit`, as the
+[batch lifecycle](../reference/batch.md) describes for any lingering thread.
+
+A call therefore ends at the deadline only when the code it runs does not
+return on its own: it loops or waits for a thread that never answers, even once
+paused threads are let go.
+
+Capture flushes `System.out` and `System.err` with every other thread still
+paused, and only when no other thread is running a method of an
+output stream or writer or holds such an object's lock, so no other thread can
+take a stream's lock while the flush waits for it. When the step's capture
+paused another thread in the middle of printing, such as in a `println`, in a
+`printf` whose argument's `toString` takes steps, in its own `synchronized`
+block on `System.out`, or while printing a stack trace, the flushes that could
+wait for it are skipped: buffered output appears at a later step, and the job's
+full output is still collected when it ends. The check covers virtual threads,
+JVM threads such as the finalizer that runs a program's `finalize` method, and a
+thread printing to a stream that a program-installed `System.out` or
+`System.err` wraps, whose lock the flush would also wait for. A program-installed
+`System.out` or `System.err` whose output a JDK stream sends somewhere other
+than a file, such as a `PipedOutputStream` or a `ByteArrayOutputStream`, is never
+flushed: its output does not reach the job's output, and a pipe's writer waits
+for its reader, which may be the very thread being captured. Its buffered text reaches the pipe or
+buffer when the program flushes or closes the stream. A program's own
+stream class can still make a flush wait for something the check cannot see, such as
+a `PrintStream` subclass whose `flush` enters another monitor that a paused
+thread holds. Once such a flush has taken half a second without reaching a
+debugger event of its own, the tracer lets the other threads run until it returns, as it does
+during other guest calls, and pauses them again before it goes on with the
+capture. If one of those threads reaches a step before it releases what the
+flush waits for, it is paused there and then let go as described above, and its
+steps during the flush are missing.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for
