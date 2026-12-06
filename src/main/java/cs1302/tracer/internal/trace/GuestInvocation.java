@@ -19,6 +19,7 @@ import com.sun.jdi.event.ModificationWatchpointEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.EventRequest;
+import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
@@ -64,11 +65,15 @@ import java.util.concurrent.locks.ReentrantLock;
  * before a later call; between calls the helper only queues sets, and it resumes and handles them only while a call is
  * running, because a resume would invalidate the stack frames that the capture is reading.
  *
- * <p>A held thread can be one that the call needs, such as a thread that owns a monitor the call's code enters. If a
- * call is still running {@value #HOLD_LIMIT_MILLIS} ms after it began with threads held, or after it first held one,
- * the helper releases them: a held class-prepare set is admitted and resumed, and every other held set is dropped
- * without a snapshot, as is any other thread's suspending set for the rest of that call. Their threads have moved on,
- * so the loop could no longer capture the state that the events reported.
+ * <p>A held thread can be one that the call needs, such as a thread that owns a monitor the call's code enters, and
+ * the helper cannot tell whether it is. If a call is still running {@value #HOLD_LIMIT_MILLIS} ms after it began with
+ * threads held, or after it first held one, the helper therefore releases them, whether or not the call needs them:
+ * a held class-prepare set is admitted and resumed, and every other held set is dropped without a snapshot, input
+ * observation, or exception record, as is any other thread's suspending set for the rest of that call. Their threads
+ * have moved on, so the loop could no longer capture the state that the events reported. The helper checks the limit
+ * after each set it handles as well as when the queue is idle, so a call whose own thread raises events continuously
+ * cannot postpone the release. When the call ends, the event-loop thread reports the number of dropped sets to its
+ * trace session, which adds a diagnostic to the result.
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
@@ -332,6 +337,7 @@ final class GuestInvocation {
         private boolean releasing;
         private boolean disconnected;
         private RuntimeException failure;
+        private int dropped;
 
         /**
          * Creates a scope.
@@ -431,7 +437,8 @@ final class GuestInvocation {
         } // begin
 
         /**
-         * Marks the call as finished and takes the first failure of a handler that ran during it.
+         * Marks the call as finished, reports the sets dropped during it to this thread's trace session, and takes
+         * the first failure of a handler that ran during it.
          *
          * @return Handler failure, or null.
          */
@@ -441,6 +448,13 @@ final class GuestInvocation {
                 calling = false;
                 releaseAt = 0;
                 releasing = false;
+                if (dropped > 0) {
+                    TraceSession session = TraceSession.current();
+                    if (session != null) {
+                        session.guestEventsDropped(dropped);
+                    } // if
+                    dropped = 0;
+                } // if
                 RuntimeException failed = failure;
                 failure = null;
                 return failed;
@@ -601,9 +615,8 @@ final class GuestInvocation {
                 try {
                     if (set != null) {
                         handle(set);
-                    } else {
-                        releaseIfDue();
                     } // if
+                    releaseIfDue();
                 } finally {
                     lock.unlock();
                 } // try
@@ -720,6 +733,7 @@ final class GuestInvocation {
                 deferred.add(new Deferred(set, thread));
             } else if (releasing) {
                 set.resume();
+                dropped++;
             } else {
                 Deferred waiting = new Deferred(set, thread);
                 waiting.hold();
@@ -779,6 +793,8 @@ final class GuestInvocation {
                         try {
                             if (classPrepare(next.set)) {
                                 admit(next.set);
+                            } else {
+                                dropped++;
                             } // if
                         } finally {
                             next.thread.resume();

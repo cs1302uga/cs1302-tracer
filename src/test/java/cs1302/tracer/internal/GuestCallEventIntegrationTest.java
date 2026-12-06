@@ -162,6 +162,47 @@ class GuestCallEventIntegrationTest {
             }
             """;
 
+    /**
+     * The capture's {@code entrySet} releases the worker and spins until the worker passes W, so the call needs the
+     * worker, while the spin loop's own steps raise events on the invoking thread far more often than once a
+     * millisecond.
+     */
+    private static final String SPIN_UNTIL_RELEASED = """
+            import java.util.AbstractMap;
+            import java.util.Map;
+            import java.util.Set;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final CountDownLatch GO = new CountDownLatch(1);
+                static volatile boolean ready = false;
+                public static void main(String[] args) throws Exception {
+                    Spin box = new Spin();
+                    Thread worker = new Thread(() -> {
+                        try { GO.await(); } catch (InterruptedException e) { return; }
+                        int w = 2; // W
+                        ready = true;
+                    });
+                    worker.start();
+                    int n = 1; // A
+                    GO.countDown();
+                    worker.join();
+                    System.out.println(n + " " + box.size());
+                }
+            }
+            class Spin extends AbstractMap<String, Integer> {
+                public Set<Map.Entry<String, Integer>> entrySet() {
+                    Main.GO.countDown();
+                    while (!Main.ready) {
+                        Thread.onSpinWait(); // SPIN
+                    }
+                    return Set.of();
+                }
+            }
+            """;
+
+    /** Text of the diagnostic that reports sets released without capture during a call. */
+    private static final String DROPPED = "released without capture";
+
     /** A daemon worker exits the guest while the capture at A waits for a slow {@code entrySet}. */
     private static final String EXIT_DURING_CALL = """
             import java.util.AbstractMap;
@@ -544,10 +585,29 @@ class GuestCallEventIntegrationTest {
                 api("held", source, format, InspectionPolicy.TRUSTED, breakpoints))) {
             run.assertCompleted("2" + NL + "1" + NL);
             assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// A"));
+            assertThat(run.raw()).as(run.label()).contains("1 debugger event set(s)", DROPPED);
         } // for
         Run fields = api("held", source, format, InspectionPolicy.FIELDS, breakpoints);
         fields.assertCompleted("2" + NL + "1" + NL);
         assertThat(fields.lines()).containsExactly(line(source, "// A"), line(source, "// W"));
+        assertThat(fields.raw()).doesNotContain(DROPPED);
+    }
+
+    /**
+     * The call needs the held worker, and the call's own steps raise events continuously. The helper checks the hold
+     * limit after each set it handles, so those events cannot postpone the release: the trace completes instead of
+     * spinning until the deadline, and reports the steps it dropped.
+     */
+    @Test
+    void aCallsOwnEventsCannotPostponeTheRelease() throws Exception {
+        String source = SPIN_UNTIL_RELEASED;
+        for (Run run : List.of(cli("spin", source, TraceFormat.MODERN, InspectionPolicy.TRUSTED, null),
+                api("spin", source, TraceFormat.PYTUTOR, InspectionPolicy.TRUSTED, null))) {
+            run.assertCompleted("1 0" + NL);
+            assertThat(run.raw()).as(run.label()).contains(DROPPED);
+            assertThat(run.lines()).as(run.label()).contains(line(source, "// A"))
+                    .doesNotContain(line(source, "// SPIN"));
+        } // for
     }
 
     /**
@@ -651,7 +711,9 @@ class GuestCallEventIntegrationTest {
         assertThat(runs.get(1).lines()).as(runs.get(1).label()).contains(line(FOREIGN_EXCEPTION, "// THROW"));
         runs.get(2).assertCompleted("2" + NL + "1" + NL);
         assertThat(runs.get(2).lines()).as(runs.get(2).label()).containsExactly(line(HELD_MONITOR, "// A"));
+        assertThat(runs.get(2).raw()).as(runs.get(2).label()).contains(DROPPED);
         runs.get(3).assertCompleted("1" + NL);
+        assertThat(runs.get(3).raw()).as("dropped sets stay with their job").doesNotContain(DROPPED);
         runs.get(4).assertCompleted("1" + NL);
         runs.get(5).assertCompleted("2" + NL);
         assertBoxInspected(runs.get(5));

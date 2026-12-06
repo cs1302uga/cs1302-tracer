@@ -50,6 +50,7 @@ public final class TraceSession implements AutoCloseable {
     private boolean extracting;
     private boolean guestFailed;
     private boolean droppedSnapshot;
+    private long droppedGuestEvents;
     private String phase = "source";
     private final List<String> diagnostics = new ArrayList<>();
     private final boolean evalEnumHash;
@@ -424,6 +425,16 @@ public final class TraceSession implements AutoCloseable {
     } // guestException
 
     /**
+     * Records debugger events that other guest threads raised during a trusted guest call and that the tracer released
+     * without a snapshot, input observation, or exception record so that the call could finish.
+     *
+     * @param count Number of dropped event sets.
+     */
+    public void guestEventsDropped(long count) {
+        droppedGuestEvents += count;
+    } // guestEventsDropped
+
+    /**
      * Sets isolated guest process output explicitly.
      *
      * @param stdout Captured standard output string.
@@ -491,6 +502,12 @@ public final class TraceSession implements AutoCloseable {
             stopped = failure instanceof NestingException ? failure.getMessage()
                     : phase.equals("compile") || phase.equals("source") ? "compile_error" : "tracer_error";
             diagnostics.add(failure.toString());
+        } // if
+        if (droppedGuestEvents > 0) {
+            diagnostics.add(droppedGuestEvents + " debugger event set(s) that other threads raised during trusted"
+                    + " guest calls were released without capture once a call outlasted the hold limit for paused"
+                    + " threads; those steps are missing, and input that those threads read then is missing from"
+                    + " later input observation.");
         } // if
         if (stopped == null && guestFailed) {
             stopped = "guest_exception";

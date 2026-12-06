@@ -20,6 +20,9 @@ import com.sun.jdi.event.ThreadStartEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.EventRequest;
+import cs1302.tracer.api.InspectionPolicy;
+import cs1302.tracer.api.TraceLimits;
+import cs1302.tracer.internal.execution.TraceSession;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -508,7 +511,7 @@ class GuestInvocationTest {
      * Sets that arrive after a call, before the loop settles, stay deferred with their own suspension; the next call
      * holds the suspending ones that have a thread. That call then outlasts the hold limit: the held class-prepare set
      * is admitted, the other held set is dropped, a later suspending set is resumed and dropped, and sets that were
-     * never held stay deferred for the loop.
+     * never held stay deferred for the loop. The two dropped sets are reported to the loop's trace session.
      */
     @Test
     void heldThreadsAreReleasedWhenACallOutlastsTheHoldLimit() throws Exception {
@@ -521,7 +524,8 @@ class GuestInvocationTest {
         Sent quiet = set(guest, "quiet", EventRequest.SUSPEND_NONE, breakpoint(worker));
         Sent quietStart = set(guest, "quiet start", EventRequest.SUSPEND_NONE, threadStart());
         Sent later = set(guest, "later", EventRequest.SUSPEND_ALL, breakpoint(worker));
-        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
+        try (TraceSession session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, false);
+                GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, admitted::add)) {
             call(scope, main, () -> { });
             for (Sent sent : List.of(bp, cpe, quiet, quietStart)) {
                 guest.deliver(sent);
@@ -539,6 +543,33 @@ class GuestInvocationTest {
             scope.settle();
             assertThat(guest.suspends).as("nothing left to restore").hasValue(0);
             assertThat(drainDeferred(guest.vm)).containsExactly(quiet.set(), quietStart.set());
+            call(scope, main, () -> { });
+            assertThat(session.result("modern", null, null).diagnostics())
+                    .filteredOn(message -> message.contains("released without capture"))
+                    .singleElement().asString().startsWith("2 debugger event set(s)");
+        } // try
+    }
+
+    /**
+     * The invoking thread's own sets keep arriving after the hold limit has passed, so the helper never finds the
+     * queue idle; it checks the limit after each set it handles, so the held thread is still released.
+     */
+    @Test
+    void theCallsOwnSetsCannotPostponeTheRelease() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = GuestInvocation.open(guest.vm, IGNORE)) {
+            call(scope, main, () -> {
+                guest.deliver(held);
+                long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(GuestInvocation.HOLD_LIMIT_MILLIS + 300);
+                while (System.nanoTime() < end) {
+                    guest.deliver(set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main)));
+                } // while
+                assertThat(worker.resumes).as("released while the call's own sets kept arriving").hasValue(1);
+            });
+            assertThat(drainDeferred(guest.vm)).isEmpty();
         } // try
     }
 
