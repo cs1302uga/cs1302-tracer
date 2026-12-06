@@ -92,13 +92,28 @@ the guest process, which also ends a call blocked inside it. The job reports
 the completed snapshots. A reusable batch guest terminated this way is replaced
 before its worker runs another job.
 
-A call can also block when it is the first to load a class that the job compiled.
-The tracer pauses the guest whenever such a class loads and cannot handle that
-pause while it waits for the call, so the call ends at the deadline. A call that
-initializes a class with a
-[reconstructed static lambda](../reference/output.md#static-lambda-fields) and
-stores to that field more than about 10,000 times before its initializer runs
-blocks the same way.
+While a call runs, the tracer keeps taking the guest's debugger events, so the
+events a call raises do not block it. A call can be the first code to load a
+class the job compiled: the tracer prepares that class's breakpoints before its
+code runs, and later steps in the class are captured as if the program had
+loaded it. A call can hit breakpoints in the program's own code or store to a
+[reconstructed static lambda](../reference/output.md#static-lambda-fields)
+field any number of times. The call's own events produce no steps.
+
+Other threads keep running during most calls. A breakpoint, step, or uncaught
+exception that another thread reaches during a call keeps that thread paused,
+and the tracer handles the event right after the step that made the call, as if
+the thread had reached it then. If the call needs that paused thread, for
+example to enter a monitor the thread holds, the tracer lets the thread go on
+once the call has waited half a second; the steps that thread reached during the
+call are then not captured.
+
+A call therefore ends at the deadline only when the code it runs does not
+return: it loops or waits for another thread that never answers, or it flushes
+`System.out` or `System.err` while the step's capture paused another thread that
+holds the stream's lock, such as one printing an uncaught exception's stack
+trace. The tracer flushes with only the captured thread running, so that lock is
+not released.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for

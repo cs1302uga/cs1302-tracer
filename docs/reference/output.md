@@ -263,14 +263,14 @@ they run in other methods. Method-reference initializers, such as
 The watchpoints do not suspend guest threads. Under
 [trusted inspection](../explanation/inspection-policies.md), capturing a step can
 call guest methods, such as a collection's `toArray`, a map's `entrySet`, or an
-overridden `Color.getRGB` or `PrintStream.flush`. If such a call is what
-initializes the declaring class, and the class was loaded before the call, the
-step being captured shows the field without reconstructed text, even if the field
-is never reassigned. Later steps show the text while the field holds its
-initializer's object. A call that is the first to load a submitted class instead
-[blocks until the tracing deadline](../explanation/inspection-policies.md#a-blocked-call-ends-at-the-tracing-deadline).
-So does a call that stores to a watched field more than about 10,000 times before
-that field's initializer runs.
+overridden `Color.getRGB` or `PrintStream.flush`. Such a call can load and
+initialize the declaring class, and it does not stall however often the class
+stores to the field. Capture flushes output before it reads static fields and
+calls other guest methods after it, so a class initialized by a flush shows the
+text from the step being captured, and one initialized by any other call shows
+the field as it was before the call at that step, even if the field is never
+reassigned. Later steps show the text while the field holds its initializer's
+object.
 HotSpot JDKs, including the Java 21 and 25 releases that CI exercises, support
 these watchpoints; a JVM without them would show these fields as ordinary heap
 objects.

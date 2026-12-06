@@ -308,23 +308,74 @@ the job's other requests, so no identity outlives its job. Capture installs the
 static lambda text only while the field holds that object; any other value takes
 the ordinary static path.
 
-These watchpoints use the `SUSPEND_NONE` policy. A static initializer can run
-inside a guest method that trusted inspection or output flushing invokes while
-the event loop waits for the call; a suspending event would stop the invoking
-thread and stall the trace until its deadline. JDWP queues a thread's store event
-before that thread's next breakpoint, method-exit, or exception event, so the
-loop records the object before it next captures the thread. A store made during
-an invocation is recorded after the capture that made the call, which shows the
-field without the text. The loop takes no events during the call, so stores that
-precede the initializer's own store queue up; past JDI's overload threshold of
-10,000 queued event sets, JDI holds events and the storing thread blocks until the
-deadline. JDI watchpoint requests have no location filter that could limit events
-to the initializer's store. Class-prepare requests keep the default `SUSPEND_ALL`
-policy, so a guest call that first loads a submitted class also stalls.
-Dedicated loops resume once per event set, which is a
-no-op for a non-suspending set; the persistent job loop resumes after each event
-and skips events whose request suspends no thread, so a watchpoint event never
-releases threads that a later queued event suspended.
+These watchpoints use the `SUSPEND_NONE` policy. JDWP queues a thread's store
+event before that thread's next breakpoint, method-exit, or exception event, so
+the loop records the object before it next captures the thread. JDI watchpoint
+requests have no location filter that could limit events to the initializer's
+store. Dedicated loops resume once per event set, which is a no-op for a
+non-suspending set; the persistent job loop resumes after each event and skips
+events whose request suspends no thread, so a watchpoint event never releases
+threads that a later queued event suspended.
+
+### Guest calls and their events
+
+Every guest method that the tracer itself calls, such as trusted inspection's
+collection, map, wrapper, enum-hash, and color accessors and output flushing,
+goes through `GuestInvocation`. JDI returns from such a call only when the
+invoking thread finishes the method, and the code it runs can raise events: it
+can be the first code to load a submitted class, whose class-prepare request
+suspends the guest, or it can hit a breakpoint, a method exit, an exception, or a
+static lambda watchpoint. A call made with options `0` also lets every other
+guest thread run. Each dedicated loop and the persistent job loop therefore
+open a `GuestInvocation.Scope` with their class-prepare handling; both admit a
+class through `JobClassRegistration`, which registers its breakpoints and static
+lambda watchpoints once. The call runs on the event-loop thread while the scope's
+helper thread drains the event queue:
+
+- A set that the invoking thread raises is inspection-internal. A class-prepare
+  event is admitted before the class's code can run, a static lambda watchpoint
+  store is recorded, and no event produces a snapshot, input observation, or
+  exception record; the set is then resumed.
+- A class-prepare set that another thread raises is admitted and resumed the same
+  way.
+- Any other set that another thread raises is deferred. A suspending one is held:
+  its thread is suspended once more and the set is resumed, so the call can run.
+  Before the loop resumes the set that it captured, it settles the scope, which
+  restores each held set's `SUSPEND_ALL` suspension. The loop's event source
+  serves deferred sets before the queue, so the loop handles each one as if it
+  had arrived right after the capture.
+- A VM death or disconnect set is deferred unresumed in place of every earlier
+  deferred set, so the job ends as it would if the guest died between events.
+
+JDWP sends events and call replies from one agent thread in the order they
+occur, and JDI queues an event before it delivers a later reply. When a call
+returns, the helper handles every set already queued before the loop continues,
+so the call's class admissions and watchpoint records are complete before the
+capture continues. Capture reads statics after output flushing and before heap
+inspection, so a static initializer run by a flush shows its text at that step,
+and one run by heap inspection shows from the next step. Between calls the
+helper only queues sets: resuming the guest would invalidate the stack frames
+that the capture is reading.
+
+A held thread can be one the call needs, such as a thread that owns a monitor
+the call's code enters. If a call is still running `GuestInvocation.HOLD_LIMIT_MILLIS`
+(500 ms) after it began with threads held, or after it first held one, the helper
+releases them: a held class-prepare set is admitted, and every other held set,
+and any other thread's suspending set for the rest of that call, is resumed
+without a snapshot. The wrapper accessors on an exact `java.lang` primitive
+wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
+a class, or raise a requested event; they run with
+`ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
+Every other call keeps the options its caller chose, so a call waiting on a
+monitor that another running thread owns completes as before. Output flushing
+lets only the capturing thread run, so a flush still waits until the deadline
+when the capture suspended another thread while it held the stream's lock.
+
+The helper runs handlers only while the loop waits inside a call or for the
+helper's acknowledgement, under the scope's lock, so loop state is never used
+by both threads at once. A deadline or cancellation destroys the guest, which
+ends a pending call, and closing the scope joins the helper. Multithread capture
+and field-only inspection make no guest calls.
 
 `SnapshotCapture` constructs complete `ExecutionSnapshot` values from stacks, static
 fields, and a reachable heap. Dedicated and persistent execution call the same capture
@@ -346,11 +397,13 @@ representations. Collection recognition follows interfaces, including inherited 
 interfaces. Capture preserves the inspected wrapper identity and the element array's
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
-set-specific kind. During the synchronous collection accessor call, heap inspection
-temporarily disables enabled breakpoint, method-exit, and exception requests so source capture
-does not reenter the accessor and JDI can return its `InvocationException`
-without deadlocking on those requests. Static lambda watchpoints stay enabled
-because they suspend no thread. Reader observation is also paused: accessor
+set-specific kind. During the collection accessor call, heap inspection
+temporarily disables enabled breakpoint, method-exit, and exception requests. The
+guest-call helper would resume their events, so this saves a debugger round trip
+for each event the accessor raises; it is a performance measure, not a deadlock
+guard. Map accessors, flushing, and other guest calls keep their requests
+enabled. Static lambda watchpoints stay enabled because they suspend no thread
+and record the initializer's object. Reader observation is also paused: accessor
 reads consume guest input without updating the logical cursor, and later observed
 reads do not reliably reconstruct them. Heap inspection restores those requests in
 `finally`; initially disabled requests remain disabled. See the

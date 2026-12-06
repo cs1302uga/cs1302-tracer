@@ -55,13 +55,14 @@ import java.util.concurrent.locks.ReentrantLock;
  * longer be captured, so the job ends as it would if the guest had died between events.</li>
  * </ul>
  *
- * <p>JDWP sends each event and each call's reply from one agent thread in the order they occur, and JDI queues an
- * event before it delivers a later reply. When a call returns, the helper therefore handles every set already queued
- * before the event loop continues, so the call's class admissions and watchpoint records are complete before the
- * capture reads statics. The helper keeps draining until the loop settles the capture, so a set that another thread
- * raised just as a call returned cannot suspend the invoking thread before a later call; between calls the helper only
- * queues sets, and it resumes and handles them only while a call is running, because a resume would invalidate the
- * stack frames that the capture is reading.
+ * <p>JDWP sends each event and each call's reply from one agent thread in the order they occur, and JDI queues an event
+ * before it delivers a later reply. When a call returns, the helper therefore handles every set already queued before
+ * the event loop continues, so the call's class admissions and watchpoint records are complete before the capture goes
+ * on: a static initializer that an output flush runs is recorded before the capture reads statics, and one that heap
+ * inspection runs shows from the next capture, which reads statics again. The helper keeps draining until the loop
+ * settles the capture, so a set that another thread raised just as a call returned cannot suspend the invoking thread
+ * before a later call; between calls the helper only queues sets, and it resumes and handles them only while a call is
+ * running, because a resume would invalidate the stack frames that the capture is reading.
  *
  * <p>A held thread can be one that the call needs, such as a thread that owns a monitor the call's code enters. If a
  * call is still running {@value #HOLD_LIMIT_MILLIS} ms after it began with threads held, or after it first held one,

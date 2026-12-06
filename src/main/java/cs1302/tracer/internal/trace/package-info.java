@@ -32,6 +32,14 @@
  * <p>Dedicated and persistent guest execution share capture and observation policies. Retained snapshots must remain
  * valid after guest completion or reuse, without depending on mutable buffers from later jobs.</p>
  *
+ * <p>Package-private {@code GuestInvocation} makes every guest method call the tracer makes, such as trusted
+ * inspection's accessor calls and output flushing. Each event loop opens its scope with the loop's class admission,
+ * which {@code JobClassRegistration} shares between dedicated and persistent loops. While a call runs, the scope's
+ * helper thread takes the guest's events: the invoking thread's events and other threads' class preparations are
+ * handled without a snapshot, and other threads' events are deferred, with their threads kept suspended, until the loop
+ * has finished the capture and handles them in order. Event loops keep ownership of snapshots, deferred-set handling,
+ * and resumption; the helper never uses the thread's trace session.</p>
+ *
  * <p>Guest launchers pass the prepared binary dependency order from
  * {@link cs1302.tracer.internal.CompilationHelper.CompilationResult} through a job-owned descriptor.
  * Dedicated and persistent guests use the explicit loaders in {@code internal.guest};
