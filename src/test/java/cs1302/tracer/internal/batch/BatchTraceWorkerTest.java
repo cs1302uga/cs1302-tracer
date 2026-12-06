@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -17,10 +18,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class BatchTraceWorkerTest {
 
-    @ParameterizedTest(name = "multithread={0}")
-    @ValueSource(booleans = { false, true })
+    @ParameterizedTest(name = "multithread={0}, objectIdLimit={1}")
+    @CsvSource({ "false, 9223372036854775807", "true, 9223372036854775807", "false, 1" })
     @DisplayName("Batch worker launches a nested main by binary name across consecutive jobs (issue #87)")
-    void nestedMainCompletesAcrossConsecutiveJobs(boolean multithread) {
+    void nestedMainCompletesAcrossConsecutiveJobs(boolean multithread, long objectIdLimit) {
         String body = """
 
                 public class Outer {
@@ -32,8 +33,8 @@ class BatchTraceWorkerTest {
                     }
                 }
                 """;
-        try (var worker = new BatchTraceWorker(10)) {
-            // Single-thread jobs share one reusable guest that runs both names in turn, so each job's main-exit
+        try (var worker = new BatchTraceWorker(10, PersistentGuestSession::create, objectIdLimit)) {
+            // Single-thread jobs share one reusable guest (or, with an object-ID limit of 1, get a new one per job) that runs both names in turn, so each job's main-exit
             // filter must use its own class. Multithread jobs each get a dedicated guest.
             for (String firstLine : List.of("package cs1302.demo;", "// default package", "package cs1302.demo;")) {
                 var request = new BatchJobRequest("nested", firstLine + body, "modern", null, List.of(), false, false,
@@ -54,9 +55,10 @@ class BatchTraceWorkerTest {
         } // try
     } // nestedMainCompletesAcrossConsecutiveJobs
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void inputObservationIsIsolatedAcrossJobsAndCountsOnlyLogicalStandardInput(boolean multithread) {
+    @ParameterizedTest(name = "multithread={0}, objectIdLimit={1}")
+    @CsvSource({ "false, 9223372036854775807", "true, 9223372036854775807", "false, 1" })
+    void inputObservationIsIsolatedAcrossJobsAndCountsOnlyLogicalStandardInput(boolean multithread,
+            long objectIdLimit) {
         String source = """
                 public class InputJob {
                     public static void main(String[] args) throws Exception {
@@ -67,7 +69,7 @@ class BatchTraceWorkerTest {
                     }
                 }
                 """;
-        try (var worker = new BatchTraceWorker(10)) {
+        try (var worker = new BatchTraceWorker(10, PersistentGuestSession::create, objectIdLimit)) {
             for (String prefix : List.of("éx\n", "猫\n")) {
                 var request = new BatchJobRequest("input", source, "modern", prefix + "remaining", null,
                         true, false, false, false, false, "fqn", TraceLimits.unlimited(), null, multithread);

@@ -21,6 +21,8 @@ import java.io.Writer;
  * <a href="https://github.com/cs1302uga/cs1302-tracer/blob/main/docs/reference/batch.md">batch protocol</a>.</p>
  *
  * <p>Single-stack jobs reuse a guest JVM until its recycling interval or a guest failure requires replacement.
+ * A guest is also replaced before the next job once its debugger has issued an internal limit of object IDs,
+ * because the debugger's per-object bookkeeping otherwise slows every later job on that guest.
  * Their entry-point return ends the job; lingering job threads are interrupted. Selected process state is reset,
  * but other JVM-global state and filesystem effects can persist across jobs. Set {@code maxJobsPerWorker} to
  * {@code 1} to avoid reuse between executed guest jobs; this is not a sandbox. Multithread jobs use fresh
@@ -92,7 +94,8 @@ public final class BatchTracer implements AutoCloseable {
         } // workers
 
         /**
-         * Sets the reusable guest's completed-job recycling interval.
+         * Sets the reusable guest's completed-job recycling interval, the most jobs one guest runs. A guest can be
+         * replaced sooner; see the class description.
          * @param value Required positive completed jobs per guest, validated when built.
          * @return This builder.
          */

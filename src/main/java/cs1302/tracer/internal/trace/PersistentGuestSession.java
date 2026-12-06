@@ -82,6 +82,12 @@ public final class PersistentGuestSession implements AutoCloseable {
     static volatile Runnable cleanupHookForTesting;
 
     /**
+     * Testing hook that observes each {@link #objectIdWatermark()} result, so tests can count and check probes that
+     * a worker makes on sessions they cannot reach.
+     */
+    static volatile java.util.function.LongConsumer watermarkHookForTesting;
+
+    /**
      * Private constructor initializing the persistent session components.
      *
      * @param vm The debuggee VirtualMachine.
@@ -262,6 +268,30 @@ public final class PersistentGuestSession implements AutoCloseable {
     public int completedJobCount() {
         return completedJobCount;
     } // completedJobCount
+
+    /**
+     * Returns the newest object ID the guest's debugger agent has issued, as an upper bound on its object table.
+     *
+     * <p>The JDWP agent keeps one table entry for every object it has ever identified to the debugger and walks the
+     * whole table on every VM-wide suspend and resume. Entries leave the table only after their objects are
+     * collected, so the table carries over from job to job on a reused guest (issue #104). The agent assigns IDs
+     * sequentially and never reuses one, so the ID of a freshly created object bounds the table's size.</p>
+     *
+     * <p>Call this only between jobs, from the thread that owns the session, while the guest is parked at the ready
+     * sentinel where {@code cleanupJobRun} leaves it. The probe creates one guest string over JDWP and so consumes one
+     * object ID; it runs no guest method and resumes nothing.</p>
+     *
+     * @return The new string's object ID.
+     * @throws com.sun.jdi.VMDisconnectedException If the guest is gone; other JDI failures also propagate.
+     */
+    public long objectIdWatermark() {
+        long watermark = vm.mirrorOf("").uniqueID();
+        java.util.function.LongConsumer hook = watermarkHookForTesting;
+        if (hook != null) {
+            hook.accept(watermark);
+        } // if
+        return watermark;
+    } // objectIdWatermark
 
     /**
      * Executes a trace job and returns snapshots mapped by line number.

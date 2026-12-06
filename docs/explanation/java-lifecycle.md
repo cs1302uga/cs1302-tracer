@@ -46,6 +46,9 @@ run at once ([concurrent calls](../reference/java-api.md#concurrent-calls)).
 and a scheduler that admits a bounded number of requests at a time. Each
 single-stack worker keeps a reusable guest JVM across jobs and replaces it after
 its configured number of completed jobs, or sooner when a guest must be replaced.
+A guest is also replaced once earlier jobs have had its debugger track so many
+objects that every later job would slow down
+([guest reuse](../reference/batch.md#guest-reuse-between-jobs)).
 Reusing guests avoids starting a JVM for every job.
 
 The processor lives until the caller closes it, usually through

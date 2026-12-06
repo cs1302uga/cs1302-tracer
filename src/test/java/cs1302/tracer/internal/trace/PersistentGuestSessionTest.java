@@ -469,4 +469,35 @@ class PersistentGuestSessionTest {
             } // try
         } // try
     } // testTraceChronologicalWithSpecsNoHits
+
+    /**
+     * Guards the JDK behaviour that the batch worker's object-ID limit relies on (issue #104): the debugger agent
+     * issues object IDs in increasing order and does not reuse them, so a fresh object's ID bounds the agent's table.
+     */
+    @Test
+    @DisplayName("The debugger agent issues increasing, unreused object IDs")
+    void objectIdsAreIssuedInIncreasingOrder() throws Exception {
+        try (PersistentGuestSession session = PersistentGuestSession.create()) {
+            long first = session.objectIdWatermark();
+            long second = session.objectIdWatermark();
+            assertThat(second).isGreaterThan(first);
+
+            var vmField = PersistentGuestSession.class.getDeclaredField("vm");
+            vmField.setAccessible(true);
+            var vm = (com.sun.jdi.VirtualMachine) vmField.get(session);
+            int count = 16;
+            List<com.sun.jdi.StringReference> strings = new java.util.ArrayList<>();
+            long previous = second;
+            for (int i = 0; i < count; i++) {
+                com.sun.jdi.StringReference string = vm.mirrorOf("probe-" + i);
+                strings.add(string);
+                assertThat(string.uniqueID()).isGreaterThan(previous);
+                previous = string.uniqueID();
+            } // for
+            long third = session.objectIdWatermark();
+            assertThat(third).isGreaterThan(previous);
+            assertThat(third - second).isGreaterThanOrEqualTo(count + 1);
+            assertThat(strings).hasSize(count);
+        } // try
+    } // objectIdsAreIssuedInIncreasingOrder
 } // PersistentGuestSessionTest

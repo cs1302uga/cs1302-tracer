@@ -105,7 +105,11 @@ retains its `id`.
 
 Each worker runs one job at a time. Single-stack jobs reuse guests and recycle
 them after the configured number of completed guest jobs; a terminated guest is
-replaced before another job runs. Multithread jobs use a fresh JVM so normal
+replaced before another job runs. A guest is also replaced before the next job
+once its debugger agent has issued 5,000 object IDs; see
+[guest reuse between jobs](#guest-reuse-between-jobs). A replacement guest starts
+before the next job's tracing time begins, so the launch is not charged to that
+job's `elapsedMillis` or timeout. Multithread jobs use a fresh JVM so normal
 non-daemon thread lifetime applies, and the guest is cleaned up before the worker
 is reused. A failed or limited job does not cancel its peers. See
 [guest reuse between jobs](#guest-reuse-between-jobs) and the shared
@@ -214,6 +218,20 @@ Use `--max-jobs-per-worker 1`, or Java's
 `BatchTracer.builder().maxJobsPerWorker(1)`, when each executed batch job needs a
 fresh guest JVM. This does not reset filesystem effects or isolate the tracer
 process. A one-shot `Tracer.trace` owns and closes its worker for that call.
+
+`--max-jobs-per-worker` is a maximum. A worker also replaces its guest before the
+next job once the guest's debugger agent has issued 5,000 object IDs, a fixed
+internal limit with no setting. The agent keeps an entry for every object the
+tracer has identified and revisits all of them whenever it pauses or resumes the
+guest, so without the limit a job that identifies many objects made every later
+job on that guest slower ([#104](https://github.com/cs1302uga/cs1302-tracer/issues/104)). Trusted
+inspection of a submitted collection whose iterator creates new element objects is
+such a job: one inspection identifies every element afresh. The job after one of
+these typically runs on a fresh guest and pays one guest startup; a cold guest can
+also make that job itself slightly slower. The JDK-global state described above
+is then reset too. Raw object IDs restart after a replacement; they are not
+stable across runs in any case ([heap identities](output.md#step-fields)). Within
+one long job the agent's table still grows; the limit applies only between jobs.
 
 When the entry method returns, the reusable harness interrupts lingering job
 threads and joins each for up to 250 milliseconds. If any remains alive, the guest

@@ -75,7 +75,20 @@ and guest, independent `Tracer` calls may run concurrently; see
 
 `BatchTracer` owns the NDJSON processor. `BatchTraceService` handles admission,
 worker scheduling, correlation, and response ordering. Each `BatchTraceWorker`
-executes jobs sequentially and owns guest reuse/recycling. Multithread jobs close
+executes jobs sequentially and owns guest reuse/recycling. Before each single-stack
+job, `ensureSession` replaces the reusable guest when it is dead, has completed
+`maxJobsPerWorker` jobs, or has an object-ID watermark at or above
+`OBJECT_ID_LIMIT` (5,000). The watermark is the ID of one string the
+`PersistentGuestSession` creates over JDWP while the guest is parked at its ready
+sentinel; it is read last, only for a guest that is otherwise reusable, and a
+failed read replaces the guest. The guest's JDWP agent assigns object IDs in
+order without reuse, keeps a table entry for each ID it has sent, and walks the
+whole table on every transition into and out of a VM-wide suspend. Entries leave
+only when their objects are collected while unpinned, so an ID-heavy job, such as
+trusted inspection of a collection that boxes new elements, would otherwise slow
+every later job on that guest ([#104](https://github.com/cs1302uga/cs1302-tracer/issues/104)). The
+replacement runs before the job's `TraceSession` exists, outside its elapsed time
+and deadline. One-shot `Tracer.trace` calls never probe. Multithread jobs close
 any reusable guest and use a fresh guest. The CLI batch command uses `BatchTracer`.
 
 Dedicated and reusable guests both start through `GuestLauncher`. When a guest JVM

@@ -116,6 +116,13 @@ Ownership of the captured execution history and its presentation rules, includin
 **Trace dispatch**:
 Selection of the requested tracing mode and its execution through a dedicated or persistent guest. Mode selection is independent of output rendering; dedicated and persistent guests retain their distinct launch, termination, and reuse rules.
 
+**Object-ID watermark**:
+The newest object ID a persistent guest's debugger agent has issued, read between jobs by creating one guest
+string over JDWP; the probe runs no guest method and resumes nothing. The agent issues IDs in order without reuse
+and walks its per-object table on every VM-wide suspend and resume, so the watermark bounds the cost that earlier
+jobs left on the guest. The batch worker owns the limit and the decision to replace the guest; the persistent
+session owns only the probe.
+
 **Trace completion**:
 Selection of completed or retained snapshots for an envelope CLI or Java/NDJSON worker
 result payload, including partial history after failure, under the caller's completion
