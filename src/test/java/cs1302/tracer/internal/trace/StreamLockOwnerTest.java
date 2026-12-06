@@ -5,18 +5,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.InterfaceType;
+import com.sun.jdi.Location;
+import com.sun.jdi.ObjectCollectedException;
 import com.sun.jdi.ObjectReference;
+import com.sun.jdi.ReferenceType;
+import com.sun.jdi.StackFrame;
+import com.sun.jdi.ThreadGroupReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit tests for {@link SnapshotCapture#streamLockOwner} with fake JDI mirrors: an exact print stream's internal lock
- * on JDKs that give it one, such as Java 21, and the monitor of a subclass or of a stream on JDKs without that lock.
+ * Unit tests, with fake JDI mirrors, for the checks that let a capture skip flushing the standard streams:
+ * {@link SnapshotCapture#streamLockOwner}, which reads an exact print stream's internal lock on JDKs that give it one,
+ * such as Java 21, and the monitor of a subclass or of a stream on JDKs without that lock, and
+ * {@link SnapshotCapture#writing}, which finds another thread running an output stream or writer method.
  */
 class StreamLockOwnerTest {
 
@@ -146,5 +158,75 @@ class StreamLockOwnerTest {
                 new IncompatibleThreadStateException(), true))).isNull();
         assertThat(SnapshotCapture.streamLockOwner(object(withoutLock, Map.of(), new IllegalStateException(), true)))
                 .isNull();
+    }
+
+    // -------------------------------------------------------------------------------------------------------------
+    // Threads running stream methods
+
+    private static final ClassType OBJECT = type("java.lang.Object", null);
+    private static final ClassType OUTPUT_STREAM = type("java.io.OutputStream", OBJECT);
+    private static final ClassType PRINT = type(PRINT_STREAM, type("java.io.FilterOutputStream", OUTPUT_STREAM));
+    private static final ClassType PRINT_WRITER = type("java.io.PrintWriter", type("java.io.Writer", OBJECT));
+    private static final ClassType MAIN = type("Main", OBJECT);
+
+    /** A stack frame in a method that a type declares. */
+    private static StackFrame frame(ReferenceType type) {
+        Location location = fake(Location.class, type + " location", Map.of("declaringType", type));
+        return fake(StackFrame.class, type + " frame", Map.of("location", location));
+    }
+
+    /** A thread whose stack is the given frames, or that fails to report them. */
+    private static ThreadReference thread(String label, Object frames) {
+        return fake(ThreadReference.class, label, Map.of("frames", frames));
+    }
+
+    /**
+     * A thread with a frame in a method of a subclass of {@code OutputStream} or {@code Writer} is writing, wherever the
+     * frame is on its stack. Frames of other classes, of interfaces, and threads whose stack cannot be read do not
+     * count.
+     */
+    @Test
+    void aThreadRunningAStreamOrWriterMethodIsWriting() {
+        InterfaceType iface = fake(InterfaceType.class, "Iface", Map.of());
+        ThreadReference idle = thread("idle", List.of(frame(MAIN), frame(MAIN), frame(iface)));
+        assertThat(SnapshotCapture.writing(List.of())).isFalse();
+        assertThat(SnapshotCapture.writing(List.of(idle, thread("running", new IncompatibleThreadStateException()),
+                thread("ended", new ObjectCollectedException())))).isFalse();
+        assertThat(SnapshotCapture.writing(List.of(idle, thread("printer", List.of(frame(MAIN), frame(PRINT),
+                frame(MAIN)))))).isTrue();
+        assertThat(SnapshotCapture.writing(List.of(thread("writer", List.of(frame(PRINT_WRITER)))))).isTrue();
+        assertThat(SnapshotCapture.writing(List.of(thread("stream", List.of(frame(OUTPUT_STREAM)))))).isTrue();
+    }
+
+    /**
+     * While another job thread runs a stream method, a capture flushes neither standard stream, even when neither
+     * stream's lock names an owner, as for a stream that {@code System.out} wraps or a virtual owner on Java 23 and
+     * later; otherwise it goes on to flush them.
+     */
+    @Test
+    void aCaptureFlushesNeitherStreamWhileAnotherThreadIsWriting() throws Exception {
+        for (boolean writing : List.of(true, false)) {
+            List<String> asked = Collections.synchronizedList(new ArrayList<>());
+            ReferenceType system = (ReferenceType) Proxy.newProxyInstance(ReferenceType.class.getClassLoader(),
+                    new Class<?>[] { ReferenceType.class }, (self, method, arguments) -> {
+                        asked.add(method.getName());
+                        return method.getName().equals("toString") ? "System" : null;
+                    });
+            ThreadGroupReference group = fake(ThreadGroupReference.class, "main", Map.of("name", "main", "parent",
+                    fake(ThreadGroupReference.class, "system", Map.of())));
+            ThreadReference printer = fake(ThreadReference.class, "printer", Map.of("threadGroup", group, "frames",
+                    writing ? List.of(frame(PRINT)) : List.of(frame(MAIN))));
+            Map<String, Object> vmAnswers = new HashMap<>(Map.of("classesByName", List.of(system)));
+            VirtualMachine vm = fake(VirtualMachine.class, "vm", vmAnswers);
+            ThreadReference capturing = fake(ThreadReference.class, "main", Map.of("isSuspended", true,
+                    "virtualMachine", vm));
+            vmAnswers.put("allThreads", List.of(capturing, printer));
+            Method flush = SnapshotCapture.class.getDeclaredMethod("flushTargetStreams", VirtualMachine.class,
+                    ThreadReference.class);
+            flush.setAccessible(true);
+            flush.invoke(null, vm, capturing);
+            assertThat(asked).as("writing: " + writing).isEqualTo(writing ? List.of()
+                    : List.of("fieldByName", "fieldByName"));
+        } // for
     }
 }

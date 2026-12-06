@@ -38,7 +38,7 @@ the stall limit, raises the event limit's number of its own events, or runs for 
 while other threads are paused, lets them go; their events during that call are dropped, and the job's diagnostics
 say so. The exit of the outermost `main` call and a reusable guest's job-completion sentinel are never let go this
 way. A collection's `toArray` call pauses the job's breakpoint, method-exit, and exception requests while no other
-thread of the job is alive.
+thread of the job is alive, until a job thread starts during the call.
 Event loops own deferred-set handling, snapshots, and resumption; the call's scope owns only event handling during
 calls.
 

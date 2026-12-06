@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import picocli.CommandLine;
 
 /**
@@ -286,14 +287,17 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
-     * A printer thread holds {@code System.out}'s lock while {@code printf} formats an argument whose submitted
+     * A printer thread holds a print stream's lock while {@code printf} formats an argument whose submitted
      * {@code toString} takes steps, and {@code main} takes steps meanwhile. Under chronological capture, a flush of
-     * {@code System.out} at one of main's steps would wait for the printer, which would be held at its next step.
+     * {@code System.out} at one of main's steps would wait for the printer, which would be held at its next step. The
+     * printer thread ({@code THREAD}) and the stream it prints to ({@code STREAM}), after an optional {@code SETUP},
+     * vary by case.
      */
     private static final String PRINTER_TAKES_STEPS = """
             import java.util.concurrent.CountDownLatch;
             public class Main {
                 public static void main(String[] args) throws Exception {
+                    /*SETUP*/
                     CountDownLatch inside = new CountDownLatch(1);
                     Object slow = new Object() {
                         public String toString() {
@@ -306,7 +310,7 @@ class GuestCallEventIntegrationTest {
                             return "slow" + s;
                         }
                     };
-                    Thread printer = new Thread(() -> System.out.printf("%s%n", slow));
+                    Thread printer = THREAD(() -> STREAM.printf("%s%n", slow));
                     printer.start();
                     inside.await();
                     int m = 0;
@@ -317,6 +321,47 @@ class GuestCallEventIntegrationTest {
                     printer.join();
                     System.out.println(m);
                 } // END
+            }
+            """;
+
+    /**
+     * A submitted collection's {@code iterator}, which the capture's {@code toArray} calls at A, starts a thread that
+     * steps through BG while the call sleeps, and {@code main} joins it later. No other thread of the job is alive when
+     * the call begins, so the call pauses the job's requests, and the started thread must end that pause before it
+     * runs.
+     */
+    private static final String CALL_STARTS_A_THREAD = """
+            import java.util.AbstractCollection;
+            import java.util.Iterator;
+            import java.util.List;
+            public class Main {
+                static Thread started;
+                static void background() {
+                    for (int i = 0; i < 20; i++) {
+                        int k = i; // BG
+                    }
+                }
+                public static void main(String[] args) throws Exception {
+                    AbstractCollection<Integer> bag = new AbstractCollection<>() {
+                        public Iterator<Integer> iterator() {
+                            if (started == null) {
+                                started = new Thread(Main::background);
+                                started.start();
+                                try { Thread.sleep(100); } catch (InterruptedException e) { }
+                            }
+                            return List.<Integer>of().iterator();
+                        }
+                        public int size() {
+                            return 0;
+                        }
+                    };
+                    int m = 1; // A
+                    Thread.sleep(200);
+                    if (started != null) {
+                        started.join();
+                    }
+                    System.out.println(m);
+                }
             }
             """;
 
@@ -899,15 +944,28 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
-     * Main's captures happen while the printer holds {@code System.out}'s lock and takes steps in a submitted
-     * {@code toString}. Each capture skips that flush, so the printer is never held at a step while a flush waits for
-     * it: no event is released, and the trace has every step that field-only inspection captures, on every path.
-     * The step at the exit of {@code main} is left out of the comparison: chronological capture omits it when it
-     * repeats the step before, which depends on when the printed output reaches the snapshots.
+     * Main's captures happen while the printer holds a stream's lock and takes steps in a submitted {@code toString}.
+     * Each capture skips the flushes, so the printer is never held at a step while a flush waits for it: no event is
+     * released, and the trace has every step that field-only inspection captures, on every path. That holds for a
+     * platform printer of {@code System.out}, for a virtual one, whose ownership of the stream's monitor the JVM does
+     * not report from Java 23, and for a printer of the stream that a program-installed {@code System.out} wraps, whose
+     * lock the flush of {@code System.out} would wait for. The step at the exit of {@code main} is left out of the
+     * comparison: chronological capture omits it when it repeats the step before, which depends on when the printed
+     * output reaches the snapshots.
+     *
+     * @param printer The printer's case.
      */
-    @Test
-    void aPrinterTakingStepsWhileItHoldsTheStreamLockKeepsThem() throws Exception {
-        String source = PRINTER_TAKES_STEPS;
+    @ParameterizedTest
+    @ValueSource(strings = { "platform", "virtual", "wrapped" })
+    void aPrinterTakingStepsWhileItHoldsTheStreamLockKeepsThem(String printer) throws Exception {
+        String source = switch (printer) {
+        case "virtual" -> PRINTER_TAKES_STEPS.replace("THREAD", "Thread.ofVirtual().unstarted")
+                .replace("STREAM", "System.out");
+        case "wrapped" -> PRINTER_TAKES_STEPS.replace("THREAD", "new Thread").replace("STREAM", "orig")
+                .replace("/*SETUP*/", "java.io.PrintStream orig = System.out; "
+                        + "System.setOut(new java.io.PrintStream(orig, true));");
+        default -> PRINTER_TAKES_STEPS.replace("THREAD", "new Thread").replace("STREAM", "System.out");
+        };
         TraceFormat format = TraceFormat.MODERN;
         Run fields = api("printer steps", source, format, InspectionPolicy.FIELDS, null);
         fields.assertCompleted("slow10" + NL + "10" + NL);
@@ -923,6 +981,31 @@ class GuestCallEventIntegrationTest {
             assertThat(run.lines().stream().filter(line -> line != end).sorted().toList()).as(run.label())
                     .isEqualTo(expected);
         } // for
+    }
+
+    /**
+     * The thread that a capture's {@code toArray} starts while the call has paused the job's requests ends that pause
+     * before it runs, so its steps during the call are held and captured after it, as another thread's are, on a
+     * dedicated guest and on consecutive jobs of a reused one. Field-only inspection makes no call and starts no
+     * thread.
+     */
+    @Test
+    void aThreadThatACallStartsKeepsItsSteps() throws Exception {
+        String source = CALL_STARTS_A_THREAD;
+        int bg = line(source, "// BG");
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("started", source, format, InspectionPolicy.TRUSTED, null),
+                api("started", source, format, InspectionPolicy.TRUSTED, null)));
+        runs.addAll(batch(List.of(job("started", source, format, InspectionPolicy.TRUSTED, null),
+                job("started again", source, format, InspectionPolicy.TRUSTED, null))));
+        for (Run run : runs) {
+            run.assertCompleted("1" + NL);
+            assertThat(run.lines()).as(run.label()).filteredOn(line -> line == bg).hasSize(20);
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+        Run fields = api("started", source, format, InspectionPolicy.FIELDS, null);
+        fields.assertCompleted("1" + NL);
+        assertThat(fields.lines()).as(fields.label()).doesNotContain(bg);
     }
 
     /**

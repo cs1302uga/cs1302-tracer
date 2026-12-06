@@ -1,6 +1,7 @@
 package cs1302.tracer.internal.trace;
 
 import com.sun.jdi.AbsentInformationException;
+import com.sun.jdi.BooleanValue;
 import com.sun.jdi.ClassNotLoadedException;
 import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.InvalidTypeException;
@@ -18,6 +19,7 @@ import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.LocatableEvent;
 import com.sun.jdi.event.ModificationWatchpointEvent;
+import com.sun.jdi.event.ThreadStartEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.BreakpointRequest;
@@ -25,11 +27,13 @@ import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.EventRequestManager;
 import com.sun.jdi.request.ExceptionRequest;
 import com.sun.jdi.request.MethodExitRequest;
+import com.sun.jdi.request.ThreadStartRequest;
 import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +107,8 @@ import java.util.function.Supplier;
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
  * Every other call keeps the options its caller chose. A {@linkplain #invokeQuietly quiet call} also pauses the job's
  * breakpoint, method-exit, and exception requests while it runs when no other thread of the job is alive, so its own
- * events, which produce no step, do not each cost a round trip with the helper.
+ * events, which produce no step, do not each cost a round trip with the helper. A thread of the job that starts during
+ * the call enables them again before it runs any code, so its events are deferred like any other thread's.
  *
  * <p>The helper runs handlers only while the event-loop thread waits inside a call or for the helper's
  * acknowledgement, and the scope's lock orders those handlers with the event loop, so tracer state such as loaded
@@ -241,17 +246,68 @@ final class GuestInvocation {
 
     /**
      * Returns true for a JVM system thread, which runs no job code unless the job hands it some, as a finalizer or a
-     * cleaner action does: a thread in a top-level thread group, such as the reference handler or the signal
-     * dispatcher, or in the JDK's group for innocuous threads, such as the common cleaner. A thread without a group
-     * has ended.
+     * cleaner action does: a daemon thread in a top-level thread group, such as the reference handler or the signal
+     * dispatcher, or in the JDK's group for innocuous threads, such as the common cleaner. The JVM starts no other
+     * thread in those groups, so a program's thread created there is not a daemon unless the program made it one. A
+     * thread whose daemon status cannot be read counts by its group alone. A thread without a group has ended.
      *
      * @param thread Live guest thread.
      * @return Whether the thread is a JVM system thread.
      */
     static boolean systemThread(ThreadReference thread) {
         ThreadGroupReference group = thread.threadGroup();
-        return group == null || group.parent() == null || group.name().equals("InnocuousThreadGroup");
+        if (group == null) {
+            return true;
+        } // if
+        if (group.parent() != null && !group.name().equals("InnocuousThreadGroup")) {
+            return false;
+        } // if
+        try {
+            Value holder = SnapshotCapture.declaredField(thread, "java.lang.Thread", "holder");
+            return !(holder instanceof ObjectReference fields && SnapshotCapture.declaredField(fields,
+                    "java.lang.Thread$FieldHolder", "daemon") instanceof BooleanValue daemon && !daemon.value());
+        } catch (RuntimeException unreadable) {
+            return true;
+        } // try
     } // systemThread
+
+    /**
+     * Returns the live threads, other than the given one, that can run the job's code: every thread but JVM system
+     * threads and, when a loop on this thread opened a scope for the guest, the threads its {@link Pausable} excludes,
+     * such as a reusable guest's harness. A guest launched to include virtual threads lists them too.
+     *
+     * @param thread Thread suspended by the event being handled.
+     * @return The job's other live threads.
+     */
+    static List<ThreadReference> otherJobThreads(ThreadReference thread) {
+        Scope scope = scope(thread.virtualMachine());
+        return scope == null ? others(thread.virtualMachine(), thread, GuestInvocation::systemThread, other -> true)
+                : scope.others(thread);
+    } // otherJobThreads
+
+    /**
+     * Returns the live threads of a guest, other than the given one, that are neither system threads nor excluded.
+     *
+     * @param vm Guest.
+     * @param thread Thread to leave out.
+     * @param system Selects JVM system threads.
+     * @param job Selects threads that can run the job's code.
+     * @return Matching live threads.
+     */
+    private static List<ThreadReference> others(VirtualMachine vm, ThreadReference thread,
+            Predicate<ThreadReference> system, Predicate<ThreadReference> job) {
+        List<ThreadReference> others = new ArrayList<>();
+        for (ThreadReference other : vm.allThreads()) {
+            try {
+                if (!other.equals(thread) && !system.test(other) && job.test(other)) {
+                    others.add(other);
+                } // if
+            } catch (ObjectCollectedException ended) {
+                // A thread that has ended raises no events.
+            } // try
+        } // for
+        return others;
+    } // others
 
     /**
      * Returns true for a method on the allow-list of calls that cannot run submitted code, load a class, or raise a
@@ -300,8 +356,8 @@ final class GuestInvocation {
      * requests during the call when no thread but the invoking one, apart from JVM system threads, can raise their
      * events. The call's own events produce no step, so the pause loses nothing, and a call that runs submitted code
      * through many breakpoints, such as a submitted collection's {@code toArray} under chronological capture, no
-     * longer sends each of them to the helper and back. A thread that the call itself starts runs its first steps
-     * with the requests paused.
+     * longer sends each of them to the helper and back. A thread of the job that the call itself starts ends the pause
+     * before it runs any code, so its events are deferred like those of any other thread.
      *
      * @param object Receiver.
      * @param thread Thread suspended by the event being handled.
@@ -472,6 +528,9 @@ final class GuestInvocation {
         private boolean disconnected;
         private RuntimeException failure;
         private boolean dropped;
+        private List<EventRequest> paused = List.of();
+        private ThreadStartRequest starts;
+        private final Map<ThreadReference, Boolean> system = new HashMap<>();
 
         /**
          * Creates a scope.
@@ -520,7 +579,9 @@ final class GuestInvocation {
                 throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
                 InvocationException {
             startDraining();
-            List<EventRequest> paused = quiet ? pause(thread) : List.of();
+            if (quiet) {
+                pause(thread);
+            } // if
             begin(thread);
             Value value;
             RuntimeException failed;
@@ -533,7 +594,7 @@ final class GuestInvocation {
                     } // if
                     failed = end();
                 } finally {
-                    unpause(paused);
+                    unpause();
                 } // try
             } // try
             if (failed != null) {
@@ -544,13 +605,14 @@ final class GuestInvocation {
 
         /**
          * Disables the enabled pausable requests when no live thread but the invoking one and JVM system threads can
-         * raise the job's events. No call is running, so the helper runs no handler that could change the job's
-         * requests meanwhile.
+         * raise the job's events, and watches for a thread that starts meanwhile. No call is running, so the helper
+         * runs no handler that could change the job's requests meanwhile. Unless the guest already has an enabled
+         * thread-start request, the pause adds one that suspends only a starting thread, so that the helper can enable
+         * the requests again before the thread runs any code.
          *
          * @param thread Invoking thread.
-         * @return Disabled requests, to enable after the call.
          */
-        private List<EventRequest> pause(ThreadReference thread) {
+        private void pause(ThreadReference thread) {
             lock.lock();
             try {
                 List<EventRequest> candidates = new ArrayList<>();
@@ -560,57 +622,87 @@ final class GuestInvocation {
                         candidates.add(request);
                     } // if
                 } // for
-                if (candidates.isEmpty() || !alone(thread)) {
-                    return List.of();
+                if (candidates.isEmpty() || !others(thread).isEmpty()) {
+                    return;
                 } // if
-                List<EventRequest> paused = new ArrayList<>();
                 try {
+                    EventRequestManager manager = vm.eventRequestManager();
+                    if (manager.threadStartRequests().stream().noneMatch(EventRequest::isEnabled)) {
+                        starts = manager.createThreadStartRequest();
+                        starts.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+                        starts.enable();
+                    } // if
+                    paused = new ArrayList<>();
                     for (EventRequest request : candidates) {
                         request.disable();
                         paused.add(request);
                     } // for
                 } catch (RuntimeException failed) {
-                    unpause(paused);
+                    endPause();
                     throw failed;
                 } // try
-                return paused;
             } finally {
                 lock.unlock();
             } // try
         } // pause
 
         /**
-         * Returns true when every live thread but the invoking one is a JVM system thread or cannot raise the job's
-         * events.
+         * Returns the live threads, other than the given one, that are neither JVM system threads nor excluded by the
+         * scope's {@link Pausable}. Only the event-loop thread calls this, and a thread's classification is kept for
+         * the scope's lifetime, since neither its group nor whether it is a daemon changes once it has started.
          *
-         * @param thread Invoking thread.
-         * @return Whether the invoking thread is alone.
+         * @param thread Thread to leave out.
+         * @return The job's other live threads.
          */
-        private boolean alone(ThreadReference thread) {
-            for (ThreadReference other : vm.allThreads()) {
-                try {
-                    if (!other.equals(thread) && !systemThread(other) && pausable.threads().test(other)) {
-                        return false;
-                    } // if
-                } catch (ObjectCollectedException ended) {
-                    // A thread that has ended raises no events.
-                } // try
-            } // for
-            return true;
-        } // alone
+        private List<ThreadReference> others(ThreadReference thread) {
+            return GuestInvocation.others(vm, thread, other -> system.computeIfAbsent(other,
+                    GuestInvocation::systemThread), pausable.threads());
+        } // others
+
+        /** Enables the requests that a call paused and removes its thread-start watch. */
+        private void unpause() {
+            lock.lock();
+            try {
+                endPause();
+            } finally {
+                lock.unlock();
+            } // try
+        } // unpause
 
         /**
-         * Enables requests that a call paused. A guest that has disconnected needs none enabled.
-         *
-         * @param paused Disabled requests.
+         * Enables paused requests and removes the thread-start watch while holding the lock. A guest that has
+         * disconnected needs none enabled.
          */
-        private void unpause(List<EventRequest> paused) {
+        private void endPause() {
+            List<EventRequest> enabling = paused;
+            ThreadStartRequest watch = starts;
+            paused = List.of();
+            starts = null;
             try {
-                paused.forEach(EventRequest::enable);
+                enabling.forEach(EventRequest::enable);
+                if (watch != null) {
+                    vm.eventRequestManager().deleteEventRequest(watch);
+                } // if
             } catch (VMDisconnectedException gone) {
                 // The loop sees the disconnection itself.
             } // try
-        } // unpause
+        } // endPause
+
+        /**
+         * Ends a call's pause when a set reports the start of a thread that can run the job's code. The starting
+         * thread is still suspended by the set, so it raises every event of the requests enabled here.
+         *
+         * @param set Event set.
+         */
+        private void endPauseIfStarted(EventSet set) {
+            for (Event event : set) {
+                if (event instanceof ThreadStartEvent started && (started.thread() == null
+                        || pausable.threads().test(started.thread()))) {
+                    endPause();
+                    return;
+                } // if
+            } // for
+        } // endPauseIfStarted
 
         /** Starts the helper thread if needed and has it drain the event queue until the capture settles. */
         private void startDraining() {
@@ -930,6 +1022,9 @@ final class GuestInvocation {
          * @throws AbsentInformationException If a prepared class lacks line information.
          */
         private void dispatch(EventSet set) throws AbsentInformationException {
+            if (!paused.isEmpty()) {
+                endPauseIfStarted(set);
+            } // if
             ThreadReference thread = threadOf(set);
             boolean suspends = set.suspendPolicy() != EventRequest.SUSPEND_NONE;
             if (terminal(set)) {

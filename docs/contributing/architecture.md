@@ -401,14 +401,24 @@ a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
 Every other call keeps the options its caller chose, and every caller, output
 flushing included, lets other threads run. A call waiting on a monitor or lock
-that another thread owns therefore completes once that thread releases it. Output
-flushing first reads the owner of each stream's lock, which on Java 21 an exact
-`PrintStream` keeps in a JDK-internal `ReentrantLock` and a subclass, or a
-stream on a JDK without that lock, keeps in its monitor. When another thread owns
-it, for example inside `println` or a `printf` whose argument's `toString` takes
-steps, capture skips that flush: the owner would be held at its next event while
-the flush waited, and released without capture once the flush stalled. Its
-output reaches a later step, and the job's output is drained in full at the end.
+that another thread owns therefore completes once that thread releases it. Before
+flushing, capture lists the job's other live threads
+(`GuestInvocation.otherJobThreads`) and skips both flushes when one of them is
+suspended in a method of an `OutputStream` or `Writer` subclass, for example
+inside `println` or a `printf` whose argument's `toString` takes steps. Such a
+thread may hold the lock of either stream or of a stream that one of them writes
+to, such as the stream a program-installed `System.out` wraps, and the flush would
+wait for that lock: the thread would be held at its next event while the flush
+waited, and released without capture once the flush stalled. Each flush also
+reads the owner of its stream's lock, which on Java 21 an exact `PrintStream`
+keeps in a JDK-internal `ReentrantLock` and a subclass, or a stream on a JDK
+without that lock, keeps in its monitor, and skips the flush when another thread
+owns it, as a thread in a `synchronized` block on the stream does. From Java 23
+the JVM reports no virtual thread as a monitor's owner, so only the stack check
+sees a virtual printer. `GuestLauncher` launches every guest with JDI's
+`includevirtualthreads` option, so the guest's thread list includes virtual
+threads. Skipped output reaches a later step, and the job's output is drained in
+full at the end.
 
 Collection and entry-set `toArray` calls are quiet calls
 (`GuestInvocation.invokeQuietly`). Each loop opens its scope with the job's
@@ -416,15 +426,21 @@ pausable events: a dedicated guest's breakpoint, method-exit, and exception
 requests, or a reusable guest's job requests of those kinds, which exclude the
 harness's sentinel breakpoints. When no live thread other than the caller can
 raise them, a quiet call disables the enabled ones for the call and enables them
-again afterwards. JVM system threads, in a top-level thread group or the JDK's
-innocuous-thread group, do not count, and neither does a reusable guest's harness
-thread, which runs no job code; any other thread, including a virtual thread's
-carrier, does. The pause loses only the call's own events, which produce no step,
+again afterwards. JVM system threads, which are daemon threads in a top-level
+thread group or the JDK's innocuous-thread group, do not count, and neither does a
+reusable guest's harness thread, which runs no job code; any other thread,
+including a virtual thread or its carrier and a program's non-daemon thread in the
+system group, does. A finalizer or cleaner action that the call's code hands to a
+JVM system thread runs with the requests paused. The pause loses only the call's own events, which produce no step,
 and spares a submitted collection's iteration a helper round trip per step under
 chronological capture. While another job thread is alive, every request stays
 enabled, so that thread's steps during the call are captured afterward, at the
-cost of a round trip for each event the call raises. A thread that the call
-itself starts runs with the requests paused until the call returns.
+cost of a round trip for each event the call raises. While the requests are
+paused, the scope watches thread starts, with a request that suspends only the
+starting thread unless an enabled thread-start request already exists. When a
+thread that can run job code starts during the call, the
+helper enables the paused requests before it resumes that thread, so the thread's
+events are deferred and handled after the capture like those of any other thread.
 
 The helper runs handlers only while the loop waits inside a call or for the
 helper's acknowledgement, under the scope's lock, so loop state is never used

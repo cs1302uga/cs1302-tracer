@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.jdi.AbsentInformationException;
+import com.sun.jdi.BooleanValue;
+import com.sun.jdi.ClassType;
+import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.Location;
 import com.sun.jdi.Method;
@@ -32,6 +35,7 @@ import com.sun.jdi.request.EventRequestManager;
 import com.sun.jdi.request.ExceptionRequest;
 import com.sun.jdi.request.MethodExitRequest;
 import com.sun.jdi.request.ModificationWatchpointRequest;
+import com.sun.jdi.request.ThreadStartRequest;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceLimits;
 import cs1302.tracer.internal.execution.TraceSession;
@@ -94,8 +98,26 @@ class GuestInvocationTest {
         final AtomicLong reads = new AtomicLong();
         /** The guest's live threads. */
         volatile List<ThreadReference> threads = List.of();
+        /** The guest's thread-start requests, and what the scope did to the ones it created. */
+        volatile List<ThreadStartRequest> starts = List.of();
+        final List<String> watch = Collections.synchronizedList(new ArrayList<>());
 
         Guest() {
+            EventRequestManager manager = fake(EventRequestManager.class, "manager", (name, arguments) -> switch (name) {
+            case "threadStartRequests" -> starts;
+            case "createThreadStartRequest" -> {
+                watch.add("create");
+                yield fake(ThreadStartRequest.class, "watch", (method, values) -> {
+                    watch.add(method + (values.length == 0 ? "" : ":" + values[0]));
+                    return null;
+                });
+            }
+            case "deleteEventRequest" -> {
+                watch.add("delete:" + arguments[0]);
+                yield null;
+            }
+            default -> throw new UnsupportedOperationException(name);
+            });
             EventQueue events = fake(EventQueue.class, "queue", (name, arguments) -> remove(arguments.length == 0
                     ? 0 : (Long) arguments[0]));
             vm = fake(VirtualMachine.class, "vm", (name, arguments) -> switch (name) {
@@ -109,6 +131,7 @@ class GuestInvocationTest {
                 yield null;
             }
             case "allThreads" -> threads;
+            case "eventRequestManager" -> manager;
             default -> throw new UnsupportedOperationException(name);
             });
         }
@@ -203,6 +226,9 @@ class GuestInvocationTest {
         volatile Object status = ThreadReference.THREAD_STATUS_RUNNING;
         volatile Object group;
         volatile Object frames = List.of();
+        /** The value of the thread's {@code holder} field, or null when its class cannot be read. */
+        volatile Value holder;
+        volatile VirtualMachine vm;
         final ThreadReference reference;
 
         GuestThread(String name, Object group) {
@@ -230,8 +256,30 @@ class GuestInvocationTest {
             case "name" -> name;
             case "threadGroup" -> answer(group);
             case "frames" -> answer(frames);
+            case "virtualMachine" -> vm;
+            case "referenceType" -> {
+                if (holder == null) {
+                    throw new UnsupportedOperationException(method);
+                } // if
+                yield classType("java.lang.Thread", "holder");
+            }
+            case "getValue" -> holder;
             default -> throw new UnsupportedOperationException(method);
             });
+        }
+
+        /** Gives the thread a {@code holder} that reports whether it is a daemon. */
+        GuestThread daemon(Value daemon) {
+            holder = fake(ObjectReference.class, "holder", (method, arguments) -> switch (method) {
+            case "referenceType" -> classType("java.lang.Thread$FieldHolder", "daemon");
+            case "getValue" -> daemon;
+            default -> throw new UnsupportedOperationException(method);
+            });
+            return this;
+        }
+
+        GuestThread daemon(boolean daemon) {
+            return daemon(fake(BooleanValue.class, String.valueOf(daemon), (method, arguments) -> daemon));
         }
 
         private static Object answer(Object value) throws Throwable {
@@ -246,6 +294,17 @@ class GuestInvocationTest {
         return fake(ThreadGroupReference.class, name, (method, arguments) -> switch (method) {
         case "name" -> name;
         case "parent" -> parent;
+        default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    /** A class without a superclass that declares one field. */
+    private static ClassType classType(String name, String field) {
+        Field declared = fake(Field.class, name + "." + field, (method, arguments) -> null);
+        return fake(ClassType.class, name, (method, arguments) -> switch (method) {
+        case "name" -> name;
+        case "fieldByName" -> arguments[0].equals(field) ? declared : null;
+        case "superclass" -> null;
         default -> throw new UnsupportedOperationException(method);
         });
     }
@@ -352,13 +411,24 @@ class GuestInvocationTest {
         return fake(ThreadStartEvent.class, "thread start", (name, arguments) -> null);
     }
 
+    private static ThreadStartEvent threadStart(GuestThread thread) {
+        return fake(ThreadStartEvent.class, "thread start", (name, arguments) -> name.equals("thread")
+                ? thread.reference : null);
+    }
+
     private static final Value RESULT = fake(Value.class, "result", (name, arguments) -> null);
 
     private static final GuestInvocation.ClassPrepareHandler IGNORE = event -> { };
 
     /** A call that runs work on the event-loop thread, then returns {@link #RESULT}. */
     private static Value call(GuestInvocation.Scope scope, GuestThread thread, Work work) throws Exception {
-        return scope.call(thread.reference, true, false, () -> {
+        return call(scope, thread, false, work);
+    }
+
+    /** A call, quiet or not, that runs work on the event-loop thread, then returns {@link #RESULT}. */
+    private static Value call(GuestInvocation.Scope scope, GuestThread thread, boolean quiet, Work work)
+            throws Exception {
+        return scope.call(thread.reference, true, quiet, () -> {
             try {
                 work.run();
             } catch (InterruptedException e) {
@@ -1022,6 +1092,10 @@ class GuestInvocationTest {
     private static final List<String> RESUMED = List.of("bp.disable", "exit.disable", "exception.disable",
             "bp.enable", "exit.enable", "exception.enable");
 
+    /** What a pause does to the thread-start request it adds: one that suspends only the starting thread. */
+    private static final List<String> WATCHED = List.of("create", "setSuspendPolicy:" + EventRequest
+            .SUSPEND_EVENT_THREAD, "enable", "delete:watch");
+
     /** A quiet call made through the scope, which records the request log while it runs. */
     private static List<String> quietly(GuestInvocation.Scope scope, Job job) throws Exception {
         List<String> during = new ArrayList<>();
@@ -1045,6 +1119,107 @@ class GuestInvocationTest {
         try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
             assertThat(quietly(scope, job)).isEqualTo(PAUSED);
             assertThat(job.log).isEqualTo(RESUMED);
+        } // try
+        assertThat(guest.watch).isEqualTo(WATCHED);
+    }
+
+    /**
+     * A thread that starts during a paused call ends the pause while its start still suspends it, so the requests are
+     * enabled before it runs and it raises their events like any other thread; the call enables nothing again when it
+     * returns. A set without a thread start, and the start of a thread that runs no job code, such as a reusable
+     * guest's harness, leave the pause in place. A start without a thread ends it too.
+     */
+    @Test
+    void aThreadStartedDuringAPausedCallEndsThePause() throws Exception {
+        Guest guest = new Guest();
+        Job job = new Job();
+        job.alive(guest);
+        GuestThread started = new GuestThread("started", job.main);
+        int thread = EventRequest.SUSPEND_EVENT_THREAD;
+        Sent harness = set(guest, "harness start", thread, threadStart(job.harness));
+        Sent start = set(guest, "start", thread, prepare(job.worker), threadStart(started));
+        Sent unnamed = set(guest, "unnamed start", thread, threadStart());
+        List<List<String>> seen = new ArrayList<>();
+        try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
+            call(scope, job.caller, true, () -> {
+                guest.deliver(harness);
+                seen.add(List.copyOf(job.log));
+                guest.deliver(start);
+                seen.add(List.copyOf(job.log));
+            });
+            assertThat(job.log).isEqualTo(RESUMED);
+            job.log.clear();
+            call(scope, job.caller, true, () -> guest.deliver(unnamed));
+            assertThat(job.log).isEqualTo(RESUMED);
+        } // try
+        assertThat(seen).containsExactly(PAUSED, RESUMED);
+        for (Sent sent : List.of(harness, start, unnamed)) {
+            assertThat(sent.resumes()).as(sent.set().toString()).hasValue(1);
+        } // for
+        assertThat(guest.watch).isEqualTo(List.of(WATCHED, WATCHED).stream().flatMap(List::stream).toList());
+    }
+
+    /** When the guest already has an enabled thread-start request, a pause adds none of its own; a disabled one does not count. */
+    @Test
+    void aPauseAddsNoThreadStartRequestWhenTheLoopHasOne() throws Exception {
+        Guest guest = new Guest();
+        Job job = new Job();
+        job.alive(guest);
+        guest.starts = List.of(request(ThreadStartRequest.class, "loop start", true, job.log));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
+            assertThat(quietly(scope, job)).isEqualTo(PAUSED);
+        } // try
+        assertThat(guest.watch).isEmpty();
+        guest.starts = List.of(request(ThreadStartRequest.class, "disabled start", false, job.log));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
+            quietly(scope, job);
+        } // try
+        assertThat(guest.watch).isEqualTo(WATCHED);
+    }
+
+    /**
+     * A JVM system thread is a daemon in a top-level group or the innocuous-thread group; a thread the program creates
+     * in such a group is not a daemon, so it counts as a job thread and a quiet call pauses nothing while it is alive.
+     * A thread whose daemon status cannot be read counts by its group alone.
+     */
+    @Test
+    void aNonDaemonThreadInTheSystemGroupIsAJobThread() throws Exception {
+        Job job = new Job();
+        GuestThread program = new GuestThread("program", job.system).daemon(false);
+        assertThat(GuestInvocation.systemThread(program.reference)).isFalse();
+        assertThat(GuestInvocation.systemThread(new GuestThread("jvm", job.system).daemon(true).reference)).isTrue();
+        assertThat(GuestInvocation.systemThread(new GuestThread("cleaner", group("InnocuousThreadGroup",
+                job.system)).daemon(false).reference)).isFalse();
+        GuestThread noHolder = new GuestThread("no holder", job.system);
+        noHolder.holder = fake(BooleanValue.class, "not a holder", (method, arguments) -> false);
+        assertThat(GuestInvocation.systemThread(noHolder.reference)).isTrue();
+        assertThat(GuestInvocation.systemThread(new GuestThread("no daemon", job.system).daemon((Value) null)
+                .reference)).isTrue();
+        assertThat(GuestInvocation.systemThread(job.worker.reference)).isFalse();
+        Guest guest = new Guest();
+        job.alive(guest, program);
+        try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable)) {
+            assertThat(quietly(scope, job)).isEmpty();
+        } // try
+    }
+
+    /**
+     * The job's other live threads leave out the given thread, JVM system threads, threads that have ended, and, under
+     * a scope, the threads its loop says run no job code.
+     */
+    @Test
+    void theJobsOtherThreadsLeaveOutSystemThreadsAndTheHarness() {
+        Guest guest = new Guest();
+        Job job = new Job();
+        job.alive(guest, job.worker, job.harness);
+        job.caller.vm = guest.vm;
+        assertThat(GuestInvocation.otherJobThreads(job.caller.reference)).containsExactly(job.worker.reference,
+                job.harness.reference);
+        GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, job.pausable);
+        try {
+            assertThat(GuestInvocation.otherJobThreads(job.caller.reference)).containsExactly(job.worker.reference);
+        } finally {
+            scope.close();
         } // try
     }
 

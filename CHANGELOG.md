@@ -230,10 +230,16 @@ None so far.
   before a snapshot previously let only the capturing thread run, so when the
   capture paused another thread that held the stream's lock, for example in the
   middle of a `println`, the flush waited for the lock until the deadline. Capture
-  now skips the flush of a stream whose lock another thread holds, so that
-  stream's buffered output appears at a later step; the job's full output is still
-  collected when it ends. Other flushes let other threads run, as collection and
-  map accessors do.
+  now skips both flushes while another thread of the program is running a
+  method of an output stream or writer, including a virtual thread and a thread
+  printing to a stream that a program-installed `System.out` or `System.err`
+  wraps, and skips the flush of a stream whose lock another thread holds, so that
+  buffered output appears at a later step; the job's full output is still
+  collected when it ends. A virtual thread that holds a stream's monitor in its
+  own `synchronized` block, outside any stream method, is not detected on Java 23
+  or later, whose JVM reports no virtual monitor owner. Other flushes let other threads run, as collection and
+  map accessors do. To see virtual threads, the tracer now launches every guest
+  JVM with JDI's `includevirtualthreads` option.
   Wrapper value accessors and `Enum.hashCode` now run with only the capturing
   thread running; other threads previously ran during these calls too. In a
   multithreaded program, other threads therefore advance while a step is captured
@@ -241,7 +247,11 @@ None so far.
   accessors, and timing-dependent values and output can differ. Collection
   `toArray` inspection previously disabled breakpoint, method-exit, and exception
   requests while it ran. It now does so only while no other thread of the program
-  is alive. Other threads run during the call, so in a multithreaded program their
+  is alive, counting a virtual thread and a non-daemon thread in the JVM's system
+  thread group, and a thread that the call itself starts ends the pause before it
+  runs, so its steps are captured after the call; a `finalize` method or `Cleaner`
+  action run by the JVM's own threads during such a call is still not captured.
+  Other threads run during the call, so in a multithreaded program their
   selected breakpoints, chronological steps, uncaught exceptions, and observed
   input reads during it were previously missing from the trace without a
   diagnostic; they are now captured after the call. While another thread is

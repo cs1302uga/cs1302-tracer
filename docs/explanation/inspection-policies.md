@@ -33,7 +33,8 @@ invoke these guest methods:
 - `getRGB()` on a `java.awt.Color`, only when the object has no stored `value`
   field to read.
 - `flush()` on the objects currently installed as `System.out` and `System.err`,
-  before each snapshot, except on a stream whose lock another thread holds; see
+  before each snapshot, except while another thread is printing, and except on a
+  stream whose lock another thread holds; see
   [a blocked call](#a-blocked-call-ends-at-the-tracing-deadline).
 
 These are the only guest methods the tracer invokes during capture. The heap calls
@@ -104,7 +105,12 @@ field any number of times. The call's own events produce no steps.
 Other threads keep running during most calls. A breakpoint, step, input read, or
 uncaught exception that another thread reaches during a call keeps that thread
 paused, and the tracer handles the event right after the step that made the
-call, as if the thread had reached it then.
+call, as if the thread had reached it then. This includes a thread that the call
+itself starts, such as one that a program-defined collection's `iterator` starts.
+One exception remains: a collection's `toArray` call made while no other thread of
+the program is alive turns breakpoints off for its duration, so the steps of a
+`finalize` method or `Cleaner` action that the JVM's own threads run then are not
+captured.
 
 The call might need that paused thread, for example to enter a monitor the
 thread holds or to wait for a value the thread sets, and the tracer cannot tell
@@ -145,13 +151,20 @@ the job report `guest_exit`, as the
 A call therefore ends at the deadline only when the code it runs does not
 return on its own: it loops or waits for a thread that never answers, even once
 paused threads are let go. Capture flushes `System.out` and `System.err` only
-when no other thread holds the stream's lock. When the step's capture paused
-another thread in the middle of printing, such as in a `println`, in a `printf`
-whose argument's `toString` takes steps, or while printing an uncaught
-exception's stack trace, that stream is not flushed: its buffered output appears
-at a later step, and the job's full output is still collected when it ends. A
+when no other thread of the program is running a method of an output stream or
+writer, and it skips the flush of a stream whose lock another thread holds. When
+the step's capture paused another
+thread in the middle of printing, such as in a `println`, in a `printf` whose
+argument's `toString` takes steps, or while printing an uncaught exception's
+stack trace, neither stream is flushed: their buffered output appears at a later
+step, and the job's full output is still collected when it ends. The check covers
+virtual threads, and a thread printing to a stream that a program-installed
+`System.out` or `System.err` wraps, whose lock the flush would also wait for. A
 flush that waited for the lock could keep that thread paused at its next step and
-then release it, losing its steps.
+then release it, losing its steps. A virtual thread that holds a stream's monitor
+in its own `synchronized` block, outside any stream method, is not detected on
+Java 23 or later, whose JVM does not report a virtual thread as a monitor's
+owner.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for

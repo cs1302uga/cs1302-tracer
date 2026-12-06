@@ -123,6 +123,9 @@ final class GuestLauncher {
             options = "--enable-preview " + options;
         } // if
         arguments.get("options").setValue(options);
+        // Lists virtual threads among the guest's threads, so guest calls can tell whether one of them may need the
+        // capturing thread's call to wait, or may raise events while a call pauses requests.
+        arguments.get("includevirtualthreads").setValue("y");
         try {
             return connector.launch(arguments);
         } catch (VMStartException failure) {
