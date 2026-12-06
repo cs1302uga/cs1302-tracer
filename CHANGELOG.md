@@ -494,6 +494,8 @@ None so far.
 
 ### Commits
 
+- [`8d30c7f`](https://github.com/cs1302uga/cs1302-tracer/commit/8d30c7f085c28de0b85171f47479c3943acd6c0c) Report entry-file syntax errors as javac reports them.
+- [`b2e16d6`](https://github.com/cs1302uga/cs1302-tracer/commit/b2e16d6dbc1580fd31071b8b1850c0dec3c0b151) Report an unreadable `--stdin-file` without a stack trace.
 - [`c222d73`](https://github.com/cs1302uga/cs1302-tracer/commit/c222d73f1226e7aac3f0cc54477fe79ea8294405) Replace a reused batch guest once its debugger has issued 5,000 object IDs.
 - [`be36a6a`](https://github.com/cs1302uga/cs1302-tracer/commit/be36a6aa4aa383c1dbe5cefc6eb9bd5ac71ffcf2) Link #99 and #105 in the Unreleased changelog.
 - [`c011622`](https://github.com/cs1302uga/cs1302-tracer/commit/c0116220c0316d17a9e09008db30e6528a2af6fd) Take other threads' events during tracer guest calls so trusted inspection no longer blocks.
