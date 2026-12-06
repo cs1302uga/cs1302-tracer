@@ -177,7 +177,7 @@ both the retained snapshots and the JSON root shape.
 | Setting | Default | Change it with |
 | --- | --- | --- |
 | Source | Read source text from the tracer's standard input until end-of-input. | `--input Main.java` (alias `-i`); see [source discovery](#source-input-and-discovery) and [program requirements](../guides/tracing.md#program-requirements). |
-| Guest input | Empty input. | `--stdin TEXT` or `--stdin-file FILE`; choose one. |
+| Guest input | Empty input. | `--stdin TEXT` or `--stdin-file FILE`; choose one. A file must be UTF-8; see [guest input files](#guest-input-files). |
 | Capture | Final main-exit state when main returns normally; [termination limitations](#capture-when-main-does-not-return) apply. | `--all-breakpoints` (`-a`) for chronological capture, or `--breakpoints` (`-b`) for selected locations. `--multithread` also implies chronological capture. |
 | Repeated selected hits | Retain the latest hit at each location. | `--accumulate-breakpoints` to retain hits grouped by location. |
 | JSON format | `pytutor`. | `--format modern` (`-f modern`). |
@@ -291,6 +291,32 @@ jobs. `list-breakpoints` has no inspection-policy switch. Control its working
 directory and input paths when resolving sources. These options do not isolate
 host parsing/compilation or guest execution; hosted student submissions require
 the [runner contract's whole-job boundary](../RUNNER_CONTRACT.md).
+
+### Guest input files
+
+`--stdin-file FILE` gives the guest program the file's content as its standard
+input. The tracer reads the file after argument validation and decodes it as UTF-8,
+with no other change: a UTF-8 byte-order mark reaches the program as the character
+U+FEFF at the start of its first line, as it does with `java Main < FILE` on Linux
+and macOS. Save input files as UTF-8 without a byte-order mark. Windows PowerShell
+5.1's `>` operator writes UTF-16, which the tracer rejects.
+
+The run fails with exit status `1` when the file cannot be used, and the
+diagnostic gives one of these reasons:
+
+| Reason in the diagnostic | Cause |
+| --- | --- |
+| `no such file` | The path does not exist. |
+| `not a regular file` | The path names a directory. |
+| `access denied` | The tracer's user cannot read the file. |
+| `not valid UTF-8 at byte offset N` | Byte `N`, counted from zero, starts an invalid or truncated UTF-8 sequence. A UTF-16 file with a byte-order mark fails at offset `0`. |
+
+Other failures report the reason that the operating system or Java gives, such
+as `Not a directory` for a path through a regular file, or the rejected character
+in a name that is not a valid path on the platform, such as `in?.txt` on Windows. See
+[exit statuses](#exit-statuses) for how the failure appears with and without
+`--result-envelope`. The diagnostic wording is for people, not a stable
+machine-readable code.
 
 ## Breakpoint listing output
 
@@ -409,13 +435,17 @@ can be empty. Ordinary trace failures instead report diagnostics on terminal
 stderr and write no trace JSON.
 
 Environment preflight runs before command work and can prevent an envelope from
-being produced. An unreadable, missing, or directory-valued `--stdin-file` also
-fails before envelope creation: exit `1`, empty stdout, and a Java stack trace on
-stderr containing `Failed to read stdin file` are possible even without `--verbose`.
-This differs from a missing `--input` file in envelope mode, which can produce a
-failed envelope with `stopReason: "compile_error"` and `phase: "source"`.
+being produced. A [`--stdin-file`](#guest-input-files) that is missing, names a
+directory, cannot be read, or is not valid UTF-8 fails the job with exit `1`. With
+`--result-envelope` it produces a failed envelope shaped like the one for a missing
+`--input` file: `stopReason: "compile_error"`, `phase: "source"`, and a diagnostic
+that names the file and the reason, such as
+`cannot read --stdin-file missing.txt: no such file`. Without an envelope, stderr
+receives that diagnostic as one line prefixed with `code-tracer: `, with no stack
+trace and no JSON on stdout.
 Argument/configuration errors use exit `2` with stderr diagnostics and likewise
-need not produce an envelope. Automation must handle empty stdout separately from
+need not produce an envelope. Supplying both `--stdin` and `--stdin-file` is such
+an error, reported before the file is read. Automation must handle empty stdout separately from
 a valid structured failure result.
 
 The [bounded result contract](../BOUNDED_TRACING.md) defines completion, failure,

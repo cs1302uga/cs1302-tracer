@@ -413,6 +413,32 @@ None so far.
   or `Cleaner` action during a later job, whose output then appears in that job
   ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
 
+- **Unreadable `--stdin-file`**
+  ([#102](https://github.com/cs1302uga/cs1302-tracer/issues/102)): a CLI
+  `trace --stdin-file` that is missing, names a directory, cannot be read, or is
+  not valid UTF-8 (for example UTF-16 written by Windows PowerShell 5.1's `>`, or
+  ISO-8859-1 text) no longer ends the run with a Java stack trace and empty stdout.
+  With `--result-envelope` the tracer now reads the file inside the job and writes
+  a failed envelope shaped like the one for a missing `--input` file:
+  `stopReason: "compile_error"`, `phase: "source"`, and a diagnostic such as
+  `cannot read --stdin-file missing.txt: no such file`. The reasons are
+  `no such file`, `not a regular file`, `access denied`, and
+  `not valid UTF-8 at byte offset N`, which locates the first invalid byte. Without
+  an envelope, stderr receives that diagnostic as one line prefixed with
+  `code-tracer: `, with no stack trace. The exit status stays `1` in both modes, and
+  the old `Failed to read stdin file` text no longer appears. The file is now read
+  after all argument validation, so a command that also has an invalid option
+  combination, such as `--multithread` without `--format modern` or, without an
+  envelope, `--inspection FIELDS`, reports exit status `2` before reading the file
+  instead of failing on the read. A name that is not a valid path, such as
+  `in?.txt` on Windows, now gets the same diagnostic form; before, an envelope
+  named the Java exception and an ordinary run printed a stack trace. A UTF-8
+  byte-order mark is still passed through to the program as U+FEFF, as
+  `java Main < file` does; the CLI reference now documents it. No JSON fields or
+  stop codes were added, and `--stdin`, source read from the tracer's stdin,
+  batch requests (whose `stdin` field is already a string), and the Java API are
+  unchanged.
+
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
   dependencies from Maven Central. Its wrapper bootstrap still downloads and
@@ -436,6 +462,8 @@ None so far.
 
 ### Commits
 
+- [`c222d73`](https://github.com/cs1302uga/cs1302-tracer/commit/c222d73f1226e7aac3f0cc54477fe79ea8294405) Replace a reused batch guest once its debugger has issued 5,000 object IDs.
+- [`be36a6a`](https://github.com/cs1302uga/cs1302-tracer/commit/be36a6aa4aa383c1dbe5cefc6eb9bd5ac71ffcf2) Link #99 and #105 in the Unreleased changelog.
 - [`c011622`](https://github.com/cs1302uga/cs1302-tracer/commit/c0116220c0316d17a9e09008db30e6528a2af6fd) Take other threads' events during tracer guest calls so trusted inspection no longer blocks.
 - [`b3eecc7`](https://github.com/cs1302uga/cs1302-tracer/commit/b3eecc725a9d5d7f3179b8fdc1775f39ca054d3c) Link #94, #95 and #98 in the Unreleased changelog.
 - [`64a4d94`](https://github.com/cs1302uga/cs1302-tracer/commit/64a4d94f1a202b107e78e3e1da587fd6fa625181) Show static lambda text only on the initializer's object.

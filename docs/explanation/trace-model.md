@@ -138,9 +138,9 @@ outside the JSON trace. Redirecting stdout saves that JSON while leaving ordinar
 failure diagnostics visible in the terminal. With `--result-envelope`, job
 diagnostics instead appear in the envelope's `diagnostics` array on stdout;
 the tracer's terminal stderr can be empty even when the envelope reports failure.
-Preflight and argument errors still use terminal stderr, and an unreadable
-`--stdin-file` can fail before any envelope exists. Read both channels according to
-the [CLI exit-status contract](../reference/cli.md#exit-statuses) and
+Preflight and argument errors still use terminal stderr and produce no envelope;
+an unreadable `--stdin-file` is a job failure reported inside the envelope. Read
+both channels according to the [CLI exit-status contract](../reference/cli.md#exit-statuses) and
 [envelope contract](../BOUNDED_TRACING.md#envelope).
 
 ## Input is a consumption cursor

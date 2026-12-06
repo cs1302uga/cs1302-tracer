@@ -25,9 +25,10 @@ class AppFailureTest {
     @Test
     void missingGuestInputFileAndUnsupportedInspectionAreReported(@TempDir Path directory) {
         var trace = new App.Trace();
-        new picocli.CommandLine(trace).parseArgs("--stdin-file", directory.resolve("absent").toString());
-        assertThatThrownBy(trace::resolveGuestStdin).isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Failed to read stdin file").hasCauseInstanceOf(IOException.class);
+        Path absent = directory.resolve("absent");
+        new picocli.CommandLine(trace).parseArgs("--stdin-file", absent.toString());
+        assertThatThrownBy(trace::resolveGuestStdin).isInstanceOf(GuestInputFile.Unreadable.class)
+                .hasMessage("cannot read --stdin-file " + absent + ": no such file").hasNoCause();
         var invalid = new App.Trace();
         new picocli.CommandLine(invalid).parseArgs("--inspection", "FIELDS");
         var status = new java.util.concurrent.atomic.AtomicInteger();

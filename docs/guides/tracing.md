@@ -139,7 +139,7 @@ public class Greeting {
 ```
 <!-- recipe-input-source:end -->
 
-Save `input.txt` with this line and a newline at the end:
+Save `input.txt` as UTF-8 with this line and a newline at the end:
 
 <!-- recipe-input-text:start -->
 ```text
