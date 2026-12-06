@@ -100,20 +100,29 @@ loaded it. A call can hit breakpoints in the program's own code or store to a
 [reconstructed static lambda](../reference/output.md#static-lambda-fields)
 field any number of times. The call's own events produce no steps.
 
-Other threads keep running during most calls. A breakpoint, step, or uncaught
-exception that another thread reaches during a call keeps that thread paused,
-and the tracer handles the event right after the step that made the call, as if
-the thread had reached it then. If the call needs that paused thread, for
-example to enter a monitor the thread holds, the tracer lets the thread go on
-once the call has waited half a second; the steps that thread reached during the
-call are then not captured.
+Other threads keep running during most calls. A breakpoint, step, input read, or
+uncaught exception that another thread reaches during a call keeps that thread
+paused, and the tracer handles the event right after the step that made the
+call, as if the thread had reached it then.
+
+The call might need that paused thread, for example to enter a monitor the
+thread holds or to wait for a value the thread sets, and the tracer cannot tell
+whether it does. So once a call has run for half a second with a thread paused,
+the tracer lets the thread go on, whether or not the call needs it. The events
+that thread reached during the call, and any that other threads reach during the
+rest of the call, are then not captured: their steps are missing, and input
+those threads read then is missing from later `stdinConsumed` and `stdinOffset`
+values. The job still completes, and its result diagnostics say that events were
+released this way. A trusted trace of a multithreaded program
+whose guest calls run longer than half a second can therefore lose other
+threads' steps; field-only inspection makes no guest calls and keeps them.
 
 A call therefore ends at the deadline only when the code it runs does not
-return: it loops or waits for another thread that never answers, or it flushes
-`System.out` or `System.err` while the step's capture paused another thread that
-holds the stream's lock, such as one printing an uncaught exception's stack
-trace. The tracer flushes with only the captured thread running, so that lock is
-not released.
+return on its own: it loops or waits for a thread that never answers, even once
+paused threads are let go, or it flushes `System.out` or `System.err` while the
+step's capture paused another thread that holds the stream's lock, such as one
+printing an uncaught exception's stack trace. The tracer flushes with only the
+captured thread running, so that lock is not released.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for

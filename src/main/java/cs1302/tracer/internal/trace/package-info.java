@@ -37,8 +37,10 @@
  * which {@code JobClassRegistration} shares between dedicated and persistent loops. While a call runs, the scope's
  * helper thread takes the guest's events: the invoking thread's events and other threads' class preparations are
  * handled without a snapshot, and other threads' events are deferred, with their threads kept suspended, until the loop
- * has finished the capture and handles them in order. Event loops keep ownership of snapshots, deferred-set handling,
- * and resumption; the helper never uses the thread's trace session.</p>
+ * has finished the capture and handles them in order. A call that runs past a hold limit with threads kept suspended
+ * releases them, and their events during that call are dropped; the event-loop thread then records a diagnostic in its
+ * trace session. Event loops keep ownership of snapshots, deferred-set handling, and resumption; the helper never uses
+ * the thread's trace session.</p>
  *
  * <p>Guest launchers pass the prepared binary dependency order from
  * {@link cs1302.tracer.internal.CompilationHelper.CompilationResult} through a job-owned descriptor.

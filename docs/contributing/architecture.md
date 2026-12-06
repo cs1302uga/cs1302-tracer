@@ -358,11 +358,16 @@ helper only queues sets: resuming the guest would invalidate the stack frames
 that the capture is reading.
 
 A held thread can be one the call needs, such as a thread that owns a monitor
-the call's code enters. If a call is still running `GuestInvocation.HOLD_LIMIT_MILLIS`
-(500 ms) after it began with threads held, or after it first held one, the helper
-releases them: a held class-prepare set is admitted, and every other held set,
-and any other thread's suspending set for the rest of that call, is resumed
-without a snapshot. The wrapper accessors on an exact `java.lang` primitive
+the call's code enters, and the helper cannot tell whether it is. If a call is
+still running `GuestInvocation.HOLD_LIMIT_MILLIS` (500 ms) after it began with
+threads held, or after it first held one, the helper therefore releases them
+whether or not the call needs them: a held class-prepare set is admitted, and
+every other held set, and any other thread's suspending set for the rest of that
+call, is resumed without a snapshot, input observation, or exception record.
+The helper checks the limit after each set it handles as well as when the queue
+is idle, so a call whose own thread raises events continuously cannot postpone
+the release. When the call ends, the event-loop thread tells its
+`TraceSession`, which adds a diagnostic to the job's result. The wrapper accessors on an exact `java.lang` primitive
 wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
 a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
