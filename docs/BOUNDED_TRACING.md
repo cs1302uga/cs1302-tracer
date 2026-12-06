@@ -54,7 +54,7 @@ profile depend on the entry point:
 | Ordinary CLI `trace` | A dedicated JVM for that invocation. | Finite instructor defaults listed above. |
 | CLI `trace --result-envelope` | A dedicated JVM for that invocation. | Omitted limits are unlimited. |
 | Java `Tracer.trace`, single-stack capture | The reusable guest harness, owned and closed by one API call. | `TraceRequest` convenience constructors and builders use finite instructor defaults; explicit requests supply their limits. |
-| `batch-trace` or `BatchTracer`, single-stack capture | A reusable JVM per worker, recycled after its configured completed-job count or when replacement is needed. | Omitted request limits are unlimited. |
+| `batch-trace` or `BatchTracer`, single-stack capture | A reusable JVM per worker, recycled after its configured completed-job count, after its debugger agent has issued an internal limit of object IDs, or when replacement is needed. | Omitted request limits are unlimited. |
 | Multithread capture through CLI, Java, or batch | A fresh dedicated JVM for each job. | The calling entry point's budget profile still applies. |
 
 A dedicated guest follows ordinary JVM lifetime: non-daemon application threads

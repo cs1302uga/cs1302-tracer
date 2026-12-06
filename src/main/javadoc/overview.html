@@ -238,7 +238,8 @@ returning. {@code writeJson} requires a supplied envelope string.</p>
 <p>{@code Tracer.trace} owns a worker for one call and closes it before returning.
 Single-stack Java calls and single-stack batch jobs execute through the reusable guest harness;
 multithread jobs use dedicated guests. A {@code BatchTracer} can reuse a single-stack guest across jobs
-until recycling, so a fresh application class loader does not imply a fresh JVM.</p>
+until recycling, so a fresh application class loader does not imply a fresh JVM. Recycling follows the
+configured job count, guest failures, and an internal limit on the object IDs the guest's debugger has issued.</p>
 <p>The reusable harness restores system properties, default locales, the default time zone,
 standard streams, and the default uncaught-exception handler between jobs. Other JDK-global state,
 such as the default {@code java.net.CookieHandler} or logger configuration, can persist.

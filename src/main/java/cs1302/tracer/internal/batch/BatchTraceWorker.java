@@ -22,11 +22,43 @@ import java.util.concurrent.Callable;
 /**
  * Executes batch trace jobs sequentially, reusing a persistent guest for single-stack jobs and creating
  * a dedicated guest for multithread jobs.
+ *
+ * <p>A reusable guest is replaced before the next single-stack job when it has completed
+ * {@code maxJobsPerWorker} jobs, when it is no longer alive, or when its debugger agent has issued
+ * {@link #OBJECT_ID_LIMIT} object IDs. Replacement happens before the job's trace session starts, so it is not
+ * charged to the job's elapsed time or deadline.</p>
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
 public final class BatchTraceWorker implements AutoCloseable {
 
+    /**
+     * Object-ID watermark at which a reusable guest is replaced before the next job (issue #104).
+     *
+     * <p>The guest's JDWP agent keeps an entry for each object ID it has issued, until the object is collected or the
+     * debugger disposes of the ID, and walks all of them on each VM-wide suspend and resume, so jobs that identify
+     * many objects, such as trusted inspection of a collection whose iterator creates new elements, make every later
+     * job on the same guest slower. Replacing the guest costs one guest startup and discards the table. The limit
+     * balances that startup cost {@code S} against the per-entry cost {@code k} each later job pays:
+     * {@code L = S / k}, clamped to [5,000, 20,000].</p>
+     *
+     * <p>Calibrated on 2026-12-06 on macOS (Apple silicon) with JDK 25.0.5 and JDK 21.0.13. {@code S}, the median of
+     * 20 {@code close()} plus {@code create()} cycles, was 58 ms on both JDKs. Counting the slower first job on a cold
+     * guest, a replacement cost 0.16 to 0.27 s per job in batch runs. {@code k}, the growth in per-job time divided by
+     * the 101,757 IDs each job added, was 143 &micro;s (JDK 21) and 186 &micro;s (JDK 25, under heavy host load) per
+     * carried ID for trusted inspection of a collection that boxes new elements, and 36 to 37 &micro;s for a
+     * field-only job run after such jobs. {@code S / k} is 310 to 1,600, or 860 to 7,500 with the cold-guest cost, so
+     * the limit is the clamp's floor.</p>
+     *
+     * <p>Ordinary jobs also count toward the limit. A fresh guest starts at a watermark of about 240, and its first job
+     * adds about 280 one-time IDs. After that, a hello-world job adds about 15 IDs, while a job that reads a
+     * {@code Scanner}, builds a short stream or fills a 100-element list of strings adds about 130 to 230. A worker
+     * running only such small jobs therefore replaces its guest about every 20 to 35 jobs, often before the default
+     * {@code maxJobsPerWorker}; at 0.16 to 0.27 s per replacement that amortizes to about 5 to 14 ms per job.</p>
+     */
+    static final long OBJECT_ID_LIMIT = 5_000L;
+
     private final int maxJobsPerWorker;
+    private final long objectIdLimit;
     private PersistentGuestSession session;
     private final Callable<PersistentGuestSession> sessionFactory;
 
@@ -46,19 +78,35 @@ public final class BatchTraceWorker implements AutoCloseable {
      * @param sessionFactory Launcher used when a new guest is needed.
      */
     BatchTraceWorker(int maxJobsPerWorker, Callable<PersistentGuestSession> sessionFactory) {
+        this(maxJobsPerWorker, sessionFactory, OBJECT_ID_LIMIT);
+    } // BatchTraceWorker
+
+    /**
+     * Constructs a worker with a supplied guest launcher and object-ID limit.
+     *
+     * @param maxJobsPerWorker Maximum jobs before recycling.
+     * @param sessionFactory Launcher used when a new guest is needed.
+     * @param objectIdLimit Object-ID watermark at which a reusable guest is replaced before the next job.
+     */
+    BatchTraceWorker(int maxJobsPerWorker, Callable<PersistentGuestSession> sessionFactory, long objectIdLimit) {
         this.maxJobsPerWorker = Math.max(1, maxJobsPerWorker);
         this.sessionFactory = sessionFactory;
+        this.objectIdLimit = objectIdLimit;
     } // BatchTraceWorker
 
     /**
      * Ensures an active, healthy persistent guest session.
+     *
+     * <p>The object-ID probe runs last, only for a guest that is otherwise reusable. It runs between jobs, with the
+     * guest parked at its ready sentinel, and a probe failure replaces the guest like any other health failure.</p>
      *
      * @throws Exception If spawning the guest JVM fails.
      */
     private synchronized void ensureSession() throws Exception {
         boolean healthy = false;
         try {
-            healthy = session != null && session.isAlive() && session.completedJobCount() < maxJobsPerWorker;
+            healthy = session != null && session.isAlive() && session.completedJobCount() < maxJobsPerWorker
+                    && session.objectIdWatermark() < objectIdLimit;
         } catch (Throwable t) {
             healthy = false;
         } // try

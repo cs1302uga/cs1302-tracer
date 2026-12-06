@@ -31,7 +31,9 @@
  * keeps JDK platform objects, so their loader and module fields cannot pull the JDK module graph into a snapshot.</p>
  *
  * <p>Dedicated and persistent guest execution share capture and observation policies. Retained snapshots must remain
- * valid after guest completion or reuse, without depending on mutable buffers from later jobs.</p>
+ * valid after guest completion or reuse, without depending on mutable buffers from later jobs.
+ * {@link cs1302.tracer.internal.trace.PersistentGuestSession} reports, between jobs, an object-ID watermark that
+ * bounds the guest debugger's per-object table; deciding when to replace the guest stays with the batch worker.</p>
  *
  * <p>Package-private {@code GuestInvocation} makes every guest method call the tracer makes, such as trusted
  * inspection's accessor calls and output flushing. Each event loop opens its scope with the loop's class admission,

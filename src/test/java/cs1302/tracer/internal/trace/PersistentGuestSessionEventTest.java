@@ -860,4 +860,52 @@ class PersistentGuestSessionEventTest {
         }
     }
 
+    @Test
+    @DisplayName("objectIdWatermark creates one guest string per call and reports its object ID")
+    void objectIdWatermarkReportsTheNewStringsId() throws Exception {
+        var proc = new FakeProcess(true);
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        var string = mirror(com.sun.jdi.StringReference.class, Map.of("uniqueID", 12345L));
+        var vm = (VirtualMachine) java.lang.reflect.Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
+                new Class<?>[] { VirtualMachine.class }, (self, m, args) -> switch (m.getName()) {
+                    case "process" -> proc;
+                    case "mirrorOf" -> {
+                        if (!"".equals(args[0])) {
+                            yield null;
+                        }
+                        created.incrementAndGet();
+                        yield string;
+                    }
+                    default -> null;
+                });
+        var observed = new ArrayList<Long>();
+        PersistentGuestSession.watermarkHookForTesting = observed::add;
+        try (var session = createMockSession(vm, null, null, proc)) {
+            assertThat(session.objectIdWatermark()).isEqualTo(12345L);
+            assertThat(created).hasValue(1);
+            assertThat(session.objectIdWatermark()).isEqualTo(12345L);
+            assertThat(created).hasValue(2);
+            assertThat(observed).containsExactly(12345L, 12345L);
+        } finally {
+            PersistentGuestSession.watermarkHookForTesting = null;
+        }
+    }
+
+    @Test
+    @DisplayName("objectIdWatermark propagates a lost connection and a collected probe string")
+    void objectIdWatermarkPropagatesJdiFailures() throws Exception {
+        var proc = new FakeProcess(true);
+        var disconnected = mirror(VirtualMachine.class,
+                Map.of("process", proc, "mirrorOf", new VMDisconnectedException("gone")));
+        try (var session = createMockSession(disconnected, null, null, proc)) {
+            assertThatThrownBy(session::objectIdWatermark).isInstanceOf(VMDisconnectedException.class);
+        }
+        var collected = mirror(com.sun.jdi.StringReference.class,
+                Map.of("uniqueID", new com.sun.jdi.ObjectCollectedException("collected")));
+        var vm = mirror(VirtualMachine.class, Map.of("process", proc, "mirrorOf", collected));
+        try (var session = createMockSession(vm, null, null, proc)) {
+            assertThatThrownBy(session::objectIdWatermark).isInstanceOf(com.sun.jdi.ObjectCollectedException.class);
+        }
+    }
+
 } // PersistentGuestSessionEventTest

@@ -371,6 +371,48 @@ None so far.
   `CompilationHelper.CompilationResult`, `mainClass` now holds the binary name its
   documentation already promised. No CLI changes.
 
+- **Batch slowdown after ID-heavy jobs**
+  ([#104](https://github.com/cs1302uga/cs1302-tracer/issues/104)): a reusable
+  batch guest no longer slows down job after job once a job has identified many
+  objects to the debugger. The guest's debugger agent keeps an entry for each
+  object ID it has sent, until the object is collected, and walks all of them
+  whenever it pauses or resumes the guest, which happens many times per traced
+  step. Nothing pruned those entries between jobs, so each job that identified many objects made every later job on
+  that guest slower. Trusted inspection of a submitted collection whose iterator
+  creates new element objects is such a job: each inspection identifies every
+  element afresh. In local measurements on macOS with JDK 21, five such jobs on one
+  guest took 32, 47, 62, 76, and 91 seconds, and a field-only job run after three of
+  them took four times as long as the same job run before them; with this change
+  the five jobs take 31 to 33 seconds each and the field-only job is unchanged
+  (JDK 25 behaved the same). Single-stack batch workers (`batch-trace` and
+  `BatchTracer`) now replace the reusable guest before the next job once its
+  agent has issued 5,000 object IDs, a fixed internal limit with no setting. The
+  replacement uses the existing recycling path, before the next job's tracing time
+  starts, so it is not charged to that job's `elapsedMillis` or timeout; batch
+  throughput pays one guest startup after each such job, and a cold guest can
+  make that next job slightly slower. Small jobs count toward the limit too: one
+  that reads input or builds a short list or stream adds a few hundred IDs at
+  most, so in local measurements a guest that runs only such jobs is replaced
+  about every 20 to 35 jobs, at about 5 to 14 ms per job when amortized. `--max-jobs-per-worker` is unchanged and
+  remains the maximum number of jobs per guest; JDK-global state that earlier
+  jobs left on the guest is now also reset after each replacement. CLI `trace`,
+  multithread jobs, and one-shot `Tracer.trace` calls are unchanged. The JSON
+  structure is unchanged. Two kinds of values change, and neither was ever stable
+  across runs. Raw heap object IDs restart after a replacement, and on a reused
+  guest the worker's check between jobs uses one ID. Identity hash codes, such as
+  `Object.hashCode()`, default `toString()` text, and enum hash codes, can also
+  change in standard output and traces: on JDK 25, where they repeat from run to
+  run, every job after the first on a reused guest now prints different values,
+  and a job that follows a replacement prints those of a first job. They already
+  varied between runs on JDK 21 and between machines, and already depended on how
+  many jobs had run earlier on the guest. No Java API, CLI, or protocol changes.
+  Known limitations: the agent's table still grows within one long job, so
+  dedicated guests, CLI traces, and single long batch jobs keep their within-job
+  cost ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)); and a
+  garbage collection on a reused guest can still run an earlier job's finalizer
+  or `Cleaner` action during a later job, whose output then appears in that job
+  ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
+
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
   dependencies from Maven Central. Its wrapper bootstrap still downloads and

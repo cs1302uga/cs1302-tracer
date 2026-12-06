@@ -279,6 +279,6 @@ Ordinary CLI tracing prints the reason on stderr instead. See
 
 In batch processing, one of the job slots set by `--workers` or the `BatchTracer`
 builder's `workers`. Each worker runs one job at a time and keeps a reusable guest
-for single-stack jobs, replacing it after `--max-jobs-per-worker` jobs or when
-needed. See
+for single-stack jobs, replacing it after `--max-jobs-per-worker` jobs, once its
+debugger agent has issued an internal limit of object IDs, or when needed. See
 [a `BatchTracer` owns long-lived workers](../explanation/java-lifecycle.md#a-batchtracer-owns-long-lived-workers).

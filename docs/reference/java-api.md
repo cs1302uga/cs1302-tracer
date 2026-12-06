@@ -621,9 +621,10 @@ command uses this same public operation. The
 complete program that builds requests from `TraceRequest` values and reads the
 responses.
 
-Single-stack workers can reuse a guest JVM across jobs. See
-[guest reuse](batch.md#guest-reuse-between-jobs) for restored state, persistent
-JDK-global state, thread interruption and `System.exit` behavior. Set
+Single-stack workers can reuse a guest JVM across jobs, for at most
+`maxJobsPerWorker` jobs. See [guest reuse](batch.md#guest-reuse-between-jobs) for
+earlier replacement, restored state, persistent JDK-global state, thread
+interruption and `System.exit` behavior. Set
 `maxJobsPerWorker(1)` when trusted jobs require fresh guest JVMs; filesystem
 effects and host-process state remain separate. Neither fresh guests nor class
 loaders isolate hostile source parsing, compilation or execution. Hosted untrusted
