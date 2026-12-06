@@ -24,8 +24,8 @@ class SourceNamesTest {
                 package demo.nested;
                 class Helper {}
                 public class Main { public static class Nested {} }
-                """)).isEqualTo("demo/nested/Main.java");
-        assertThat(SourceNames.inferPath("public interface Contract {}"))
+                """, "Main.java")).isEqualTo("demo/nested/Main.java");
+        assertThat(SourceNames.inferPath("public interface Contract {}", "source"))
                 .isEqualTo("Contract.java");
     }
 
@@ -33,17 +33,17 @@ class SourceNamesTest {
     void infersSoleNonpublicTypes() {
         for (String source : new String[] { "class Helper {}", "interface Helper {}",
                 "enum Helper { VALUE }", "record Helper(int number) {}", "@interface Helper {}" }) {
-            assertThat(SourceNames.inferPath(source)).isEqualTo("Helper.java");
+            assertThat(SourceNames.inferPath(source, "source")).isEqualTo("Helper.java");
         }
     }
 
     @Test
     void rejectsUnparseableEmptyAndAmbiguousInference() {
-        assertThatIllegalArgumentException().isThrownBy(() -> SourceNames.inferPath("class {"))
-                .withMessageContaining("Cannot infer source path");
+        assertThatIllegalArgumentException().isThrownBy(() -> SourceNames.inferPath("class {", "src/Broken.java"))
+                .withMessage("Cannot infer source path:\nsrc/Broken.java:1:1: error: Parse error. Found \"{\"");
         for (String source : new String[] { "", "class A {} class B {}",
                 "public class A {} public class B {}", "module demo {}" }) {
-            assertThatIllegalArgumentException().isThrownBy(() -> SourceNames.inferPath(source))
+            assertThatIllegalArgumentException().isThrownBy(() -> SourceNames.inferPath(source, "source"))
                     .withMessageContaining("Supply an explicit source path");
         }
     }

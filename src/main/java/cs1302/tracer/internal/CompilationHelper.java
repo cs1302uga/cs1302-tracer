@@ -63,6 +63,10 @@ public class CompilationHelper {
     public static final java.util.regex.Pattern DELIMITER_PATTERN = java.util.regex.Pattern.compile(
             "^//[ \t]*+[-=]{3,}+[ \t]*+(.*?\\.java)[ \t]*+[-=]{3,}+[ \t]*+$", java.util.regex.Pattern.MULTILINE);
 
+    /** Message prefix for source that javac rejects, followed by javac's diagnostics, one per line. */
+    static final String COMPILATION_FAILED = "Compilation of provided Java source code failed with the following"
+            + " messages:\n";
+
     /**
      * Represents an individual source file from a single-file or multi-file input stream.
      *
@@ -111,20 +115,50 @@ public class CompilationHelper {
     /**
      * Parses once and retains correlated compiler input and detached source identity.
      * Debug-path ambiguity remains deferred until rendering requests metadata.
+     * Equivalent to {@link #parseSources(String, Optional)} without an input path.
      * @param rawInput Original single-file or delimited source input.
      * @return Parsed submitted files and their resource-independent description.
+     * @throws IllegalArgumentException If a submitted file cannot be parsed or named.
      */
     public static ParsedSources parseSources(String rawInput) {
-        return new ParsedSources(rawInput, parseMultiFileStream(rawInput));
+        return parseSources(rawInput, Optional.empty());
+    } // parseSources
+
+    /**
+     * Parses once, naming undelimited input by the path it was read from in parse failures.
+     * @param rawInput Original single-file or delimited source input.
+     * @param inputPath Path as the caller supplied it, reported for undelimited input that cannot be parsed;
+     *     delimited files are reported by their delimiter paths.
+     * @return Parsed submitted files and their resource-independent description.
+     * @throws IllegalArgumentException If a submitted file cannot be parsed or named. When source analysis cannot
+     *     parse a file, javac parses every submitted file and the message carries javac's syntax errors in the
+     *     form of a compilation failure; if javac accepts them, the message lists each source-analysis problem
+     *     as {@code path:line:column: error: message}.
+     */
+    public static ParsedSources parseSources(String rawInput, Optional<Path> inputPath) {
+        return new ParsedSources(rawInput, parseMultiFileStream(rawInput, inputPath));
     } // parseSources
 
     /**
      * Parse a single-file or multi-file Java stream demarcated by comment delimiters.
+     * Parse failures are reported as by {@link #parseSources(String, Optional)} without an input path.
      *
      * @param rawInput The raw input string from stdin or file.
      * @return A list of {@link SourceFile} objects parsed from the input stream.
+     * @throws IllegalArgumentException If the input is null or a submitted file cannot be parsed or named.
      */
     public static List<SourceFile> parseMultiFileStream(String rawInput) {
+        return parseMultiFileStream(rawInput, Optional.empty());
+    } // parseMultiFileStream
+
+    /**
+     * Parses a single-file or delimited stream, reporting unparsed undelimited input under its input path.
+     *
+     * @param rawInput The raw input string from stdin or file.
+     * @param inputPath Path reported for undelimited input; without one, the path is inferred.
+     * @return Parsed submitted files.
+     */
+    private static List<SourceFile> parseMultiFileStream(String rawInput, Optional<Path> inputPath) {
         if (rawInput == null) {
             throw new IllegalArgumentException("Input source cannot be null");
         } // if
@@ -143,8 +177,8 @@ public class CompilationHelper {
         if (filePaths.isEmpty()) {
             ParseResult<CompilationUnit> parseResult = parser.parse(rawInput);
             if (!parseResult.isSuccessful()) {
-                throw new IllegalArgumentException("Parsing failed with the following errors: " + parseResult
-                        .getProblems().stream().map(Object::toString).collect(Collectors.joining(", ", "[", "]")));
+                String name = inputPath.map(Path::toString).orElseGet(() -> SyntaxDiagnostics.unnamed(parseResult));
+                throw SyntaxDiagnostics.rejection(List.of(new SyntaxDiagnostics.Part(name, rawInput, parseResult)));
             } // if
             CompilationUnit cu = parseResult.getResult().get();
             String relPath = SourceNames.requirePublicBinaryName(cu).replace('.', File.separatorChar) + ".java";
@@ -155,7 +189,7 @@ public class CompilationHelper {
     } // parseMultiFileStream
 
     /**
-     * Parses the individual parts of a multi-file stream.
+     * Parses the individual parts of a multi-file stream, reporting every unparsed part together.
      *
      * @param rawInput Raw input string.
      * @param starts Delimiter start positions.
@@ -166,7 +200,7 @@ public class CompilationHelper {
      */
     private static List<SourceFile> parseMultiFileParts(String rawInput, List<Integer> starts, List<Integer> ends,
             List<String> filePaths, JavaParser parser) {
-        List<SourceFile> result = new ArrayList<>();
+        List<SyntaxDiagnostics.Part> parts = new ArrayList<>();
         for (int i = 0; i < filePaths.size(); i++) {
             int contentStart = ends.get(i);
             int contentEnd = (i + 1 < starts.size()) ? starts.get(i + 1) : rawInput.length();
@@ -177,16 +211,16 @@ public class CompilationHelper {
                 content = content.substring(1);
             } // if
 
-            ParseResult<CompilationUnit> parseResult = parser.parse(content);
-            if (!parseResult.isSuccessful()) {
-                throw new IllegalArgumentException(
-                        "Parsing failed for " + filePaths.get(i) + " with errors: " + parseResult.getProblems().stream()
-                                .map(Object::toString).collect(Collectors.joining(", ", "[", "]")));
-            } // if
-            CompilationUnit cu = parseResult.getResult().get();
-            String rawPath = filePaths.get(i).replace('\\', '/');
-            String normalizedRelPath = normalizePath(rawPath, cu);
-            result.add(new SourceFile(normalizedRelPath, content, cu));
+            parts.add(new SyntaxDiagnostics.Part(filePaths.get(i), content, parser.parse(content)));
+        } // for
+        if (parts.stream().anyMatch(part -> !part.result().isSuccessful())) {
+            throw SyntaxDiagnostics.rejection(parts);
+        } // if
+        List<SourceFile> result = new ArrayList<>();
+        for (SyntaxDiagnostics.Part part : parts) {
+            CompilationUnit cu = part.result().getResult().get();
+            String rawPath = part.name().replace('\\', '/');
+            result.add(new SourceFile(normalizePath(rawPath, cu), part.content(), cu));
         } // for
         return result;
     } // parseMultiFileParts
@@ -426,9 +460,8 @@ public class CompilationHelper {
                     buildCompilerOptions(workingDir, sourceRoot, previewEnabled), null,
                     standard.getJavaFileObjectsFromFiles(files)).call();
             if (!success) {
-                throw new IllegalArgumentException("Compilation of provided Java source code failed"
-                        + " with the following messages:" + "\n" + diagnostics.getDiagnostics().stream()
-                                .map(Object::toString).collect(Collectors.joining("\n")));
+                throw new IllegalArgumentException(COMPILATION_FAILED + diagnostics.getDiagnostics().stream()
+                        .map(Object::toString).collect(Collectors.joining("\n")));
             } // if
         } // try
         return classes;

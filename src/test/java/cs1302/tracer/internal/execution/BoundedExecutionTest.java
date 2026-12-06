@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BoundedExecutionTest {
     @TempDir
@@ -51,12 +52,16 @@ class BoundedExecutionTest {
     }
 
     JsonObject run(List<String> arguments) throws Exception {
+        return run(arguments, null);
+    }
+
+    JsonObject run(List<String> arguments, Path workingDirectory) throws Exception {
         List<String> command = tracerCommand();
         command.addAll(arguments);
         Path output = directory.resolve("out.json");
         Path errors = directory.resolve("err.txt");
-        Process process = new ProcessBuilder(command).redirectOutput(output.toFile()).redirectError(errors.toFile())
-                .start();
+        Process process = new ProcessBuilder(command).directory(workingDirectory == null ? null
+                : workingDirectory.toFile()).redirectOutput(output.toFile()).redirectError(errors.toFile()).start();
         try {
             assertThat(process.waitFor(15, TimeUnit.SECONDS))
                     .as("subprocess deadline; stderr=%s", Files.readString(errors)).isTrue();
@@ -174,6 +179,76 @@ class BoundedExecutionTest {
         assertThat(result.get("stopReason").getAsString()).isEqualTo("compile_error");
         assertThat(result.get("trace").isJsonNull()).isTrue();
         assertThat(result.getAsJsonArray("diagnostics").toString()).contains("Compilation");
+    }
+
+    /** Two syntax errors, on lines 5 and 6, from the reproduction in issue #101. */
+    private static final String TWO_SYNTAX_ERRORS = """
+            package app;
+
+            public class Two {
+                public static void main(String[] args) {
+                    int x = 1
+                    String s = "a" + ;
+                    System.out.println(x + s);
+                }
+            }
+            """;
+
+    private static final String COMPILATION_FAILED = "java.lang.IllegalArgumentException: Compilation of provided"
+            + " Java source code failed with the following messages:\n";
+
+    private static String preparationFailure(JsonObject result) {
+        assertThat(result.get("status").getAsString()).isEqualTo("failed");
+        assertThat(result.get("stopReason").getAsString()).isEqualTo("compile_error");
+        assertThat(result.get("phase").getAsString()).isEqualTo("compile");
+        assertThat(result.get("trace").isJsonNull()).isTrue();
+        return result.getAsJsonArray("diagnostics").asList().stream().map(JsonElement::getAsString)
+                .filter(diagnostic -> diagnostic.startsWith("java.lang.IllegalArgumentException: ")).findFirst()
+                .orElseThrow();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "modern", "pytutor" })
+    void entryFileSyntaxErrorsAreReportedByJavacUnderTheGivenInputPath(String format) throws Exception {
+        // Regression for #101: JavaParser's first problem and stack trace replaced javac's diagnostics.
+        Path source = directory.resolve("src/app/Two.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, TWO_SYNTAX_ERRORS);
+        String given = Path.of("src", "app", "Two.java").toString();
+        String diagnostic = preparationFailure(run(List.of("cs1302.tracer.internal.App", "trace",
+                "--result-envelope", "-a", "-f", format, "--timeout-ms", "10000", "-i", given), directory));
+        assertThat(diagnostic).startsWith(COMPILATION_FAILED + given + ":5: error: ")
+                .contains(given + ":6: error: ", "int x = 1", "String s = \"a\" + ;", "^")
+                .doesNotContain("Problem stacktrace", "expected one of", "GeneratedJavaParser", "line 5,col");
+    }
+
+    @Test
+    void oneFileBundleSyntaxErrorsAreReportedByJavacUnderTheDelimiterPath() throws Exception {
+        Path source = directory.resolve("Bundle.java");
+        Files.writeString(source, "// --- app/Two.java ---\n" + TWO_SYNTAX_ERRORS);
+        String diagnostic = preparationFailure(run(List.of("cs1302.tracer.internal.App", "trace",
+                "--result-envelope", "-a", "-f", "modern", "-i", source.toString())));
+        assertThat(diagnostic).startsWith(COMPILATION_FAILED + "app/Two.java:5: error: ")
+                .contains("app/Two.java:6: error: ").doesNotContain("Problem stacktrace", "expected one of");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "modern", "pytutor" })
+    void sourceThatOnlyJavacAcceptsFailsWithLocatedAnalysisProblems(String format) throws Exception {
+        // JavaParser 3.28.2 rejects local enums (Java 16); javac accepts them.
+        Path source = directory.resolve("Local.java");
+        Files.writeString(source, """
+                public class Local {
+                    public static void main(String[] args) {
+                        enum Color { RED, GREEN }
+                        System.out.println(Color.GREEN);
+                    }
+                }
+                """);
+        String diagnostic = preparationFailure(run(List.of("cs1302.tracer.internal.App", "trace",
+                "--result-envelope", "-a", "-f", format, "-i", source.toString())));
+        assertThat(diagnostic).isEqualTo("java.lang.IllegalArgumentException: Source analysis cannot parse Java"
+                + " source that javac accepts:\n" + source + ":3:14: error: Parse error. Found \"{\"");
     }
 
     @Test

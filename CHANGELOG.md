@@ -439,6 +439,35 @@ None so far.
   batch requests (whose `stdin` field is already a string), and the Java API are
   unchanged.
 
+- **Syntax errors in the entry file**
+  ([#101](https://github.com/cs1302uga/cs1302-tracer/issues/101)): a syntax error
+  in submitted source is now reported as javac reports it, like a syntax error in
+  any other file. Previously JavaParser rejected the file before javac ran, and the
+  diagnostic was `Parsing failed with the following errors: [...]` (or `Parsing
+  failed for PATH with errors: [...]` for a bundle file): the first error only, a
+  location without a file name, a list of every token JavaParser expected, and
+  JavaParser's stack trace, about 31 lines for one error. Now javac parses every
+  submitted file, and the diagnostic is `Compilation of provided Java source code
+  failed with the following messages:` followed by every javac syntax error with
+  its path, line, source line, and caret. An undelimited `--input` file is named by
+  the path as given, a bundle file by its delimiter path, and other undelimited
+  source (stdin, `Tracer`, batch `source`) by its public type's package-relative
+  path, such as `app/Two.java`. When javac accepts source that JavaParser cannot
+  parse, such as a local enum declared inside a method, the job still fails, now
+  with `Source analysis cannot parse Java source that javac accepts:` and one
+  `path:line:column: error: message` line per JavaParser problem, without the
+  expected-token list or stack trace. `SourceBundle.Builder.addInferredSource` and
+  `addInferredFile` report unparseable source in that form after `Cannot infer
+  source path:`. `status`, `stopReason`, and `phase` are unchanged (`failed`,
+  `compile_error`, `compile`), as are the CLI exit status and the JSON structure.
+  Diagnostic text has never been a stable identifier, but callers that match
+  `Parsing failed` or parse JavaParser's `(line N,col M)` form will see different
+  text. Affects CLI `trace` (ordinary and `--result-envelope`, both formats) and
+  `list-breakpoints`, `Tracer.trace`, `Tracer.discoverBreakpoints`, and
+  `batch-trace` jobs with dedicated or reusable guests. In the internal API,
+  `CompilationHelper.parseSources(String, Optional)` is new and
+  `SourceNames.inferPath` takes the input's identifier.
+
 - **Windows CI Maven cache:** the Windows packaging and launcher job restores the
   `setup-java` Maven cache like the other Maven jobs, so it downloads fewer
   dependencies from Maven Central. Its wrapper bootstrap still downloads and

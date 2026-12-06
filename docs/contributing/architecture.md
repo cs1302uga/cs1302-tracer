@@ -203,8 +203,14 @@ preparation releases compiled output before closing the dependency owner, which
 closes readers before removing owned copies. Preparation failures keep the original
 failure primary and retain cleanup failures as secondary evidence.
 `CompilationHelper` splits delimited bundles, identifies the entry point, validates
-source destinations, and invokes javac with debug information. It returns a
-closeable compiled-program description; source evidence is reparsed with symbol
+source destinations, and invokes javac with debug information. It parses every
+submitted file before reporting a JavaParser failure; `SyntaxDiagnostics` then
+has javac parse, without type resolution or output, every submitted file under its
+reported name (the input path, delimiter path, or inferred public-type path). Javac's
+syntax errors use the compilation-failure message; when javac accepts the files,
+each JavaParser problem is reported by location without `Problem.toString()`, whose
+text includes JavaParser's stack trace. `SourceNames` uses the same problem form.
+`CompilationHelper` returns a closeable compiled-program description; source evidence is reparsed with symbol
 resolution under the selected discovery policy. Normal preparation resolves
 dependencies before parsing source. CLI listing parses first and passes that
 same correlated result to `prepareParsed`, preserving its source-error precedence.

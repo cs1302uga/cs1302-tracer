@@ -256,6 +256,28 @@ before compiler work, and a completed CLI result with `phase: "trace"` still
 contains rendered JSON. Interpret the phase together with status and stop reason;
 it is not a common sequence of milestones across callers.
 
+### Syntax-error diagnostics
+
+Source analysis parses each submitted file with JavaParser before javac compiles
+it. When JavaParser rejects a file, javac parses every submitted file, and the
+`compile_error` diagnostic has the same form as any other compilation failure:
+`Compilation of provided Java source code failed with the following messages:`
+followed by every javac syntax error with its path, line, source line, and caret.
+Undelimited input is named by the `--input` path as given; Java, batch, and stdin
+input by the package-relative path of its single public top-level type (for
+example `app/Two.java`), or `<source>` when there is none. Files in a delimited
+bundle are named by their delimiter paths, and their lines count from the line
+after the delimiter.
+
+If javac parses every file, the source uses syntax that source analysis does not
+support, such as a local enum declared inside a method. The job still fails with
+`failed` / `compile_error`, in phase `compile`, and the diagnostic begins
+`Source analysis cannot parse Java source that javac accepts:`, followed by one
+`path:line:column: error: message` line per JavaParser problem. The line and
+column are where JavaParser's problem starts, usually the last token it accepted;
+the message names the token it found, without its expected-token list or stack trace.
+As elsewhere, diagnostic wording is not a stable identifier.
+
 ### Trace payload
 
 Payload availability depends on the caller and completion path, not final status
@@ -313,7 +335,7 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 | `inline_value_cycle` | `stopped` | CLI, Java, batch | Cyclic inline value graph; ordinary guest heap-reference cycles remain supported. |
 | `type_nesting_limit` | `stopped` | CLI, Java, batch | Fixed type-helper safety boundary; see [representation nesting](#representation-nesting). |
 | `json_nesting_limit` | `stopped` | Batch | Request JSON nesting exceeds the fixed parse ceiling; the correlation ID is null. |
-| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. A CLI `--stdin-file` that cannot be read or is not valid UTF-8 also reports it, in phase `source`. Consult `phase` and diagnostics. |
+| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. A CLI `--stdin-file` that cannot be read or is not valid UTF-8 also reports it, in phase `source`. Consult `phase` and diagnostics; see [syntax-error diagnostics](#syntax-error-diagnostics). |
 | `guest_exception` | `failed` | CLI, Java, batch | Observed uncaught guest exception, subject to the [reusable-guest recognition limitation](reference/output.md#uncaught-exceptions). |
 | `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, a dedicated guest still running when the [exit wait](#dedicated-guest-exit-status) ends (no `guestExitCode`), or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
 | `tracer_error` | `failed` | CLI, Java, batch | Tracing, guest startup, or serialization failure; also malformed Java/batch breakpoint text parsed after successful compilation in phase `trace`. |

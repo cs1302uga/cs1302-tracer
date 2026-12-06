@@ -38,7 +38,10 @@ delimiter. Breakpoint locations and trace line numbers use these file-relative
 numbers.
 
 Text before the first delimiter line is ignored. Each file is parsed separately
-and must be valid Java on its own; a parse failure names the file.
+and must be valid Java on its own. A parse failure reports every file's syntax
+errors, naming each file by its delimiter path as written and counting lines from
+the first line after the delimiter; see
+[syntax-error diagnostics](../BOUNDED_TRACING.md#syntax-error-diagnostics).
 
 ## Paths
 
