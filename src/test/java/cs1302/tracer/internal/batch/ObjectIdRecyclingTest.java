@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.VirtualMachine;
+import cs1302.tracer.api.BatchTracer;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceLimits;
 import cs1302.tracer.api.TraceRequest;
@@ -16,9 +18,12 @@ import cs1302.tracer.internal.execution.TraceResult;
 import cs1302.tracer.internal.serialize.PyTutorSerializer;
 import cs1302.tracer.internal.trace.PersistentGuestSession;
 import cs1302.tracer.internal.trace.StreamDrainer;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StringWriter;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -40,8 +45,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * worker's limit (issue #104).
  *
  * <p>Each test observes the worker's between-job probes through the session's testing hook and counts guest launches
- * through the worker's session factory. Outputs are compared with object IDs renumbered by rank, because raw IDs
- * restart when a guest is replaced.</p>
+ * through the worker's session factory. Outputs are compared with object IDs renumbered by first appearance, because
+ * raw IDs restart when a guest is replaced.</p>
  */
 @Timeout(300)
 class ObjectIdRecyclingTest {
@@ -127,14 +132,37 @@ class ObjectIdRecyclingTest {
             }
             """;
 
-    private static final String SLEEPING_SOURCE = """
+    /**
+     * Collects garbage and runs pending finalizers in the guest. On a guest reused after {@link #FINALIZING_SOURCE},
+     * this prints that job's {@code finalized} lines into this job's output (issue #107).
+     */
+    private static final String COLLECTING_SOURCE = """
             public class Main {
+                @SuppressWarnings("removal")
                 public static void main(String[] args) throws Exception {
+                    System.gc();
+                    System.runFinalization();
                     Thread.sleep(300);
                     System.out.println("B done");
                 }
             }
             """;
+
+    /** New objects {@link #MANY_OBJECTS_SOURCE} shows; more than {@link BatchTraceWorker#OBJECT_ID_LIMIT}. */
+    private static final int MANY = 6_000;
+
+    /** A job whose only snapshot, at main exit, shows {@value #MANY} new objects. */
+    private static final String MANY_OBJECTS_SOURCE = """
+            public class Many {
+                public static void main(String[] args) {
+                    Object[] items = new Object[%d];
+                    for (int i = 0; i < items.length; i++) {
+                        items[i] = new Object();
+                    }
+                    System.out.println(items.length);
+                }
+            }
+            """.formatted(MANY);
 
     private final List<Long> probes = Collections.synchronizedList(new ArrayList<>());
 
@@ -337,15 +365,52 @@ class ObjectIdRecyclingTest {
         Launcher launcher = new Launcher();
         try (var worker = new BatchTraceWorker(100, launcher, 1)) {
             TraceResult first = completed(worker, job("A1", FINALIZING_SOURCE, "modern", InspectionPolicy.FIELDS));
-            assertThat(first.stdout()).startsWith("A done");
+            assertThat(first.stdout()).contains("A done\n");
+            // Each B job forces a collection and finalization; only A's guest holds A's finalizable objects.
             for (String id : List.of("B1", "B2")) {
-                TraceResult next = completed(worker, job(id, SLEEPING_SOURCE, "modern", InspectionPolicy.FIELDS));
+                TraceResult next = completed(worker, job(id, COLLECTING_SOURCE, "modern", InspectionPolicy.FIELDS));
                 assertThat(next.stdout()).isEqualTo("B done\n");
                 assertThat(next.stderr()).isEmpty();
             } // for
         } // try
         assertThat(launcher.count()).isEqualTo(3);
     } // finalizableGarbageStaysWithItsGuest
+
+    @Test
+    @DisplayName("The production object-ID limit is the documented 5,000")
+    void productionLimitIsTheDocumentedValue() {
+        // docs/reference/batch.md, the changelog, and the architecture guide state this value.
+        assertThat(BatchTraceWorker.OBJECT_ID_LIMIT).isEqualTo(5_000L);
+    } // productionLimitIsTheDocumentedValue
+
+    @Test
+    @DisplayName("BatchTracer workers replace a guest at the production object-ID limit (#104)")
+    void batchTracerReplacesTheGuestAtTheProductionLimit() throws Exception {
+        StringBuilder input = new StringBuilder();
+        for (String[] job : List.of(new String[] { "many", MANY_OBJECTS_SOURCE },
+                new String[] { "light1", BASIC_SOURCE }, new String[] { "light2", BASIC_SOURCE })) {
+            JsonObject request = new JsonObject();
+            request.addProperty("id", job[0]);
+            request.addProperty("source", job[1]);
+            request.addProperty("format", "modern");
+            input.append(request).append('\n');
+        } // for
+        StringWriter output = new StringWriter();
+        try (BatchTracer tracer = BatchTracer.builder().workers(1).maxJobsPerWorker(100).maxInFlight(4).build()) {
+            tracer.processStream(new ByteArrayInputStream(input.toString().getBytes(StandardCharsets.UTF_8)), output);
+        } // try
+        List<String> lines = output.toString().lines().toList();
+        assertThat(lines).hasSize(3);
+        for (String line : lines) {
+            JsonObject result = JsonParser.parseString(line).getAsJsonObject().getAsJsonObject("result");
+            assertThat(result.get("status").getAsString()).as(line).isEqualTo("completed");
+        } // for
+        // The guest that traced the many-object job reaches the limit and is replaced; the fresh guest that runs the
+        // first light job stays far below it. With no limit, the second probe would exceed the first.
+        assertThat(probes).hasSize(2);
+        assertThat(probes.get(0)).isGreaterThanOrEqualTo(BatchTraceWorker.OBJECT_ID_LIMIT);
+        assertThat(probes.get(1)).as("probes=%s", probes).isLessThan(BatchTraceWorker.OBJECT_ID_LIMIT);
+    } // batchTracerReplacesTheGuestAtTheProductionLimit
 
     @Test
     @DisplayName("A one-shot Java trace never probes its guest")
