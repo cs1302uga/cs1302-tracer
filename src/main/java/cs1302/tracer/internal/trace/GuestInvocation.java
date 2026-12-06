@@ -4,6 +4,7 @@ import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.ClassNotLoadedException;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.IntegerValue;
 import com.sun.jdi.InvalidTypeException;
 import com.sun.jdi.InvocationException;
 import com.sun.jdi.Method;
@@ -82,33 +83,46 @@ import java.util.function.Supplier;
  *
  * <p>A held thread can be one that the call needs, such as a thread that owns a monitor the call's code enters, and the
  * helper cannot tell whether it is. While threads are held, the helper therefore watches the invoking thread: each
- * event it raises, and each poll, every {@value #POLL_MILLIS} ms, that finds it {@linkplain
- * ThreadReference#THREAD_STATUS_RUNNING running}, shows that the call is progressing. A call that has shown no progress
- * for {@value #STALL_LIMIT_MILLIS} ms, because its thread is blocked, waiting, or sleeping, is taken to be waiting for
- * a held thread; the stall counts from the first hold at the earliest, since a call that was already stalled then was
- * not waiting for that thread. A call that keeps progressing can still be spinning until a held thread acts, so the
- * helper also releases held threads once the call has raised {@value #EVENT_LIMIT} events of its own since it first
- * held one, or has run for {@value #HOLD_LIMIT_MILLIS} ms without raising one. The event limit depends only on the code
- * the call runs, not on how fast the guest runs it, so how long a call whose progress shows in its own events keeps
- * held threads does not depend on the machine's speed or load; only a stall, or a stretch of code that raises no
+ * event it raises, and each poll, every {@value #POLL_MILLIS} ms, that finds it
+ * {@linkplain ThreadReference#THREAD_STATUS_RUNNING running}, shows that the call is progressing. JDWP reports a thread
+ * that is handling an event as running, and an invoking thread is handling one until the call raises an event of its
+ * own, so for a platform thread the helper also reads the status field that the JVM keeps in the thread's
+ * {@code java.lang.Thread} object, which shows whether it is blocked, waiting, or sleeping. A call that has shown no
+ * progress for {@value #STALL_LIMIT_MILLIS} ms, because its thread is blocked, waiting, or sleeping, is taken to be
+ * waiting for a held thread; the stall counts from the first hold at the earliest, since a call that was already
+ * stalled then was not waiting for that thread. A call that keeps progressing can still be spinning until a held thread
+ * acts, so the helper also releases held threads once the call has raised {@value #EVENT_LIMIT} events of its own since
+ * it first held one, or has run for {@value #HOLD_LIMIT_MILLIS} ms without raising one. The event limit depends only on
+ * the code the call runs, not on how fast the guest runs it, so how long a call whose progress shows in its own events
+ * keeps held threads does not depend on the machine's speed or load; only a stall, or a stretch of code that raises no
  * events, is measured in time. Either way the helper releases every held thread, whether or not the call needs it: a
  * held class-prepare set is admitted and resumed, and every other held set is dropped without a snapshot, input
  * observation, or exception record, as is any other thread's suspending set for the rest of that call. Their threads
  * have moved on, so the loop could no longer capture the state that the events reported. The helper checks after each
  * set it handles as well as at each poll. When the call ends, the event-loop thread tells its trace session that sets
- * were dropped, and the session adds a diagnostic to the result. A set that the loop {@linkplain #open(VirtualMachine,
- * ClassPrepareHandler, Predicate, Pausable) keeps}, the exit of the job's outermost main call or a reusable guest's
- * job-completion sentinel, is held like any other until the loop settles, but is never released or dropped, and does
- * not start the limits: the loop needs it to capture the final state or end the job, and its thread has finished the
- * job's code. Only a call that needs the main thread after its outermost main call returns, such as one that enters the
- * class monitor of a {@code synchronized} main method, can wait for such a set until the deadline.
+ * were dropped, and the session adds a diagnostic to the result. A set that the loop
+ * {@linkplain #open(VirtualMachine, ClassPrepareHandler, Predicate, Pausable) keeps}, the exit of the job's outermost
+ * main call or a reusable guest's job-completion sentinel, is held like any other until the loop settles, but is never
+ * released or dropped, and does not start the limits: the loop needs it to capture the final state or end the job, and
+ * its thread has finished the job's code. Only a call that needs the main thread after its outermost main call returns,
+ * such as one that enters the class monitor of a {@code synchronized} main method, can wait for such a set until the
+ * deadline.
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
- * Every other call keeps the options its caller chose. A {@linkplain #invokeQuietly quiet call} also pauses the job's
- * breakpoint, method-exit, and exception requests while it runs when no other thread of the job is alive, so its own
- * events, which produce no step, do not each cost a round trip with the helper. A thread of the job that starts during
- * the call enables them again before it runs any code, so its events are deferred like any other thread's.
+ * Every other call keeps the options its caller chose. A call whose caller chose
+ * {@link ObjectReference#INVOKE_SINGLE_THREADED}, such as an output flush, leaves every other thread suspended, so no
+ * other thread can take a lock or raise an event during it, but it waits for any lock that a suspended thread holds.
+ * The helper therefore polls it: once it has run for {@value #STALL_LIMIT_MILLIS} ms without raising an event of its
+ * own, whatever its thread's status, the helper resumes every other thread once, letting them run until the call
+ * returns as a call made with options {@code 0} would, and handles their events as during any other call. Letting other
+ * threads run loses nothing that a call made with options {@code 0} keeps, so a call that is merely slow may share too;
+ * time alone also covers an invoking virtual thread, whose blocking JDWP does not report during a call. When the call
+ * returns, those threads are suspended again before the helper's acknowledgement, so the capture goes on with them
+ * suspended. A {@linkplain #invokeQuietly quiet call} also pauses the job's breakpoint, method-exit, and exception
+ * requests while it runs when no other thread of the job is alive, so its own events, which produce no step, do not
+ * each cost a round trip with the helper. A thread of the job that starts during the call enables them again before it
+ * runs any code, so its events are deferred like any other thread's.
  *
  * <p>The helper runs handlers only while the event-loop thread waits inside a call or for the helper's
  * acknowledgement, and the scope's lock orders those handlers with the event loop, so tracer state such as loaded
@@ -130,6 +144,9 @@ final class GuestInvocation {
 
     /** How often, in milliseconds, the helper checks a call's progress while threads are held. */
     static final long POLL_MILLIS = 50;
+
+    /** The JVMTI thread-state bit that a platform thread's status field sets while the thread is runnable. */
+    private static final int JVMTI_THREAD_STATE_RUNNABLE = 0x0004;
 
     /** Guest methods, by declaring class, that cannot run submitted code, load a class, or raise an event. */
     private static final Map<String, String> PLATFORM_ACCESSORS = Map.of(
@@ -345,10 +362,11 @@ final class GuestInvocation {
             return object.invokeMethod(thread, method, arguments, options);
         } // if
         if (isPlatformAccessor(method)) {
-            return scope.call(thread, false, false, () -> object.invokeMethod(thread, method, arguments,
+            return scope.call(thread, false, false, false, () -> object.invokeMethod(thread, method, arguments,
                     ObjectReference.INVOKE_SINGLE_THREADED));
         } // if
-        return scope.call(thread, true, false, () -> object.invokeMethod(thread, method, arguments, options));
+        return scope.call(thread, true, false, singleThreaded(options), () -> object.invokeMethod(thread, method,
+                arguments, options));
     } // invoke
 
     /**
@@ -377,8 +395,19 @@ final class GuestInvocation {
         if (scope == null) {
             return object.invokeMethod(thread, method, arguments, options);
         } // if
-        return scope.call(thread, true, true, () -> object.invokeMethod(thread, method, arguments, options));
+        return scope.call(thread, true, true, singleThreaded(options), () -> object.invokeMethod(thread, method,
+                arguments, options));
     } // invokeQuietly
+
+    /**
+     * Returns true for invocation options that let only the invoking thread run.
+     *
+     * @param options JDI invocation options.
+     * @return Whether the options include {@link ObjectReference#INVOKE_SINGLE_THREADED}.
+     */
+    private static boolean singleThreaded(int options) {
+        return (options & ObjectReference.INVOKE_SINGLE_THREADED) != 0;
+    } // singleThreaded
 
     /**
      * Settles the scope for a VM and takes its next deferred set: the event loop's event source serves deferred sets
@@ -528,6 +557,9 @@ final class GuestInvocation {
         private boolean disconnected;
         private RuntimeException failure;
         private boolean dropped;
+        private boolean solo;
+        private long ownAt;
+        private List<ThreadReference> freed = new ArrayList<>();
         private List<EventRequest> paused = List.of();
         private ThreadStartRequest starts;
         private final Map<ThreadReference, Boolean> system = new HashMap<>();
@@ -568,6 +600,8 @@ final class GuestInvocation {
          * @param thread Invoking thread.
          * @param acknowledged True to wait, after the call, until the helper has handled every queued set.
          * @param quiet True to pause the pausable requests during the call when no other thread can raise them.
+         * @param solo True for a call that lets only the invoking thread run: if it stalls, the helper lets the other
+         *     threads run until it returns.
          * @param call JDI call.
          * @return Returned value.
          * @throws InvalidTypeException As the JDI call throws.
@@ -575,20 +609,21 @@ final class GuestInvocation {
          * @throws IncompatibleThreadStateException As the JDI call throws.
          * @throws InvocationException As the JDI call throws.
          */
-        Value call(ThreadReference thread, boolean acknowledged, boolean quiet, Call call)
+        Value call(ThreadReference thread, boolean acknowledged, boolean quiet, boolean solo, Call call)
                 throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
                 InvocationException {
             startDraining();
             if (quiet) {
                 pause(thread);
             } // if
-            begin(thread);
+            begin(thread, solo);
             Value value;
             RuntimeException failed;
             try {
                 value = call.call();
             } finally {
                 try {
+                    regain();
                     if (acknowledged) {
                         await(SYNC);
                     } // if
@@ -720,16 +755,22 @@ final class GuestInvocation {
 
         /**
          * Marks a call as running and holds the threads of suspending sets deferred while no call ran, so the
-         * invoking thread can run.
+         * invoking thread can run. A call that lets only the invoking thread run has the helper poll its progress.
          *
          * @param thread Invoking thread.
+         * @param solo Whether the call lets only the invoking thread run.
          */
-        private void begin(ThreadReference thread) {
+        private void begin(ThreadReference thread, boolean solo) {
             lock.lock();
             try {
                 invoking = thread;
                 calling = true;
+                this.solo = solo;
                 progressAt = clock.getAsLong();
+                ownAt = progressAt;
+                if (solo) {
+                    helper.interrupt();
+                } // if
                 for (Deferred waiting : deferred) {
                     if (!waiting.held && waiting.thread != null
                             && waiting.set.suspendPolicy() != EventRequest.SUSPEND_NONE) {
@@ -914,7 +955,7 @@ final class GuestInvocation {
                         changed.awaitUninterruptibly();
                         continue;
                     } // if
-                    wait = calling && holding ? POLL_MILLIS : 0;
+                    wait = calling && (holding || solo) ? POLL_MILLIS : 0;
                 } finally {
                     lock.unlock();
                 } // try
@@ -1041,6 +1082,7 @@ final class GuestInvocation {
             } else if (thread.equals(invoking)) {
                 progressAt = clock.getAsLong();
                 eventAt = progressAt;
+                ownAt = progressAt;
                 events++;
                 handleInternally(set);
             } else if (classPrepare(set)) {
@@ -1107,15 +1149,20 @@ final class GuestInvocation {
         } // startHolding
 
         /**
-         * Releases every held thread that the loop does not keep once the running call has stalled for the stall limit,
-         * raised the event limit's number of its own events, or run for the hold limit without raising one.
+         * Lets the other threads run once a running call that lets only the invoking thread run has run for the stall
+         * limit without raising an event of its own, and releases every held thread that the loop does not keep once
+         * the running call has stalled for the stall limit, raised the event limit's number of its own events, or run
+         * for the hold limit without raising one.
          */
         private void releaseIfDue() {
-            if (!calling || !holding) {
+            if (!calling || !holding && !solo) {
                 return;
             } // if
             long now = clock.getAsLong();
-            if (events < EVENT_LIMIT && now - eventAt < TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS)
+            if (solo && now - ownAt >= TimeUnit.MILLISECONDS.toNanos(STALL_LIMIT_MILLIS)) {
+                guard(this::share);
+            } // if
+            if (!holding || events < EVENT_LIMIT && now - eventAt < TimeUnit.MILLISECONDS.toNanos(HOLD_LIMIT_MILLIS)
                     && !stalled(now)) {
                 return;
             } // if
@@ -1142,6 +1189,49 @@ final class GuestInvocation {
         } // releaseIfDue
 
         /**
+         * Lets every thread but the invoking one run until the running call returns, as a call made with options
+         * {@code 0} would: resumes each once and records it, so that {@link #regain} suspends it again. A thread held
+         * at a deferred set stays held, since its set's hold keeps it suspended, and a thread that ends meanwhile
+         * needs no resumption. The call no longer lets only the invoking thread run, so this happens at most once a
+         * call; other threads' events during the rest of the call are handled as during any other call.
+         */
+        private void share() {
+            solo = false;
+            for (ThreadReference other : vm.allThreads()) {
+                if (!other.equals(invoking)) {
+                    try {
+                        other.resume();
+                        freed.add(other);
+                    } catch (ObjectCollectedException ended) {
+                        // A thread that has ended needs no resumption.
+                    } // try
+                } // if
+            } // for
+        } // share
+
+        /**
+         * Suspends again every thread that {@link #share} let run, once the call has returned and before the helper
+         * handles the sets queued meanwhile, so the capture goes on with them suspended as before the call. A thread
+         * that has ended, or a guest that has disconnected, needs no suspension.
+         */
+        private void regain() {
+            lock.lock();
+            try {
+                solo = false;
+                for (ThreadReference other : freed) {
+                    try {
+                        other.suspend();
+                    } catch (RuntimeException ended) {
+                        // The thread has ended, or the loop sees the disconnection itself.
+                    } // try
+                } // for
+                freed.clear();
+            } finally {
+                lock.unlock();
+            } // try
+        } // regain
+
+        /**
          * Returns true once the call has shown no progress for the stall limit. Its thread's status is read at most
          * once a poll interval after its last progress, and a running thread counts as progress.
          *
@@ -1161,14 +1251,24 @@ final class GuestInvocation {
 
         /**
          * Returns true when the invoking thread is running, as opposed to blocked on a monitor, waiting, or sleeping.
-         * A status that cannot be read counts as running, so only the hold limit can then release held threads; a
-         * disconnected guest also ends the helper's work, as the event loop sees the disconnection itself.
+         * JDWP reports the thread as running while it handles the event that suspended it, which lasts until the call
+         * raises an event of its own, so a platform thread's {@code threadStatus} field, which the JVM keeps current,
+         * must also show it runnable. A virtual thread has no such field, and a thread whose field cannot be read
+         * counts by its JDWP status alone. A status that cannot be read counts as running, so only the hold limit can
+         * then release held threads; a disconnected guest also ends the helper's work, as the event loop sees the
+         * disconnection itself.
          *
          * @return Whether the invoking thread is running.
          */
         private boolean running() {
             try {
-                return invoking.status() == ThreadReference.THREAD_STATUS_RUNNING;
+                if (invoking.status() != ThreadReference.THREAD_STATUS_RUNNING) {
+                    return false;
+                } // if
+                Value holder = SnapshotCapture.declaredField(invoking, "java.lang.Thread", "holder");
+                return !(holder instanceof ObjectReference fields && SnapshotCapture.declaredField(fields,
+                        "java.lang.Thread$FieldHolder", "threadStatus") instanceof IntegerValue state
+                        && (state.value() & JVMTI_THREAD_STATE_RUNNABLE) == 0);
             } catch (RuntimeException unreadable) {
                 disconnected |= unreadable instanceof VMDisconnectedException;
                 return true;

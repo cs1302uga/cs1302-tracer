@@ -123,7 +123,9 @@ for half a second without such progress since the first thread was paused.
 Because a call can also spin until the paused thread acts, the tracer lets them
 go on as well once the call has reached 10,000 events of its own, such as
 breakpoints in the program's code, while a thread was paused, or has run for
-five seconds without reaching any. The events those threads reached during the
+five seconds without reaching any. A virtual calling thread does not show the
+tracer that it is blocked until the call reaches an event of its own, so before
+then only those two limits let paused threads go. The events those threads reached during the
 call, and any that other threads reach during the rest of the call, are then not
 captured: their steps
 are missing, and input those threads read then is missing from later
@@ -150,21 +152,27 @@ the job report `guest_exit`, as the
 
 A call therefore ends at the deadline only when the code it runs does not
 return on its own: it loops or waits for a thread that never answers, even once
-paused threads are let go. Capture flushes `System.out` and `System.err` only
-when no other thread of the program is running a method of an output stream or
-writer, and it skips the flush of a stream whose lock another thread holds. When
-the step's capture paused another
-thread in the middle of printing, such as in a `println`, in a `printf` whose
-argument's `toString` takes steps, or while printing an uncaught exception's
-stack trace, neither stream is flushed: their buffered output appears at a later
-step, and the job's full output is still collected when it ends. The check covers
-virtual threads, and a thread printing to a stream that a program-installed
-`System.out` or `System.err` wraps, whose lock the flush would also wait for. A
-flush that waited for the lock could keep that thread paused at its next step and
-then release it, losing its steps. A virtual thread that holds a stream's monitor
-in its own `synchronized` block, outside any stream method, is not detected on
-Java 23 or later, whose JVM does not report a virtual thread as a monitor's
-owner.
+paused threads are let go.
+
+Capture flushes `System.out` and `System.err` with every other thread still
+paused, and only when no other thread of the program is running a method of an
+output stream or writer or holds such an object's lock, so no other thread can
+take a stream's lock while the flush waits for it. When the step's capture
+paused another thread in the middle of printing, such as in a `println`, in a
+`printf` whose argument's `toString` takes steps, in its own `synchronized`
+block on `System.out`, or while printing a stack trace, the flushes that could
+wait for it are skipped: buffered output appears at a later step, and the job's
+full output is still collected when it ends. The check covers virtual threads, and a
+thread printing to a stream that a program-installed `System.out` or
+`System.err` wraps, whose lock the flush would also wait for. A program's own
+stream can still make a flush wait for something the check cannot see, such as
+a `PrintStream` subclass whose `flush` enters another monitor that a paused
+thread holds. Once such a flush has taken half a second without reaching a
+debugger event of its own, the tracer lets the other threads run until it returns, as it does
+during other guest calls, and pauses them again before it goes on with the
+capture. If one of those threads reaches a step before it releases what the
+flush waits for, it is paused there and then let go as described above, and its
+steps during the flush are missing.
 
 The watchdog can enforce only a deadline that exists. A timeout of zero means no
 deadline, and omitted limits are unlimited for `trace --result-envelope` and for

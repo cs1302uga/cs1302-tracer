@@ -8,6 +8,7 @@ import com.sun.jdi.BooleanValue;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.IntegerValue;
 import com.sun.jdi.Location;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
@@ -224,10 +225,15 @@ class GuestInvocationTest {
         final AtomicInteger resumes = new AtomicInteger();
         final AtomicInteger statusReads = new AtomicInteger();
         volatile Object status = ThreadReference.THREAD_STATUS_RUNNING;
+        /** Failures that the thread's {@code resume} and {@code suspend} throw, or null. */
+        volatile RuntimeException resumeFailure;
+        volatile RuntimeException suspendFailure;
         volatile Object group;
         volatile Object frames = List.of();
         /** The value of the thread's {@code holder} field, or null when its class cannot be read. */
         volatile Value holder;
+        /** Whether the thread's class can be read although its {@code holder} field is null, as a virtual thread's. */
+        volatile boolean holderless;
         volatile VirtualMachine vm;
         final ThreadReference reference;
 
@@ -239,10 +245,16 @@ class GuestInvocationTest {
         GuestThread(String name) {
             reference = fake(ThreadReference.class, name, (method, arguments) -> switch (method) {
             case "suspend" -> {
+                if (suspendFailure != null) {
+                    throw suspendFailure;
+                } // if
                 suspends.incrementAndGet();
                 yield null;
             }
             case "resume" -> {
+                if (resumeFailure != null) {
+                    throw resumeFailure;
+                } // if
                 resumes.incrementAndGet();
                 yield null;
             }
@@ -258,7 +270,7 @@ class GuestInvocationTest {
             case "frames" -> answer(frames);
             case "virtualMachine" -> vm;
             case "referenceType" -> {
-                if (holder == null) {
+                if (holder == null && !holderless) {
                     throw new UnsupportedOperationException(method);
                 } // if
                 yield classType("java.lang.Thread", "holder");
@@ -273,6 +285,20 @@ class GuestInvocationTest {
             holder = fake(ObjectReference.class, "holder", (method, arguments) -> switch (method) {
             case "referenceType" -> classType("java.lang.Thread$FieldHolder", "daemon");
             case "getValue" -> daemon;
+            default -> throw new UnsupportedOperationException(method);
+            });
+            return this;
+        }
+
+        /** Gives the thread a {@code holder} whose {@code threadStatus} field holds JVMTI thread-state bits. */
+        GuestThread threadStatus(int bits) {
+            IntegerValue state = fake(IntegerValue.class, String.valueOf(bits), (method, arguments) -> switch (method) {
+            case "value" -> bits;
+            default -> throw new UnsupportedOperationException(method);
+            });
+            holder = fake(ObjectReference.class, "holder", (method, arguments) -> switch (method) {
+            case "referenceType" -> classType("java.lang.Thread$FieldHolder", "threadStatus");
+            case "getValue" -> state;
             default -> throw new UnsupportedOperationException(method);
             });
             return this;
@@ -428,7 +454,13 @@ class GuestInvocationTest {
     /** A call, quiet or not, that runs work on the event-loop thread, then returns {@link #RESULT}. */
     private static Value call(GuestInvocation.Scope scope, GuestThread thread, boolean quiet, Work work)
             throws Exception {
-        return scope.call(thread.reference, true, quiet, () -> {
+        return call(scope, thread, quiet, false, work);
+    }
+
+    /** A call, quiet or not, that lets only its thread run or not, and runs work, then returns {@link #RESULT}. */
+    private static Value call(GuestInvocation.Scope scope, GuestThread thread, boolean quiet, boolean solo, Work work)
+            throws Exception {
+        return scope.call(thread.reference, true, quiet, solo, () -> {
             try {
                 work.run();
             } catch (InterruptedException e) {
@@ -522,10 +554,13 @@ class GuestInvocationTest {
                     List.of(), 0);
             GuestInvocation.invoke(receiver(guest, options), null, method("Box", "entrySet", "()Ljava/util/Set;"),
                     List.of(), 0);
+            GuestInvocation.invoke(receiver(guest, options), null, method("java.io.PrintStream", "flush", "()V"),
+                    List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
         } finally {
             scope.close();
         } // try
-        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED, 0);
+        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED, 0,
+                ObjectReference.INVOKE_SINGLE_THREADED);
     }
 
     @Test
@@ -921,6 +956,111 @@ class GuestInvocationTest {
     }
 
     /**
+     * A call that lets only its thread run and stalls, as a flush waiting for a lock that a suspended thread holds
+     * does, lets every other thread run once it has shown no progress for the stall limit: each is resumed once, and
+     * suspended again when the call returns, before the call's acknowledgement. A thread that has ended needs neither,
+     * and a thread that cannot be suspended again is left as it is. Other threads' events during the rest of the call
+     * are held as during any other call.
+     */
+    @Test
+    void aSingleThreadedCallThatStallsLetsTheOtherThreadsRunUntilItReturns() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        GuestThread ended = new GuestThread("ended");
+        GuestThread vanishing = new GuestThread("vanishing");
+        ended.resumeFailure = new ObjectCollectedException();
+        vanishing.suspendFailure = new VMDisconnectedException();
+        guest.threads = List.of(main.reference, worker.reference, ended.reference, vanishing.reference);
+        main.status = ThreadReference.THREAD_STATUS_MONITOR;
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            assertThat(call(scope, main, false, true, () -> {
+                guest.at(GuestInvocation.STALL_LIMIT_MILLIS - 1);
+                guest.checked();
+                assertThat(worker.resumes).as("suspended while the stall is short").hasValue(0);
+                guest.at(GuestInvocation.STALL_LIMIT_MILLIS);
+                await("the others run", () -> worker.resumes.get() == 1 && vanishing.resumes.get() == 1);
+                guest.hold(held);
+                assertThat(worker.resumes).as("let run once").hasValue(1);
+                assertThat(worker.suspends).as("held at its event").hasValue(1);
+            })).isSameAs(RESULT);
+            assertThat(main.resumes).as("the invoking thread").hasValue(0);
+            assertThat(main.suspends).hasValue(0);
+            assertThat(worker.suspends).as("held, then suspended again").hasValue(2);
+            assertThat(ended.suspends).as("never resumed").hasValue(0);
+            assertThat(drainDeferred(guest.vm)).containsExactly(held.set());
+        } // try
+    }
+
+    /**
+     * A call that lets only its thread run keeps the other threads suspended while it returns promptly or keeps
+     * raising events of its own, however long it runs.
+     */
+    @Test
+    void aSingleThreadedCallThatRaisesItsOwnEventsLetsNoOtherThreadRun() throws Exception {
+        Guest guest = new Guest();
+        GuestThread main = new GuestThread("main");
+        GuestThread worker = new GuestThread("worker");
+        guest.threads = List.of(main.reference, worker.reference);
+        long stall = GuestInvocation.STALL_LIMIT_MILLIS;
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, main, false, true, () -> { });
+            call(scope, main, false, true, () -> {
+                guest.at(stall - 1);
+                guest.checked();
+                Sent own = set(guest, "own", EventRequest.SUSPEND_ALL, breakpoint(main));
+                guest.deliver(own);
+                await("its own set resumed", () -> own.resumes().get() == 1);
+                guest.at(2 * stall - 2);
+                guest.checked();
+            });
+        } // try
+        assertThat(worker.resumes).hasValue(0);
+        assertThat(worker.suspends).hasValue(0);
+    }
+
+    /**
+     * JDWP reports an invoking thread as running until its call raises an event of its own, so a platform thread's
+     * status field, which shows that it is blocked, decides: the held thread is released at the stall limit. A
+     * runnable status field, a thread without a {@code holder}, as a virtual thread is, and a {@code holder} without
+     * the field leave the JDWP status, so the held thread is kept past the stall limit.
+     */
+    @Test
+    void aPlatformThreadsStatusFieldShowsThatTheInvokingThreadIsBlocked() throws Exception {
+        long stall = GuestInvocation.STALL_LIMIT_MILLIS;
+        Guest guest = new Guest();
+        GuestThread blocked = new GuestThread("blocked").threadStatus(0x401);
+        GuestThread worker = new GuestThread("worker");
+        Sent held = set(guest, "held", EventRequest.SUSPEND_ALL, breakpoint(worker));
+        try (GuestInvocation.Scope scope = guest.open(IGNORE)) {
+            call(scope, blocked, () -> {
+                guest.hold(held);
+                guest.at(stall);
+                await("the release", () -> worker.resumes.get() == 1);
+            });
+            assertThat(drainDeferred(guest.vm)).isEmpty();
+        } // try
+        GuestThread virtual = new GuestThread("virtual");
+        virtual.holderless = true;
+        for (GuestThread caller : List.of(new GuestThread("runnable").threadStatus(0x5), virtual,
+                new GuestThread("other holder").daemon(false))) {
+            Guest other = new Guest();
+            GuestThread kept = new GuestThread("worker");
+            Sent waiting = set(other, "held", EventRequest.SUSPEND_ALL, breakpoint(kept));
+            try (GuestInvocation.Scope scope = other.open(IGNORE)) {
+                call(scope, caller, () -> {
+                    other.hold(waiting);
+                    other.at(2 * stall);
+                    other.checked();
+                    assertThat(kept.resumes).as(caller.reference.toString()).hasValue(0);
+                });
+                assertThat(drainDeferred(other.vm)).as(caller.reference.toString()).containsExactly(waiting.set());
+            } // try
+        } // for
+    }
+
+    /**
      * A status that cannot be read counts as progress, so only the hold limit releases the held thread; a guest that
      * has disconnected ends the helper's work, and the held set is left for the loop, which sees the disconnection.
      */
@@ -1099,7 +1239,7 @@ class GuestInvocationTest {
     /** A quiet call made through the scope, which records the request log while it runs. */
     private static List<String> quietly(GuestInvocation.Scope scope, Job job) throws Exception {
         List<String> during = new ArrayList<>();
-        assertThat(scope.call(job.caller.reference, true, true, () -> {
+        assertThat(scope.call(job.caller.reference, true, true, false, () -> {
             during.addAll(job.log);
             return RESULT;
         })).isSameAs(RESULT);
@@ -1266,7 +1406,7 @@ class GuestInvocationTest {
         failing.alive(guest);
         try (GuestInvocation.Scope scope = guest.open(IGNORE, set -> false, failing.pausable)) {
             IllegalStateException thrown = new IllegalStateException("call");
-            assertThatThrownBy(() -> scope.call(failing.caller.reference, true, true, () -> {
+            assertThatThrownBy(() -> scope.call(failing.caller.reference, true, true, false, () -> {
                 throw thrown;
             })).isSameAs(thrown);
         } // try
@@ -1304,6 +1444,7 @@ class GuestInvocationTest {
         assertThat(List.<EventRequest>copyOf(dedicated.requests().get())).containsExactly(bp, exit, exception);
         assertThat(dedicated.threads().test(new GuestThread("worker").reference)).isTrue();
         assertThat(Pausable.NONE.requests().get()).isEmpty();
+        assertThat(Pausable.NONE.threads().test(new GuestThread("worker").reference)).isTrue();
     }
 
     // ---------------------------------------------------------------------------------------------------------------

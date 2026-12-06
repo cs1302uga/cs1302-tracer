@@ -207,7 +207,8 @@ None so far.
   monitor the thread holds, and the tracer cannot tell whether it does. The thread
   stays paused while the calling thread keeps running or raising events of its
   own, however slowly the machine runs. Once the calling thread has been blocked,
-  waiting, or sleeping for half a second since a thread was first paused, or,
+  waiting, or sleeping for half a second since a thread was first paused (for a
+  virtual calling thread, only after the call has raised an event of its own), or,
   while a thread is paused, the call
   has raised 10,000 events of its own or run for five seconds without raising
   one, as a call that spins until the paused thread acts does, the tracer lets
@@ -227,24 +228,31 @@ None so far.
   step. A guest exit during a call still ends the job as
   `guest_exit` with the snapshot being captured. A call still ends at the deadline
   when its code never returns on its own. Flushing `System.out` and `System.err`
-  before a snapshot previously let only the capturing thread run, so when the
-  capture paused another thread that held the stream's lock, for example in the
-  middle of a `println`, the flush waited for the lock until the deadline. Capture
-  now skips both flushes while another thread of the program is running a
-  method of an output stream or writer, including a virtual thread and a thread
-  printing to a stream that a program-installed `System.out` or `System.err`
-  wraps, and skips the flush of a stream whose lock another thread holds, so that
-  buffered output appears at a later step; the job's full output is still
-  collected when it ends. A virtual thread that holds a stream's monitor in its
-  own `synchronized` block, outside any stream method, is not detected on Java 23
-  or later, whose JVM reports no virtual monitor owner. Other flushes let other threads run, as collection and
-  map accessors do. To see virtual threads, the tracer now launches every guest
+  before a snapshot lets only the capturing thread run, so when the capture
+  paused another thread that held the stream's lock, for example in the middle of
+  a `println`, the flush previously waited for the lock until the deadline.
+  Capture now skips both flushes while another thread of the program is running a
+  method of an output stream or writer or owns such an object's monitor, as in
+  its own `synchronized` block on `System.out`, including a virtual thread and a
+  thread printing to a stream that a program-installed `System.out` or
+  `System.err` wraps, and skips the flush of a stream whose JDK-internal lock
+  another thread holds, as a thread printing a stack trace does on Java 21, so
+  that buffered output appears at a later step; the job's full output is still
+  collected when it ends. Flushes still let only the capturing thread run, so no
+  other thread can take a lock between the check and the flush. A flush that
+  waits for a lock the check cannot see, such as a monitor that a program's
+  `PrintStream` subclass enters in `flush`, now lets the other threads run once it
+  has taken half a second without reaching a debugger event of its own, and pauses them again
+  when it returns, instead of waiting until the deadline; a thread that reaches an
+  event before it releases that lock is let go as above, and its steps during the
+  flush are missing. To see virtual threads, the tracer now launches every guest
   JVM with JDI's `includevirtualthreads` option.
   Wrapper value accessors and `Enum.hashCode` now run with only the capturing
   thread running; other threads previously ran during these calls too. In a
   multithreaded program, other threads therefore advance while a step is captured
-  during its flush and collection or map accessors but not its wrapper or enum
-  accessors, and timing-dependent values and output can differ. Collection
+  during its collection or map accessors but not during its wrapper or enum
+  accessors or, unless a flush stalls, its output flush, and timing-dependent
+  values and output can differ. Collection
   `toArray` inspection previously disabled breakpoint, method-exit, and exception
   requests while it ran. It now does so only while no other thread of the program
   is alive, counting a virtual thread and a non-daemon thread in the JVM's system

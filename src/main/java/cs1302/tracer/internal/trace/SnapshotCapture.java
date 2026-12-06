@@ -23,10 +23,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Assembles complete snapshots, owning prepass ordering, static-field presentation order, and shared heap traversal.
@@ -676,11 +679,13 @@ final class SnapshotCapture {
 
     /**
      * Flushes standard output and standard error in the target VM via JDI method invocation, unless another thread of
-     * the job is running a method of an output stream or writer. Such a thread may hold the lock of either stream or of
-     * a stream that one of them writes to, for example one that a program-installed {@code System.out} wraps, and
-     * neither the lock that the flush would wait for nor its owner can always be read: from Java 23 the JVM no longer
-     * reports a virtual thread as a monitor's owner. The output it has written reaches a later step instead, and the
-     * job's output is drained in full when it ends.
+     * the job may hold a lock that the flushes would wait for. The capture's event has suspended every thread, and the
+     * flushes run with {@link ObjectReference#INVOKE_SINGLE_THREADED}, so unless a flush stalls, no other thread runs
+     * between these checks and the end of both flushes, and none can take a lock after them. {@link #usingStreams}
+     * skips both flushes, and {@link #lockedByAnother} skips the flush of one stream. A flush that still waits, for a
+     * lock that the checks cannot see, lets the other threads run once it has stalled; see {@link GuestInvocation}.
+     * Output that a skipped flush leaves buffered reaches a later step, and the job's output is drained in full when
+     * it ends.
      *
      * @param vm The JDI VirtualMachine.
      * @param thread The suspended thread on which to invoke flush.
@@ -691,7 +696,7 @@ final class SnapshotCapture {
         } // if
         try {
             List<ReferenceType> systemClasses = vm.classesByName("java.lang.System");
-            if (systemClasses.isEmpty() || writing(GuestInvocation.otherJobThreads(thread))) {
+            if (systemClasses.isEmpty() || usingStreams(GuestInvocation.otherJobThreads(thread))) {
                 return;
             } // if
             ReferenceType systemClass = systemClasses.get(0);
@@ -703,36 +708,77 @@ final class SnapshotCapture {
     } // flushTargetStreams
 
     /**
-     * Returns true when any of the given threads is suspended in a method that a subclass of
-     * {@code java.io.OutputStream} or {@code java.io.Writer} declares or inherits from one, such as
-     * {@code PrintStream.println} or a {@code printf} that is running a submitted {@code toString}. A thread whose
-     * stack cannot be read, because it is running or has ended, is not counted.
+     * Returns true when any of the given suspended threads may hold a lock of an output stream or writer: it is
+     * suspended in a method that a subclass of {@code java.io.OutputStream} or {@code java.io.Writer} declares or
+     * inherits from one, such as {@code PrintStream.println} or a {@code printf} that is running a submitted
+     * {@code toString}, or it owns the monitor of such a stream or writer, as a thread in a {@code synchronized} block
+     * on {@code System.out} does. The JDK's streams and writers take their own locks, including the internal
+     * {@code java.util.concurrent} locks that some JDKs give them, only inside their methods, and a flush of a JDK
+     * stream takes only the locks of the stream and of the streams it writes to, so these checks find every thread
+     * that can block it. {@link ThreadReference#ownedMonitors} reports virtual threads' monitors too, which
+     * {@link ObjectReference#owningThread} does not from Java 23. A JDK internal lock that is held outside stream
+     * methods, as {@code Throwable.printStackTrace} holds a print stream's on Java 21, is {@link #lockedByAnother}'s
+     * concern. A stack or monitor list that cannot be read, because the thread is running or has ended or the guest
+     * cannot report monitors, counts as showing no stream.
      *
      * @param threads Threads to check.
-     * @return Whether one of them is writing.
+     * @return Whether one of them is using a stream.
      */
-    static boolean writing(List<ThreadReference> threads) {
+    static boolean usingStreams(List<ThreadReference> threads) {
         Map<ReferenceType, Boolean> streams = new HashMap<>();
+        Predicate<ReferenceType> stream = type -> streams.computeIfAbsent(type, SnapshotCapture::stream);
         for (ThreadReference other : threads) {
-            List<StackFrame> frames;
-            try {
-                frames = other.frames();
-            } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
-                continue;
-            } // try
-            for (StackFrame frame : frames) {
-                if (streams.computeIfAbsent(frame.location().declaringType(), SnapshotCapture::stream)) {
+            if (writing(other, stream) || ownsStream(other, stream)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // usingStreams
+
+    /**
+     * Returns true when a thread is suspended in a method of an output stream or writer.
+     *
+     * @param thread Thread to check.
+     * @param stream Selects output stream and writer types.
+     * @return Whether a frame of the thread runs a stream or writer method.
+     */
+    private static boolean writing(ThreadReference thread, Predicate<ReferenceType> stream) {
+        try {
+            for (StackFrame frame : thread.frames()) {
+                if (stream.test(frame.location().declaringType())) {
                     return true;
                 } // if
             } // for
-        } // for
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            // A running or ended thread's stack cannot be read.
+        } // try
         return false;
     } // writing
 
     /**
+     * Returns true when a thread owns the monitor of an output stream or writer.
+     *
+     * @param thread Thread to check.
+     * @param stream Selects output stream and writer types.
+     * @return Whether the thread owns such a monitor.
+     */
+    private static boolean ownsStream(ThreadReference thread, Predicate<ReferenceType> stream) {
+        try {
+            for (ObjectReference monitor : thread.ownedMonitors()) {
+                if (stream.test(monitor.referenceType())) {
+                    return true;
+                } // if
+            } // for
+        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+            // A running or ended thread's monitors, or those of a guest that cannot report them, cannot be read.
+        } // try
+        return false;
+    } // ownsStream
+
+    /**
      * Returns true for a subclass of {@code java.io.OutputStream} or {@code java.io.Writer}, or one of those classes.
      *
-     * @param type Declaring type of a running method.
+     * @param type Declaring type of a running method, or type of an owned monitor.
      * @return Whether the type is an output stream or writer.
      */
     private static boolean stream(ReferenceType type) {
@@ -745,14 +791,7 @@ final class SnapshotCapture {
     } // stream
 
     /**
-     * Flushes a specific PrintStream static field on java.lang.System, unless another thread holds the stream's lock.
-     * The capture's event suspends every thread, so a thread that holds the lock, for example inside {@code println}
-     * or a {@code printf} that runs a submitted {@code toString}, would make the flush wait for it to finish printing;
-     * if that thread raised an event meanwhile, it would be held at that event while the flush stalled, and released
-     * without capture once the stall limit passed. A thread can hold the lock outside a stream method, in a
-     * {@code synchronized} block on the stream. The flush lets other threads run, as other trusted guest calls do, so
-     * a lock that another thread takes after this check cannot block it until the deadline; {@link GuestInvocation}
-     * takes the events other threads raise meanwhile.
+     * Flushes a specific PrintStream static field on java.lang.System with only the given thread running.
      *
      * @param systemClass The java.lang.System reference type.
      * @param fieldName The name of the field ("out" or "err").
@@ -765,15 +804,12 @@ final class SnapshotCapture {
                 return;
             } // if
             Value val = systemClass.getValue(field);
-            if (val instanceof ObjectReference printStreamRef) {
-                ThreadReference owner = streamLockOwner(printStreamRef);
-                if (owner != null && !owner.equals(thread)) {
-                    return;
-                } // if
+            if (val instanceof ObjectReference printStreamRef && !lockedByAnother(printStreamRef, thread)) {
                 ReferenceType psType = printStreamRef.referenceType();
                 List<Method> flushMethods = psType.methodsByName("flush", "()V");
                 if (!flushMethods.isEmpty()) {
-                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(), 0);
+                    GuestInvocation.invoke(printStreamRef, thread, flushMethods.get(0), Collections.emptyList(),
+                            ObjectReference.INVOKE_SINGLE_THREADED);
                 } // if
             } // if
         } catch (Exception e) {
@@ -782,27 +818,47 @@ final class SnapshotCapture {
     } // flushPrintStreamField
 
     /**
-     * Returns the thread that holds a print stream's lock while the guest is suspended. An exact
-     * {@code java.io.PrintStream} on JDKs that give it an internal lock, such as Java 21, holds a
-     * {@code ReentrantLock} through its {@code lock} field; a subclass, and a stream on JDKs without that field, locks
-     * its own monitor. From Java 23 the JVM no longer reports a virtual thread as a monitor's owner, so a monitor
-     * that a virtual thread holds reads as unowned.
+     * Returns true when a thread other than the given one holds the JDK internal lock of a print stream or of a print
+     * stream that it writes to through {@code FilterOutputStream.out}, such as the stream that a program-installed
+     * {@code System.out} wraps. On JDKs that give an exact {@code java.io.PrintStream} such a lock, such as Java 21,
+     * {@code Throwable.printStackTrace} holds it while it formats the stack trace, outside any stream method, for
+     * example while a submitted {@code getMessage} takes steps; the lock is not a monitor, so
+     * {@link #usingStreams} cannot see it. A stream that the chain reaches again ends the walk.
      *
-     * @param stream Print stream.
-     * @return Owning thread, or null when no thread holds the lock or its owner cannot be read.
+     * @param stream Print stream to flush.
+     * @param thread Thread that would flush it.
+     * @return Whether another thread holds a lock in the stream's chain.
+     */
+    static boolean lockedByAnother(ObjectReference stream, ThreadReference thread) {
+        Set<ObjectReference> seen = new HashSet<>();
+        for (Value next = stream; next instanceof ObjectReference object && seen.add(object);
+                next = declaredField(object, "java.io.FilterOutputStream", "out")) {
+            ThreadReference owner = streamLockOwner(object);
+            if (owner != null && !owner.equals(thread)) {
+                return true;
+            } // if
+        } // for
+        return false;
+    } // lockedByAnother
+
+    /**
+     * Returns the thread that holds a print stream's JDK internal lock while the guest is suspended: an exact
+     * {@code java.io.PrintStream}, on JDKs that give it such a lock, holds a {@code ReentrantLock} through its
+     * {@code lock} field. A subclass, and a stream on JDKs without that field, lock the stream's monitor instead, which
+     * {@link #usingStreams} checks.
+     *
+     * @param stream Output stream.
+     * @return Owning thread, or null when the stream has no internal lock, no thread holds it, or its owner cannot be
+     *     read.
      */
     static ThreadReference streamLockOwner(ObjectReference stream) {
         try {
-            Value lock = declaredField(stream, "java.io.PrintStream", "lock");
-            if (lock == null) {
-                return stream.virtualMachine().canGetMonitorInfo() ? stream.owningThread() : null;
-            } // if
-            Value value = lock;
+            Value value = declaredField(stream, "java.io.PrintStream", "lock");
             for (String[] step : INTERNAL_LOCK_OWNER) {
                 value = value instanceof ObjectReference object ? declaredField(object, step[0], step[1]) : null;
             } // for
             return value instanceof ThreadReference owner ? owner : null;
-        } catch (IncompatibleThreadStateException | RuntimeException unreadable) {
+        } catch (RuntimeException unreadable) {
             return null;
         } // try
     } // streamLockOwner

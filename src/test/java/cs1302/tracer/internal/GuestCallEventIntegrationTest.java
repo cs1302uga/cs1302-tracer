@@ -287,6 +287,45 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
+     * The program installs a {@code System.out} whose {@code flush} enters a plain monitor, which a worker holds while
+     * it sleeps for a second outside any stream method when the capture at W suspends it. The capture's checks cannot
+     * see that lock, so the flush, which lets only the capturing thread run, waits for it.
+     */
+    private static final String FLUSH_WAITS_FOR_A_HIDDEN_LOCK = """
+            import java.io.PrintStream;
+            import java.util.concurrent.CountDownLatch;
+            public class Main {
+                static final Object GATE = new Object();
+                public static void main(String[] args) throws Exception {
+                    System.setOut(new Gated(System.out));
+                    CountDownLatch held = new CountDownLatch(1);
+                    Thread worker = new Thread(() -> {
+                        synchronized (GATE) {
+                            held.countDown();
+                            try { Thread.sleep(1_000); } catch (InterruptedException e) { }
+                        }
+                    });
+                    worker.start();
+                    held.await();
+                    int w = 1; // W
+                    worker.join();
+                    System.out.println(w);
+                }
+            }
+            class Gated extends PrintStream {
+                Gated(PrintStream out) {
+                    super(out, true);
+                }
+                @Override
+                public void flush() {
+                    synchronized (Main.GATE) {
+                        super.flush();
+                    }
+                }
+            }
+            """;
+
+    /**
      * A printer thread holds a print stream's lock while {@code printf} formats an argument whose submitted
      * {@code toString} takes steps, and {@code main} takes steps meanwhile. Under chronological capture, a flush of
      * {@code System.out} at one of main's steps would wait for the printer, which would be held at its next step. The
@@ -944,21 +983,50 @@ class GuestCallEventIntegrationTest {
     }
 
     /**
+     * A flush that waits for a lock the capture's checks cannot see, held by a suspended thread, lets the other threads
+     * run once it has stalled for half a second, so the worker leaves the monitor and the flush returns long before the
+     * deadline, on every path. The worker raises no event meanwhile, so nothing is released without capture.
+     */
+    @Test
+    void aFlushWaitingForALockTheChecksCannotSeeLetsOtherThreadsRun() throws Exception {
+        String source = FLUSH_WAITS_FOR_A_HIDDEN_LOCK;
+        List<String> breakpoints = List.of(lineOf(source, "// W"));
+        TraceFormat format = TraceFormat.MODERN;
+        List<Run> runs = new ArrayList<>(List.of(cli("hidden lock", source, format, InspectionPolicy.TRUSTED,
+                breakpoints), api("hidden lock", source, format, InspectionPolicy.TRUSTED, breakpoints)));
+        runs.addAll(batch(List.of(job("hidden lock", source, format, InspectionPolicy.TRUSTED, breakpoints))));
+        runs.add(api("hidden lock", source, format, InspectionPolicy.FIELDS, breakpoints));
+        for (Run run : runs) {
+            run.assertCompleted("1" + NL);
+            assertThat(run.lines()).as(run.label()).containsExactly(line(source, "// W"));
+            assertThat(run.raw()).as(run.label()).doesNotContain(DROPPED);
+        } // for
+    }
+
+    /**
      * Main's captures happen while the printer holds a stream's lock and takes steps in a submitted {@code toString}.
      * Each capture skips the flushes, so the printer is never held at a step while a flush waits for it: no event is
      * released, and the trace has every step that field-only inspection captures, on every path. That holds for a
-     * platform printer of {@code System.out}, for a virtual one, whose ownership of the stream's monitor the JVM does
-     * not report from Java 23, and for a printer of the stream that a program-installed {@code System.out} wraps, whose
-     * lock the flush of {@code System.out} would wait for. The step at the exit of {@code main} is left out of the
+     * platform printer of {@code System.out}, for a virtual one, whose ownership of the stream's monitor
+     * {@code ObjectReference.owningThread} does not report from Java 23, for a printer of the stream that a
+     * program-installed {@code System.out} wraps, whose lock the flush of {@code System.out} would wait for, and for a
+     * platform or virtual printer that calls {@code toString} in its own {@code synchronized} block on
+     * {@code System.out}, outside any stream method. The step at the exit of {@code main} is left out of the
      * comparison: chronological capture omits it when it repeats the step before, which depends on when the printed
      * output reaches the snapshots.
      *
      * @param printer The printer's case.
      */
     @ParameterizedTest
-    @ValueSource(strings = { "platform", "virtual", "wrapped" })
+    @ValueSource(strings = { "platform", "virtual", "wrapped", "synchronized", "synchronized virtual" })
     void aPrinterTakingStepsWhileItHoldsTheStreamLockKeepsThem(String printer) throws Exception {
+        String synchronizedPrint = "{ synchronized (System.out) { String text = slow.toString(); "
+                + "System.out.println(text); } }";
         String source = switch (printer) {
+        case "synchronized" -> PRINTER_TAKES_STEPS.replace("THREAD", "new Thread")
+                .replace("STREAM.printf(\"%s%n\", slow)", synchronizedPrint);
+        case "synchronized virtual" -> PRINTER_TAKES_STEPS.replace("THREAD", "Thread.ofVirtual().unstarted")
+                .replace("STREAM.printf(\"%s%n\", slow)", synchronizedPrint);
         case "virtual" -> PRINTER_TAKES_STEPS.replace("THREAD", "Thread.ofVirtual().unstarted")
                 .replace("STREAM", "System.out");
         case "wrapped" -> PRINTER_TAKES_STEPS.replace("THREAD", "new Thread").replace("STREAM", "orig")

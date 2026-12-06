@@ -362,7 +362,14 @@ the call's code enters, and the helper cannot tell whether it is. While threads
 are held, the helper treats each event the invoking thread raises, and each poll
 (every `GuestInvocation.POLL_MILLIS`, 50 ms) that finds it
 `THREAD_STATUS_RUNNING`, as progress; `ThreadReference.status()` needs no
-suspension. If the call shows no progress for
+suspension. JDWP reports a thread as running while it handles an event, and an
+invoking thread handles the event that suspended it until the call raises an
+event of its own, so a blocked call can read as running. For a platform thread
+the helper therefore also reads `java.lang.Thread.holder.threadStatus`, the
+JVMTI state bits that the JVM keeps current, and counts the thread as running
+only while they include `JVMTI_THREAD_STATE_RUNNABLE`. A virtual thread has no
+such field, so before its call raises an event, only the event and hold limits
+can release threads that it holds. If the call shows no progress for
 `GuestInvocation.STALL_LIMIT_MILLIS` (500 ms), because its thread is blocked,
 waiting, or sleeping, the helper releases held threads whether or not the call
 needs them. The stall counts from the first hold at the earliest: a call that
@@ -399,26 +406,50 @@ The wrapper accessors on an exact `java.lang` primitive
 wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
 a class, or raise a requested event; they run with
 `ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
-Every other call keeps the options its caller chose, and every caller, output
-flushing included, lets other threads run. A call waiting on a monitor or lock
-that another thread owns therefore completes once that thread releases it. Before
-flushing, capture lists the job's other live threads
+Every other call keeps the options its caller chose. Every caller but output
+flushing lets other threads run, so a call waiting on a monitor or lock that
+another thread owns completes once that thread releases it.
+
+Output flushing decides and flushes while every other thread stays suspended.
+The capture's event has suspended every thread, and both flushes run with
+`ObjectReference.INVOKE_SINGLE_THREADED`, so unless a flush stalls, no other
+thread can take a lock between the checks and the end of both flushes. Capture lists the job's other live threads
 (`GuestInvocation.otherJobThreads`) and skips both flushes when one of them is
 suspended in a method of an `OutputStream` or `Writer` subclass, for example
-inside `println` or a `printf` whose argument's `toString` takes steps. Such a
-thread may hold the lock of either stream or of a stream that one of them writes
-to, such as the stream a program-installed `System.out` wraps, and the flush would
-wait for that lock: the thread would be held at its next event while the flush
-waited, and released without capture once the flush stalled. Each flush also
-reads the owner of its stream's lock, which on Java 21 an exact `PrintStream`
-keeps in a JDK-internal `ReentrantLock` and a subclass, or a stream on a JDK
-without that lock, keeps in its monitor, and skips the flush when another thread
-owns it, as a thread in a `synchronized` block on the stream does. From Java 23
-the JVM reports no virtual thread as a monitor's owner, so only the stack check
-sees a virtual printer. `GuestLauncher` launches every guest with JDI's
-`includevirtualthreads` option, so the guest's thread list includes virtual
-threads. Skipped output reaches a later step, and the job's output is drained in
-full at the end.
+inside `println` or a `printf` whose argument's `toString` takes steps, or owns
+the monitor of such an object, as a thread in a `synchronized` block on
+`System.out` does (`SnapshotCapture.usingStreams`). `ThreadReference.ownedMonitors`
+reports virtual threads' monitors on Java 21 and 25, unlike
+`ObjectReference.owningThread`, which reports no virtual owner from Java 23.
+`GuestLauncher` launches every guest with JDI's `includevirtualthreads` option,
+so the guest's thread list includes virtual threads. Each flush is also skipped
+when another thread holds the JDK-internal lock that Java 21 gives an exact
+`PrintStream`, of the stream or of a stream it writes to through
+`FilterOutputStream.out` (`SnapshotCapture.lockedByAnother`):
+`Throwable.printStackTrace` holds that lock outside any stream method, for
+example while a submitted `getMessage` takes steps. The JDK's streams take their
+other locks only inside their own methods, and a flush of a JDK stream takes only
+the locks of the stream and of the streams it writes to, so these checks find
+every thread that can block it.
+
+A program's own stream can wait for something the checks cannot see: a
+`PrintStream` subclass installed as `System.out`, or a stream it writes to, can
+enter another monitor, take a `java.util.concurrent` lock, wait for another
+thread, or initialize a class that another thread is initializing. Such a flush
+would otherwise wait until the deadline, so `GuestInvocation` polls a
+single-threaded call. Once the call has run for
+`GuestInvocation.STALL_LIMIT_MILLIS` without raising an event of its own,
+whatever its thread's status, the helper resumes every other thread once,
+letting them run until the call returns as a call made with options `0` would,
+and their events are held and released as during any other call. Time alone
+decides because letting other threads run loses nothing that such a call keeps,
+and because JDWP reports no blocking of an invoking virtual thread. When the call returns, those threads are suspended again
+before the helper's acknowledgement, so the capture goes on with them suspended.
+A flush that waits for a thread that, once running, raises an event before it
+releases the lock still loses that thread's steps when held threads are
+released; one that waits for something no thread does, even when all run, still
+waits until the deadline. Skipped output reaches a later step, and the job's
+output is drained in full at the end.
 
 Collection and entry-set `toArray` calls are quiet calls
 (`GuestInvocation.invokeQuietly`). Each loop opens its scope with the job's
