@@ -33,7 +33,8 @@
  * <p>Dedicated and persistent guest execution share capture and observation policies. Retained snapshots must remain
  * valid after guest completion or reuse, without depending on mutable buffers from later jobs.
  * {@link cs1302.tracer.internal.trace.PersistentGuestSession} reports, between jobs, an object-ID watermark that
- * bounds the guest debugger's per-object table; deciding when to replace the guest stays with the batch worker.</p>
+ * bounds the guest debugger's per-object table and whether the last job left work that could still run during a
+ * later job; deciding when to replace the guest stays with the batch worker.</p>
  *
  * <p>Package-private {@code GuestInvocation} makes every guest method call the tracer makes, such as trusted
  * inspection's accessor calls and output flushing. Each event loop opens its scope with the loop's class admission,

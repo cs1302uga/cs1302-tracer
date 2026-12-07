@@ -441,10 +441,30 @@ None so far.
   many jobs had run earlier on the guest. No Java API, CLI, or protocol changes.
   Known limitations: the agent's table still grows within one long job, so
   dedicated guests, CLI traces, and single long batch jobs keep their within-job
-  cost ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)); and a
-  garbage collection on a reused guest can still run an earlier job's finalizer
-  or `Cleaner` action during a later job, whose output then appears in that job
-  ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
+  cost ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)); and the
+  leftover work an earlier job leaves on a reused guest is handled separately
+  below ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
+
+- **Earlier job's leftover work no longer prints into a later batch job**
+  ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)): a reusable
+  batch guest is now replaced before the next job when the job it just ran left
+  work that could still run code during a later job: a live thread that was not
+  alive when the guest started, an object awaiting finalization, or a
+  `finalize()` call still in progress. Before this change, a garbage collection
+  or thread left on a reused guest could run an earlier job's finalizer or
+  `Cleaner` action during a later job, and that action's output appeared in the
+  later job's result. The job that left the work keeps its own result, and the
+  replacement happens before the next job's tracing time starts, so it is not
+  charged to that job's `elapsedMillis` or timeout. Programs that create a
+  `Cleaner` with `Cleaner.create()`, start a virtual thread or a process, or
+  leave an unfinalized object therefore cost one guest startup before the next
+  job; on JDK 25, parallel streams and `CompletableFuture`'s default executor
+  do too. When the tracer cannot read the guest it replaces it rather than
+  reusing it unchecked. Two kinds of leftover work are not detected and can
+  still print into a later job: cleanup actions for automatic-arena
+  `MemorySegment`s and JMX notification listeners (and `sun.misc.Signal`
+  handlers); use `--max-jobs-per-worker 1` for batches that may contain such
+  programs. No Java API, CLI, or JSON changes.
 
 - **Unreadable `--stdin-file`**
   ([#102](https://github.com/cs1302uga/cs1302-tracer/issues/102)): a CLI

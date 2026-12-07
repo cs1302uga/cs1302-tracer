@@ -106,7 +106,8 @@ retains its `id`.
 Each worker runs one job at a time. Single-stack jobs reuse guests and recycle
 them after the configured number of completed guest jobs; a terminated guest is
 replaced before another job runs. A guest is also replaced before the next job
-once its debugger agent has issued 5,000 object IDs; see
+when the job it just ran left work behind that could still run during a later
+job, and once its debugger agent has issued 5,000 object IDs; see
 [guest reuse between jobs](#guest-reuse-between-jobs). A replacement guest starts
 before the next job's tracing time begins, so the launch is not charged to that
 job's `elapsedMillis` or timeout. Multithread jobs use a fresh JVM so normal
@@ -219,9 +220,10 @@ Use `--max-jobs-per-worker 1`, or Java's
 fresh guest JVM. This does not reset filesystem effects or isolate the tracer
 process. A one-shot `Tracer.trace` owns and closes its worker for that call.
 
-`--max-jobs-per-worker` is a maximum. A worker also replaces its guest before the
-next job once the guest's debugger agent has issued 5,000 object IDs, a fixed
-internal limit with no setting. The agent keeps an entry for each object the
+`--max-jobs-per-worker` is a maximum. A worker replaces its guest sooner, before
+the next job, in two cases, both fixed internal rules with no setting: after a
+job that leaves work behind, described below, and once the guest's debugger
+agent has issued 5,000 object IDs. The agent keeps an entry for each object the
 tracer has identified, until that object is collected, and revisits all of them
 whenever it pauses or resumes the guest, so without the limit a job that
 identifies many objects made every later job on that guest slower
@@ -243,20 +245,55 @@ machines, and on a reused guest they depend on what earlier jobs and the worker'
 checks between jobs did. For example, on JDK 25, where identity hash codes repeat
 from run to run, adding the worker's check between jobs changed the values that
 every job after the first on a reused guest printed, and a job that follows a
-replacement prints the values of a first job. Compare standard output and traces
-that show identity hash codes structurally, not byte for byte.
+replacement prints the values of a first job. The leftover-work check described
+below reads guest state without creating an object, so it does not change these
+values; a replacement it causes does, like any other replacement. Compare
+standard output and traces that show identity hash codes structurally, not byte
+for byte.
 
 Within one long job the agent's table still grows; the limit applies only between
-jobs ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)). A garbage
-collection on a reused guest can also run an earlier job's finalizer or `Cleaner`
-action during a later job, and that action's output then appears in the later
-job's result ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
+jobs ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)).
+
+When a job ends, the tracer checks, while the guest is paused, whether the job
+left anything that could still run code during a later job: a live thread that
+was not there when the guest started, an object whose class overrides
+`finalize()` and whose `finalize()` has not started, or a `finalize()` call still
+in progress. If it did, the worker replaces the guest before the next job
+([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)). The job that
+left the work keeps its result: the check does not fail it or make it report
+`guest_exit`. The check runs no guest code and forces no garbage collection.
+
+Programs that cause such a replacement include those that create a
+`java.lang.ref.Cleaner` with `Cleaner.create()`, start a virtual thread (its
+carrier threads stay alive after it ends), start a process, or leave an object
+with a `finalize()` method unfinalized, whether or not the object is still
+reachable. On JDK 25, parallel streams and `CompletableFuture`'s default executor
+do too, because the common-pool worker threads they start stay alive. The job
+after one of these runs on a fresh guest and pays one guest startup, outside its
+`elapsedMillis` and timeout; a cold guest can also make that job itself slightly
+slower.
+
+The check does not see two kinds of leftover work, and their output can still
+appear in a later job on the same guest: a cleanup action passed to
+`MemorySegment.reinterpret` with an automatic arena (`Arena.ofAuto()`), which the
+JDK runs on its shared cleaner thread, and a JMX `NotificationListener`, such as
+a garbage-collection listener, which the JDK runs on its notification thread. A
+handler installed through `sun.misc.Signal` is not seen either. Use
+`--max-jobs-per-worker 1` when a batch may contain such programs. When the check
+cannot read the guest, the worker replaces the guest; it does not reuse the guest
+unchecked. If the guest's JDK lacks the internal structure the check reads, that
+happens after every job.
 
 When the entry method returns, the reusable harness interrupts lingering job
 threads and joins each for up to 250 milliseconds. If any remains alive, the guest
 is terminated and the result reports `guest_exit` unless an earlier stop or
 failure takes precedence. Threads that end during interruption/join do not by
 themselves fail the job, but their output can differ from ordinary JVM lifetime.
+A thread the harness does not recognize as the job's, such as a virtual thread,
+the thread of a `Cleaner` made with `Cleaner.create()`, or a thread created in
+another thread group with another context class loader, is not interrupted and
+does not fail the job. If it is still alive when the job ends, it is leftover
+work as described above, and the guest is replaced before the next job.
 An explicit `System.exit`, including status zero, also terminates the reusable
 guest and produces `guest_exit` unless an earlier reason wins. Dedicated guests
 used by CLI `trace` and multithread jobs have different lifetime rules; see
