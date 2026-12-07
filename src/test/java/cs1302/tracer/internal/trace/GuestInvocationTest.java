@@ -536,12 +536,27 @@ class GuestInvocationTest {
             { "java.lang.Byte", "byteValue", "()B" }, { "java.lang.Character", "charValue", "()C" },
             { "java.lang.Short", "shortValue", "()S" }, { "java.lang.Integer", "intValue", "()I" },
             { "java.lang.Long", "longValue", "()J" }, { "java.lang.Float", "floatValue", "()F" },
-            { "java.lang.Double", "doubleValue", "()D" }, { "java.lang.Enum", "hashCode", "()I" } }) {
+            { "java.lang.Double", "doubleValue", "()D" }, { "java.lang.Enum", "hashCode", "()I" },
+            { "java.util.HashMap$Node", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.HashMap$Node", "getValue", "()Ljava/lang/Object;" },
+            { "java.util.TreeMap$Entry", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.TreeMap$Entry", "getValue", "()Ljava/lang/Object;" },
+            { "java.util.AbstractMap$SimpleEntry", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.AbstractMap$SimpleEntry", "getValue", "()Ljava/lang/Object;" },
+            { "java.util.AbstractMap$SimpleImmutableEntry", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.AbstractMap$SimpleImmutableEntry", "getValue", "()Ljava/lang/Object;" },
+            { "java.util.KeyValueHolder", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.KeyValueHolder", "getValue", "()Ljava/lang/Object;" },
+            { "java.util.concurrent.ConcurrentHashMap$Node", "getKey", "()Ljava/lang/Object;" },
+            { "java.util.concurrent.ConcurrentHashMap$Node", "getValue", "()Ljava/lang/Object;" } }) {
             assertThat(GuestInvocation.isPlatformAccessor(method(accessor[0], accessor[1], accessor[2])))
                     .as(String.join(".", accessor)).isTrue();
         } // for
         assertThat(GuestInvocation.isPlatformAccessor(method("java.lang.Integer", "hashCode", "()I"))).isFalse();
         assertThat(GuestInvocation.isPlatformAccessor(method("java.lang.Integer", "longValue", "()J"))).isFalse();
+        assertThat(GuestInvocation.isPlatformAccessor(method("java.util.HashMap$Node", "setValue",
+                "(Ljava/lang/Object;)Ljava/lang/Object;"))).isFalse();
+        assertThat(GuestInvocation.isPlatformAccessor(method("MyEntry", "getKey", "()Ljava/lang/Object;"))).isFalse();
         assertThat(GuestInvocation.isPlatformAccessor(method("Color", "hashCode", "()I"))).isFalse();
         assertThat(GuestInvocation.isPlatformAccessor(method("java.util.Map", "size", "()I"))).isFalse();
     }
@@ -1431,16 +1446,128 @@ class GuestInvocationTest {
         assertThat(job.log).isEmpty();
         List<Integer> options = new ArrayList<>();
         Method toArray = method("Bag", "toArray", "()[Ljava/lang/Object;");
+        Method getKey = method("java.util.HashMap$Node", "getKey", "()Ljava/lang/Object;");
         GuestInvocation.Scope nothing = guest.open(IGNORE);
         try {
+            // No other job thread alive: quiet calls run single-threaded even when nothing is paused.
+            job.alive(guest);
             assertThat(GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, toArray,
                     List.of(), 0)).isSameAs(RESULT);
+            // Platform accessors passed to invokeQuietly fast-path single-threaded even when another thread is alive.
+            job.alive(guest, job.worker);
+            assertThat(GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, getKey,
+                    List.of(), 0)).isSameAs(RESULT);
+            // With another job thread alive, non-platform quiet calls keep the caller's options.
+            assertThat(GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, toArray,
+                    List.of(), 0)).isSameAs(RESULT);
+            assertThat(GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, toArray,
+                    List.of(), ObjectReference.INVOKE_SINGLE_THREADED)).isSameAs(RESULT);
         } finally {
             nothing.close();
         } // try
         assertThat(GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, toArray, List.of(),
                 0)).as("without a scope").isSameAs(RESULT);
-        assertThat(options).containsExactly(0, 0);
+        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED,
+                ObjectReference.INVOKE_SINGLE_THREADED, 0, ObjectReference.INVOKE_SINGLE_THREADED, 0);
+    }
+
+    /**
+     * A quiet batch checks for other job threads and pauses requests once across multiple quiet calls, re-enables them
+     * once on close, and drops single-threaded isolation for later calls in the batch if a job thread starts or a solo
+     * call stalls and shares. Without a scope, opening a quiet batch is a no-op.
+     */
+    @Test
+    void aQuietBatchPausesOnceAndDropsIsolationAfterThreadStartOrShare() throws Exception {
+        Guest guest = new Guest();
+        Job job = new Job();
+        Method getKey = method("MyEntry", "getKey", "()Ljava/lang/Object;");
+        // Without a scope, quiet() is a no-op.
+        GuestInvocation.quiet(guest.vm, job.caller.reference).close();
+
+        // Isolated batch: pauses once across two quiet calls and upgrades both to single-threaded.
+        job.alive(guest);
+        List<Integer> options = new ArrayList<>();
+        GuestInvocation.Scope isolatedScope = guest.open(IGNORE, set -> false, job.pausable);
+        try {
+            GuestInvocation.Quiet batch = GuestInvocation.quiet(guest.vm, job.caller.reference);
+            try {
+                GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, getKey, List.of(), 0);
+                assertThat(job.log).isEqualTo(PAUSED);
+                GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, getKey, List.of(), 0);
+                assertThat(job.log).isEqualTo(PAUSED);
+            } finally {
+                batch.close();
+            } // try
+            assertThat(job.log).isEqualTo(RESUMED);
+        } finally {
+            isolatedScope.close();
+        } // try
+        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED,
+                ObjectReference.INVOKE_SINGLE_THREADED);
+        assertThat(guest.watch).isEqualTo(WATCHED);
+
+        // If another job thread starts during a batch call, later calls in the batch keep caller's options.
+        job.log.clear();
+        options.clear();
+        job.alive(guest);
+        GuestThread started = new GuestThread("started", job.main);
+        Sent start = set(guest, "start", EventRequest.SUSPEND_EVENT_THREAD, threadStart(started));
+        ObjectReference starter = fake(ObjectReference.class, "starter", (method, args) -> {
+            if (method.equals("virtualMachine")) {
+                return guest.vm;
+            } // if
+            if (method.equals("invokeMethod")) {
+                options.add((Integer) args[3]);
+                guest.deliver(start);
+                return RESULT;
+            } // if
+            return null;
+        });
+        GuestInvocation.Scope startScope = guest.open(IGNORE, set -> false, job.pausable);
+        try {
+            GuestInvocation.Quiet batch = GuestInvocation.quiet(guest.vm, job.caller.reference);
+            try {
+                GuestInvocation.invokeQuietly(starter, job.caller.reference, getKey, List.of(), 0);
+                GuestInvocation.invokeQuietly(receiver(guest, options), job.caller.reference, getKey, List.of(), 0);
+            } finally {
+                batch.close();
+            } // try
+        } finally {
+            startScope.close();
+        } // try
+        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED, 0);
+
+        // If a solo call inside a batch stalls and shares, later calls in the batch keep caller's options.
+        options.clear();
+        Guest sharing = new Guest();
+        GuestThread sys = new GuestThread("sys", job.system);
+        sharing.threads = List.of(job.caller.reference, sys.reference);
+        ObjectReference stalling = fake(ObjectReference.class, "stalling", (method, args) -> {
+            if (method.equals("virtualMachine")) {
+                return sharing.vm;
+            } // if
+            if (method.equals("invokeMethod")) {
+                options.add((Integer) args[3]);
+                sharing.at(GuestInvocation.STALL_LIMIT_MILLIS);
+                await("sys resumed", () -> sys.resumes.get() == 1);
+                return RESULT;
+            } // if
+            return null;
+        });
+        GuestInvocation.Scope shareScope = sharing.open(IGNORE, set -> false, job.pausable);
+        try {
+            GuestInvocation.Quiet batch = GuestInvocation.quiet(sharing.vm, job.caller.reference);
+            try {
+                GuestInvocation.invokeQuietly(stalling, job.caller.reference, getKey, List.of(), 0);
+                GuestInvocation.invokeQuietly(receiver(sharing, options), job.caller.reference, getKey, List.of(), 0);
+            } finally {
+                batch.close();
+            } // try
+        } finally {
+            shareScope.close();
+        } // try
+        assertThat(options).containsExactly(ObjectReference.INVOKE_SINGLE_THREADED, 0);
+        assertThat(sys.suspends.get()).isEqualTo(1);
     }
 
     /**

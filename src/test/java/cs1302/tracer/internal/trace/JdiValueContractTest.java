@@ -110,6 +110,23 @@ class JdiValueContractTest {
     }
 
     @Test
+    void wrapperReadsValueFieldDirectlyAndFallsBackToGetterWhenFieldIsNotPrimitive() {
+        var valueField = mirror(Field.class, Map.of("name", "value"));
+        var getter = mirror(com.sun.jdi.Method.class, Map.of());
+        var type = mirror(ClassType.class, Map.of("name", "java.lang.Integer", "signature", "Ljava/lang/Integer;",
+                "fieldByName", valueField, "concreteMethodByName", getter));
+        var direct = mirror(ObjectReference.class, Map.of("uniqueID", 1L, "referenceType", type, "type", type,
+                "getValue", mirror(IntegerValue.class, Map.of("value", 42)),
+                "invokeMethod", new AssertionError("Direct field read must skip getter invocation")));
+        assertThat(inspect(direct)).isEqualTo(new TraceValue.Primitive.Integer(42));
+
+        var fallback = mirror(ObjectReference.class, Map.of("uniqueID", 2L, "referenceType", type, "type", type,
+                "getValue", mirror(Value.class, Map.of()),
+                "invokeMethod", mirror(IntegerValue.class, Map.of("value", 99))));
+        assertThat(inspect(fallback)).isEqualTo(new TraceValue.Primitive.Integer(99));
+    }
+
+    @Test
     void missingWrapperGetterIsReported() {
         assertThatThrownBy(() -> inspect(wrapper("Integer", null)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("intValue");

@@ -103,15 +103,21 @@ loaded it. A call can hit breakpoints in the program's own code or store to a
 [reconstructed static lambda](../reference/output.md#static-lambda-fields)
 field any number of times. The call's own events produce no steps.
 
-Other threads keep running during most calls. A breakpoint, step, input read, or
-uncaught exception that another thread reaches during a call keeps that thread
-paused, and the tracer handles the event right after the step that made the
-call, as if the thread had reached it then. This includes a thread that the call
-itself starts, such as one that a program-defined collection's `iterator` starts.
-One exception remains: a collection's `toArray` call made while no other thread of
-the program is alive turns breakpoints off for its duration, so the steps of a
-`finalize` method or `Cleaner` action that the JVM's own threads run then are not
-captured.
+While another thread of the program is alive, other threads keep running during
+trusted inspection calls. A breakpoint, step, input read, or uncaught exception
+that another thread reaches during a call keeps that thread paused, and the
+tracer handles the event right after the step that made the call, as if the
+thread had reached it then. This includes a thread that the call itself starts,
+such as one that a program-defined collection's `iterator` starts. When no other
+thread of the program is alive, trusted collection, map, and color calls
+(`toArray`, `entrySet`, `getKey`, `getValue`, and `getRGB`) pause breakpoints
+and run with every other thread (including JVM system threads such as finalizers
+and `Cleaner` threads) kept paused for the call, matching output flushes; if
+such a call runs for half a second without reaching a debugger event of its own
+(for example, if it waits for a thread it started or for a system thread), the
+tracer lets the other threads run until it returns and pauses them again
+afterward. Finalizers and `Cleaner` actions therefore resume when the step
+continues rather than interleaving inside an isolated inspection call.
 
 The call might need that paused thread, for example to enter a monitor the
 thread holds or to wait for a value the thread sets, and the tracer cannot tell
