@@ -20,7 +20,9 @@ The supported interface is `cs1302.tracer.api`, plus the CLI launcher
 that bootstrap converge on `cs1302.tracer.internal.App`, which runs
 `CliEnvironment` preflight before dispatching Picocli commands. Preflight owns
 tool selection, bounded version probes, and running-JDK identity checks; it does
-not change the JVM or apply to supported tracing API calls. The command class, parser ASTs, debugger objects,
+not change the JVM or apply to supported tracing API calls. A probe that is still
+running when it times out, exceeds its output limit, or is interrupted is killed with
+its descendants; a probe that has already exited, successfully or not, is left alone. The command class, parser ASTs, debugger objects,
 wire models, and serializer configuration are internal implementation details.
 
 `SourceBundle` assembles explicitly supplied source text before tracing. Its builder

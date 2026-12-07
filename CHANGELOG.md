@@ -99,6 +99,23 @@ None so far.
   held is left for best-effort removal when the JVM exits. Probe limits and error
   messages are otherwise unchanged.
 
+- **Probe cleanup no longer force-kills exited probes**
+  ([#84](https://github.com/cs1302uga/cs1302-tracer/issues/84)): the CLI's JDK
+  version probes now kill the probe and its descendants only while the probe is
+  still running, that is, after a timeout, excessive output while it runs, or an
+  interruption.
+  Previously cleanup also force-killed the descendants of a probe that had already
+  exited, successfully or not; on Windows these can include the console host that
+  Windows starts for the probe. Whether that contributed to the Windows CI start
+  failures with status `-1073741502` (`0xC0000142`) is not established. No
+  in-process retry was added for that status: in every affected CI job, every
+  later process start also failed, while rerunning the job on a fresh VM passed.
+  The launcher integration test follows the same cleanup rule and, after such a
+  failure on Windows, prints process counts and whether a trivial JVM start
+  succeeds 1, 5, and 15 seconds later; the test still fails. Probe limits, error
+  messages, exit statuses, and output are unchanged; Java API callers do not run
+  the preflight.
+
 - **Launcher build downloads:** the Maven launcher build and the release workflow's
   launcher bundle step read artifacts the root build already resolved from the
   main local repository, read-only, instead of downloading them again from Maven

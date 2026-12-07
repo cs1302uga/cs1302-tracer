@@ -141,12 +141,62 @@ class LauncherIT {
         Process process = new ProcessBuilder(command).directory(directory.toFile())
             .redirectInput(input.toFile()).redirectOutput(directory.resolve("stdout").toFile())
             .redirectError(directory.resolve("stderr").toFile()).start();
+        boolean exited = false;
         try {
-            assertTrue(process.waitFor(90, TimeUnit.SECONDS), "Maven launch timed out");
-            return process.exitValue();
+            exited = process.waitFor(90, TimeUnit.SECONDS);
+            assertTrue(exited, "Maven launch timed out");
+            int status = process.exitValue();
+            if (status == START_FAILURE) {
+                reportStartFailure();
+            }
+            return status;
         } finally {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
+            // Only a launch that timed out or is still running is killed; an exited one keeps its tree (#84).
+            if (!exited || process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    /** Windows status 0xC0000142: the process failed while Windows was starting it. */
+    private static final int START_FAILURE = -1073741502;
+
+    /**
+     * #84 diagnostics only, reached only on Windows. After a 0xC0000142 start failure, prints counts of a few
+     * process kinds and whether a trivial JVM start succeeds 1, 5, and 15 seconds later. The caller still
+     * returns the failing status.
+     */
+    private static void reportStartFailure() throws Exception {
+        long failed = System.nanoTime();
+        java.util.Map<String, Long> counts = new java.util.TreeMap<>();
+        for (String name : List.of("cmd", "conhost", "java", "pwsh")) {
+            counts.put(name, 0L);
+        }
+        ProcessHandle.allProcesses().forEach(handle -> handle.info().command().ifPresent(command -> {
+            String name = Path.of(command).getFileName().toString().toLowerCase(java.util.Locale.ROOT)
+                .replaceFirst("\\.exe$", "");
+            counts.computeIfPresent(name, (key, count) -> count + 1);
+        }));
+        System.err.println("#84 diagnostics: 0xC0000142 launch; running processes " + counts);
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        for (int delay : new int[] {1, 5, 15}) {
+            long remaining = failed + TimeUnit.SECONDS.toNanos(delay) - System.nanoTime();
+            TimeUnit.NANOSECONDS.sleep(Math.max(0, remaining));
+            String result;
+            try {
+                Process probe = new ProcessBuilder(java, "-version").redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                if (probe.waitFor(30, TimeUnit.SECONDS)) {
+                    result = "exit " + probe.exitValue();
+                } else {
+                    probe.destroyForcibly();
+                    result = "timed out";
+                }
+            } catch (java.io.IOException failure) {
+                result = "start failed: " + failure.getMessage();
+            }
+            System.err.println("#84 diagnostics: java -version at +" + delay + " s: " + result);
         }
     }
 }

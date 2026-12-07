@@ -167,6 +167,11 @@ final class CliEnvironment {
     /**
      * Runs a bounded probe, removing its output file with the supplied operation.
      *
+     * <p>A probe that is still running when it times out, exceeds the output limit, or is interrupted is stopped
+     * with its descendants before this method returns or throws; one that has already exited is left alone (see
+     * {@link #release(Process)}). The output file is then removed through {@link #discard(Path, Cleanup)}, which
+     * never changes the probe's result.</p>
+     *
      * @param command executable and arguments
      * @param timeout maximum time per probe
      * @param cleanup deletes the temporary output file
@@ -203,15 +208,32 @@ final class CliEnvironment {
         } finally {
             try {
                 if (process != null) {
-                    process.descendants().forEach(ProcessHandle::destroyForcibly);
-                    process.destroyForcibly();
-                    process.waitFor(1, TimeUnit.SECONDS);
+                    release(process);
                 } // if
             } finally {
                 discard(output, cleanup);
             } // try
         } // try
     } // probe
+
+    /**
+     * Stops a probe that is still running, together with its descendants.
+     *
+     * <p>A probe is normally still running here only when it timed out, exceeded the output limit while running,
+     * or its caller was interrupted. A probe that has already exited, successfully or not, is left alone: its
+     * descendants are not enumerated or killed. On Windows those can include the console host that Windows
+     * started for the probe, which is left to exit on its own.</p>
+     *
+     * @param process probe process
+     * @throws InterruptedException if the caller is interrupted while waiting for a stopped probe to exit
+     */
+    static void release(Process process) throws InterruptedException {
+        if (process.isAlive()) {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            process.waitFor(1, TimeUnit.SECONDS);
+        } // if
+    } // release
 
     /**
      * Deletes a probe's output file without letting cleanup change the probe's result.
