@@ -527,6 +527,8 @@ None so far.
 
 ### Commits
 
+- [`5350520`](https://github.com/cs1302uga/cs1302-tracer/commit/5350520e711602b942f456793529be2dbdff0272) Rerun Windows CI jobs once after a runner start crash.
+- [`6cfed0b`](https://github.com/cs1302uga/cs1302-tracer/commit/6cfed0b280320bc4793f297872d5e3af66506b1a) Link #110 and #111 in the Unreleased changelog.
 - [`8d30c7f`](https://github.com/cs1302uga/cs1302-tracer/commit/8d30c7f085c28de0b85171f47479c3943acd6c0c) Report entry-file syntax errors as javac reports them.
 - [`b2e16d6`](https://github.com/cs1302uga/cs1302-tracer/commit/b2e16d6dbc1580fd31071b8b1850c0dec3c0b151) Report an unreadable `--stdin-file` without a stack trace.
 - [`c222d73`](https://github.com/cs1302uga/cs1302-tracer/commit/c222d73f1226e7aac3f0cc54477fe79ea8294405) Replace a reused batch guest once its debugger has issued 5,000 object IDs.

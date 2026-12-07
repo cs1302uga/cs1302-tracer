@@ -58,6 +58,11 @@ index = state['counts'].get(key, 0)
 state['counts'][key] = index + 1
 json.dump(state, open(path, 'w'))
 response = responses[min(index, len(responses) - 1)]
+if '\x1b' in response.get('stdout', '') and '--allow-escape-sequences' not in args:
+    # Real gh refuses to print a response with terminal escape sequences without this flag.
+    sys.stderr.write('the response contains terminal escape sequences; '
+                     'pass --allow-escape-sequences to output it anyway\n')
+    sys.exit(1)
 sys.stdout.write(response.get('stdout', ''))
 sys.stderr.write(response.get('stderr', ''))
 sys.exit(response.get('code', 0))
@@ -302,7 +307,8 @@ class CommandLineTests(unittest.TestCase):
             JOBS: [{"stdout": json.dumps({"total_count": len(case["jobs"]), "jobs": case["jobs"]})}],
             LISTING: [{"stdout": ""}],
             POST: [{"stdout": ""}],
-            LOG: [{"stdout": case["logs"][str(WINDOWS_ID)]}],
+            # Job logs carry ANSI colour codes, as GitHub's step headers do.
+            LOG: [{"stdout": "\x1b[36;1m" + case["logs"][str(WINDOWS_ID)]}],
             "workflow run": [{"stdout": ""}],
         }
         self.state.write_text(json.dumps({"responses": responses | (overrides or {}), "counts": {}}))

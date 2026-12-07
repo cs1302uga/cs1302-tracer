@@ -220,8 +220,11 @@ def execute(
     """Classify a run and, for ``rerun``, request and follow at most one rerun."""
     base = f"repos/{repo}/actions/runs/{run_id}"
     run = gh_json(base if command == "rerun" else f"{base}/attempts/1")
+    # Job logs contain ANSI colour codes, which gh refuses to print without this flag.
     decision = classify(
-        run, first_attempt_jobs(repo, run_id), lambda job: gh("api", f"repos/{repo}/actions/jobs/{job}/logs")
+        run,
+        first_attempt_jobs(repo, run_id),
+        lambda job: gh("api", "--allow-escape-sequences", f"repos/{repo}/actions/jobs/{job}/logs"),
     )
     verdict = "eligible for" if decision.rerun else "not eligible for"
     if command == "replay" or not decision.rerun:
