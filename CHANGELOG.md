@@ -525,8 +525,20 @@ None so far.
   runner. The child now writes a partial file and atomically renames it. Tests
   only; no Java API, CLI, or output changes.
 
+- **Runner contract and coverage documentation**
+  ([#115](https://github.com/cs1302uga/cs1302-tracer/issues/115)): the runner
+  contract and the trust-model explanation now say that the JDK's default
+  launching connector selects the debugger transport: loopback TCP on Linux and
+  shared memory (`dt_shmem`) on Windows. The contract's loopback rules apply to
+  Linux, and it does not cover the Windows transport. The development guide now
+  distinguishes the default build's JaCoCo check, which covers two packages, from
+  the bundle-wide 100% line and branch gate in the `pre-commit-coverage` profile.
+  Documentation only; no Java API, CLI, or output changes.
+
 ### Commits
 
+- [`5f88766`](https://github.com/cs1302uga/cs1302-tracer/commit/5f88766dba4f6c37db71b720dc7f9516b522496f) Correct Windows JDI transport and JaCoCo scope in docs.
+- [`a52ee02`](https://github.com/cs1302uga/cs1302-tracer/commit/a52ee02323212e46c14f4691a9181edbc8701cc5) Let the Windows rerun workflow read job logs.
 - [`5350520`](https://github.com/cs1302uga/cs1302-tracer/commit/5350520e711602b942f456793529be2dbdff0272) Rerun Windows CI jobs once after a runner start crash.
 - [`6cfed0b`](https://github.com/cs1302uga/cs1302-tracer/commit/6cfed0b280320bc4793f297872d5e3af66506b1a) Link #110 and #111 in the Unreleased changelog.
 - [`8d30c7f`](https://github.com/cs1302uga/cs1302-tracer/commit/8d30c7f085c28de0b85171f47479c3943acd6c0c) Report entry-file syntax errors as javac reports them.
