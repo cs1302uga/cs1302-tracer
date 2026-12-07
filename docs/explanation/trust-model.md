@@ -56,13 +56,16 @@ its `java.home`, so the Java API needs
 select headless AWT mode and the guest class path. When needed, they also select a
 dependency class loader and preview features. None of them restricts the guest.
 
-The tracer does not choose the debugger connection's transport. The connector
-does. For Linux, the runner contract documents it as loopback TCP: while launching
-each guest, the tracer listens on `127.0.0.1` at an ephemeral port, and the guest
+The tracer does not choose the debugger connection's transport. The JDK's default
+launching connector does. On Linux, that is loopback TCP: while launching each
+guest, the tracer listens on `127.0.0.1` at an ephemeral port, and the guest
 connects to `localhost`. The listener is local but not private. Any process that
 shares the loopback interface can connect while a guest launches. For that reason
 the runner contract gives each job its own network namespace
 ([backend responsibilities](../RUNNER_CONTRACT.md#backend-responsibilities)).
+On Windows, the default is shared memory (`dt_shmem`), which opens no network
+listener. The runner contract does not cover it, so a Windows backend needs its
+own analysis of which processes can attach.
 
 ## Untrusted source reaches the calling process first
 
