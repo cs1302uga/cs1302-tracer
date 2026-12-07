@@ -100,7 +100,7 @@ JDI debugger, guest JVMs, or other dependencies. Normal JVM execution is unchang
 
 ### JaCoCo Coverage Requirement
 
-The **JaCoCo** check enforces **100% line coverage** and **100% branch coverage** for the configured `cs1302.tracer.internal.model` and `cs1302.tracer.internal.serialize` packages. It does not enforce that threshold across the tracing engine or all production packages. New lifecycle tests exercise real subprocesses with outer deadlines and cleanup; coverage percentage alone is not the release gate.
+The default build's **JaCoCo** `check` execution enforces **100% line coverage** and **100% branch coverage** only for the `cs1302.tracer.internal.model` and `cs1302.tracer.internal.serialize` packages. It does not cover the tracing engine or other production packages. The `pre-commit-coverage` profile adds a bundle-wide check of 100% line and branch coverage for all production classes, and CI runs that profile on every Java job (see [required CI regression gates](#required-ci-regression-gates)). New lifecycle tests exercise real subprocesses with outer deadlines and cleanup; coverage percentage alone is not the release gate.
 
 ### Required CI regression gates
 

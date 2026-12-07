@@ -39,12 +39,16 @@ Both a disposable container/VM backend and direct Linux execution must provide:
 5. Filesystem and network restrictions appropriate to student code, including
    restrictions on communication with the host, other jobs, and control services.
    Permit necessary intra-job JDI transport without exposing debugger endpoints
-   outside the containment unit. JDI uses a loopback TCP connection: while
-   launching each guest, Tracer listens on `127.0.0.1` at an ephemeral port and
-   the guest JVM connects to `localhost` on that port. The job's network
-   namespace needs loopback up and `localhost` resolving to `127.0.0.1`. Give
-   each job its own network namespace, because any process that shares the
-   loopback interface can connect to the listener while a guest launches.
+   outside the containment unit. Tracer does not select the transport; the JDK's
+   default launching connector does. On Linux, that connector uses a loopback TCP
+   connection: while launching each guest, Tracer listens on `127.0.0.1` at an
+   ephemeral port and the guest JVM connects to `localhost` on that port. The
+   job's network namespace needs loopback up and `localhost` resolving to
+   `127.0.0.1`. Give each job its own network namespace, because any process
+   that shares the loopback interface can connect to the listener while a guest
+   launches. On Windows, the same connector uses shared memory (`dt_shmem`)
+   instead. This contract does not cover that transport; a Windows backend must
+   analyze which processes can attach to it before hosting submissions.
 6. Reliable termination of the entire containment unit on timeout, cancellation,
    crash, disconnect, or service shutdown, followed by workspace/artifact cleanup.
    Killing only the tracer PID can leave its guest JVM running after reparenting.
