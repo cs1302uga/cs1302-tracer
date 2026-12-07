@@ -110,6 +110,7 @@ class CliEnvironmentTest {
                 .hasMessageContaining("exit 7");
         assertThatThrownBy(() -> CliEnvironment.probe(List.of(root.resolve("missing").toString()), Duration.ofSeconds(5)))
                 .isInstanceOf(IOException.class);
+        // A probe still running at its deadline is stopped together with its descendants.
         Path pid = root.resolve("child.pid");
         executable("tool", "sleep 30 &\necho $! > '" + pid + "'\nwait");
         assertThatThrownBy(() -> CliEnvironment.probe(List.of(tool.toString()), Duration.ofMillis(200)))
@@ -119,6 +120,87 @@ class CliEnvironmentTest {
             Thread.sleep(10);
         }
         assertThat(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false)).isFalse();
+    }
+
+    /** A probe whose liveness, descendants, and termination calls the test controls and records. */
+    private static final class FakeProbe extends Process {
+        private final boolean alive;
+        private final List<ProcessHandle> descendants;
+        private final List<String> calls = new ArrayList<>();
+
+        FakeProbe(boolean alive, List<ProcessHandle> descendants) {
+            this.alive = alive;
+            this.descendants = descendants;
+        }
+
+        @Override public boolean isAlive() {
+            return alive;
+        }
+
+        @Override public java.util.stream.Stream<ProcessHandle> descendants() {
+            if (descendants == null) {
+                throw new AssertionError("an exited probe's descendants must not be enumerated");
+            }
+            calls.add("descendants");
+            return descendants.stream();
+        }
+
+        @Override public Process destroyForcibly() {
+            calls.add("destroyForcibly");
+            return this;
+        }
+
+        @Override public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) {
+            calls.add("waitFor " + unit.toMillis(timeout));
+            return true;
+        }
+
+        @Override public OutputStream getOutputStream() {
+            return OutputStream.nullOutputStream();
+        }
+
+        @Override public InputStream getInputStream() {
+            return InputStream.nullInputStream();
+        }
+
+        @Override public InputStream getErrorStream() {
+            return InputStream.nullInputStream();
+        }
+
+        @Override public int waitFor() {
+            throw new AssertionError("release must not wait without a limit");
+        }
+
+        @Override public int exitValue() {
+            return -1073741502;
+        }
+
+        @Override public void destroy() {
+            throw new AssertionError("release must not request normal termination");
+        }
+    }
+
+    @Test
+    void releaseLeavesAnExitedProbeAndItsDescendantsAlone() throws Exception {
+        // A probe that exited, here with Windows status 0xC0000142, is not killed and its tree is not searched.
+        FakeProbe exited = new FakeProbe(false, null);
+        CliEnvironment.release(exited);
+        assertThat(exited.calls).isEmpty();
+    }
+
+    @Test
+    void releaseStopsALiveProbeAndItsDescendants() throws Exception {
+        List<String> killed = new ArrayList<>();
+        ProcessHandle descendant = (ProcessHandle) java.lang.reflect.Proxy.newProxyInstance(
+                ProcessHandle.class.getClassLoader(), new Class<?>[] {ProcessHandle.class}, (proxy, method, args) -> {
+                    assertThat(method.getName()).isEqualTo("destroyForcibly");
+                    killed.add("descendant");
+                    return true;
+                });
+        FakeProbe running = new FakeProbe(true, List.of(descendant));
+        CliEnvironment.release(running);
+        assertThat(killed).containsExactly("descendant");
+        assertThat(running.calls).containsExactly("descendants", "destroyForcibly", "waitFor 1000");
     }
 
     @Test

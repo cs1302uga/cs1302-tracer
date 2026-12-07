@@ -261,6 +261,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
+      # Let each Java version finish, so a runner-start crash (#84) on one VM
+      # does not cancel the other.
+      fail-fast: false
       matrix:
         java: [ '21', '25' ]
     steps:
@@ -311,6 +314,22 @@ jobs:
       - name: Verify Windows launcher distribution
         shell: pwsh
         run: |
+          # Keep the exit status in the log. After -1073741502 (0xC0000142), also record
+          # whether a trivial process starts 1, 5 and 15 seconds later (#84).
+          function Assert-ExitSuccess([string] $Invocation) {
+            $status = $LASTEXITCODE
+            if ($status -eq 0) { return }
+            if ($status -eq -1073741502) {
+              $elapsed = 0
+              foreach ($offset in 1, 5, 15) {
+                Start-Sleep -Seconds ($offset - $elapsed)
+                $elapsed = $offset
+                try { & cmd /d /c exit 0; $probe = $LASTEXITCODE } catch { $probe = $_.Exception.Message }
+                Write-Output "Start probe +$offset s: cmd /d /c exit 0 returned $probe"
+              }
+            }
+            throw "$Invocation failed (exit $status)"
+          }
           Remove-Item Env:CODE_TRACER_JAR_DIR -ErrorAction SilentlyContinue
           $smokeRoot = Join-Path $env:RUNNER_TEMP 'launcher smoke'
           New-Item -ItemType Directory -Path $smokeRoot -Force | Out-Null
@@ -326,9 +345,9 @@ jobs:
           }
           foreach ($extension in @('ps1', 'cmd')) {
             & "./target/code-tracer.$extension" --version
-            if ($LASTEXITCODE -ne 0) { throw 'Version invocation failed' }
+            Assert-ExitSuccess 'Version invocation'
             & "./target/code-tracer.$extension" --help
-            if ($LASTEXITCODE -ne 0) { throw 'Help invocation failed' }
+            Assert-ExitSuccess 'Help invocation'
           }
           Push-Location $smokeRoot
           try {
@@ -336,7 +355,7 @@ jobs:
               Set-Content Main.java -Encoding utf8
             foreach ($extension in @('ps1', 'cmd')) {
               & "$installed/code-tracer.$extension" trace -i Main.java -a -f modern > "trace-$extension.json"
-              if ($LASTEXITCODE -ne 0) { throw 'Trace invocation failed' }
+              Assert-ExitSuccess 'Trace invocation'
               $trace = Get-Content "trace-$extension.json" -Raw | ConvertFrom-Json
               if (-not $trace.steps.Count) { throw 'Trace contains no steps' }
             }
@@ -346,7 +365,7 @@ jobs:
               foreach ($directory in @('./separate jars/', (Join-Path $smokeRoot 'separate jars'))) {
                 $env:CODE_TRACER_JAR_DIR = $directory
                 & "$installed/code-tracer.$extension" trace -i Main.java -a -f modern > "override-$extension.json"
-                if ($LASTEXITCODE -ne 0) { throw 'Separate JAR invocation failed' }
+                Assert-ExitSuccess 'Separate JAR invocation'
                 $trace = Get-Content "override-$extension.json" -Raw | ConvertFrom-Json
                 if (-not $trace.steps.Count) { throw 'Separate JAR trace contains no steps' }
               }

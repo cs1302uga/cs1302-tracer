@@ -183,7 +183,10 @@ duplicated required CI jobs do not count as successful release evidence.
 Evidence must cover every required job in the latest run attempt. If a partial
 rerun exposes only the retried jobs, choose **Re-run all jobs** for that workflow
 run, wait for all required jobs to pass, then retry `publish`. The tool does not
-combine incomplete evidence from separate attempts.
+combine incomplete evidence from separate attempts. The automatic Windows runner
+rerun ([development guide](development.md#required-ci-regression-gates)) never
+reruns `release/**` branch or tag runs, so this guidance applies to every run the
+release depends on.
 
 Do not squash, rebase, amend, or force-push the generated release history. The tool
 stops if `main` advances without containing the prepared next-development commit,
@@ -208,7 +211,8 @@ including the generated release commit, in a follow-up change.
 
 The Deploy documentation workflow runs after successful push runs of CI / Release
 on `main` and release tags, excluding preparation branches, or through **Run
-workflow** on `main`. It checks out the
+workflow** on `main`. The Windows runner rerun workflow also dispatches it on
+`main` after an automatic rerun of a `main` push succeeds. It checks out the
 latest `main`, verifies docs again, builds the complete site, uploads a Pages
 artifact, and deploys using the `github-pages` environment. The workflow is
 serialized with cancellation disabled. Every run rebuilds the latest state so a
