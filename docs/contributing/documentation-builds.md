@@ -193,7 +193,8 @@ for main, preserving the existing matrix and full software-release validation.
 PR workflows have read-only repository permissions.
 
 The deployment workflow explicitly handles successful `CI / Release`
-`workflow_run` events and manual main dispatches. It rebuilds all current-main
+`workflow_run` events and main dispatches, made manually or by the Windows runner
+rerun workflow after a successful automatic rerun. It rebuilds all current-main
 channels on every retry and selects fresh published releases. Immediately before
 `deploy-pages`, a fresh main checkout and release query must match the built
 manifest's source digest, builder commit and release identities; stale artifacts

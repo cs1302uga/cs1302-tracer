@@ -58,7 +58,8 @@ their declared dependencies.
 | `release_validate.py` | Runs the serial local release gate around Maven's strict Java and documentation profiles; retains stale coverage as audit evidence. |
 | `central_publish.py` | Validates schema-specific signed inventories, freezes combined library/launcher bundles, resumes publication, and checks public bytes plus POM-free launcher execution. |
 | `release_evidence.py` | Verifies exact push-run matrix results and published JAR/archive/documentation provenance without publishing or waiting. |
-| `tests/` | Behavioral tests for release selection and preparation, build CLI, executable documentation, rendered links, HTTP checks, preview serving, and rehearsal. |
+| `windows_rerun.py` | Classifies a failed CI run's first attempt for the Windows runner-start crash (#84); `rerun` requests one rerun of failed jobs, `replay` only reports. Run by the Windows runner rerun workflow; see the [development guide](../docs/contributing/development.md#required-ci-regression-gates). |
+| `tests/` | Behavioral tests for release selection and preparation, build CLI, executable documentation, rendered links, HTTP checks, preview serving, rehearsal, and CI rerun classification. |
 
 ## Required Python checks
 

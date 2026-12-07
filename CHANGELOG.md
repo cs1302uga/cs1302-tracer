@@ -116,6 +116,21 @@ None so far.
   messages, exit statuses, and output are unchanged; Java API callers do not run
   the preflight.
 
+- **Windows CI reruns crashed runners once**
+  ([#84](https://github.com/cs1302uga/cs1302-tracer/issues/84)): a new Windows
+  runner rerun workflow reruns a failed CI run's failed jobs once when every
+  failure matches a Windows runner that can no longer start processes: both the
+  `checkout` and `setup-java` post steps failed, at most one Windows test step
+  failed, and the log contains exit status `-1073741502` (`0xC0000142`). It covers
+  first attempts of pull requests from this repository and pushes to `main`, never
+  tags or `release/**` branches, stops at 8 bot reruns in 7 days, and reports each
+  decision in its step summary. After a successful rerun of a `main` push it
+  dispatches the documentation deployment. The Windows matrix no longer fails fast,
+  and the launcher verification step reports each failing exit status and, after
+  this crash, whether a trivial process starts 1, 5, and 15 seconds later.
+  `Regression gates` still requires every job to succeed in the latest attempt.
+  CI only; no Java API, CLI, or output changes.
+
 - **Launcher build downloads:** the Maven launcher build and the release workflow's
   launcher bundle step read artifacts the root build already resolved from the
   main local repository, read-only, instead of downloading them again from Maven

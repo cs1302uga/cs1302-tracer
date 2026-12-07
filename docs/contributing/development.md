@@ -116,6 +116,45 @@ empty, or unexpected results fail the aggregate. Its checker lives in
 `.github/scripts/check-regression-gates.sh` and has subprocess tests under
 `scripts/tests/`.
 
+Windows runners occasionally lose the ability to start processes: every later
+start in the job exits with `-1073741502` (`0xC0000142`), while a fresh VM passes
+([#84](https://github.com/cs1302uga/cs1302-tracer/issues/84)). The Windows matrix
+therefore does not fail fast, and the **Windows runner rerun** workflow
+(`.github/workflows/windows-runner-rerun.yml`) reruns a CI run's failed jobs once
+when all of the following hold:
+
+- the run is the first attempt of `CI / Release`, it failed, and it is either a
+  pull request from a branch of this repository or a push to `main`; tags,
+  `release/**` branches and forks are never rerun;
+- every first-attempt job succeeded or was skipped, except `Regression gates` and
+  failed Windows jobs; a Windows job cancelled by fail-fast in an older run is
+  tolerated, and any other failed, cancelled or timed-out job prevents the rerun;
+- each failed Windows job has both the `actions/checkout` and `actions/setup-java`
+  post steps failed, at most one other failed step among
+  `Test Maven launcher without a caller POM`, `Analyze Windows launchers and test
+  documented JDK selection` and `Verify Windows launcher distribution`, and a log
+  containing `-1073741502` or `0xC0000142` as a whole number or word;
+- the run is still attempt 1 when the workflow checks again just before the request,
+  and fewer than 8 runs from the last seven days have a later attempt started by
+  `github-actions[bot]`.
+
+At the cap, the workflow fails with an error instead of rerunning. GitHub refusing
+the request (HTTP 403 or 409) is reported as a skip; any other API or data error
+fails the workflow without a rerun. After rerunning a `main` push, the workflow
+waits up to 40 minutes for attempt 2 and dispatches **Deploy documentation** on
+`main` if it succeeds. Each decision and its per-job reasons appear as an
+annotation and in the step summary of the workflow run. The workflow runs
+`scripts/windows_rerun.py` from `main`, never the triggering revision. To check how
+a run would be classified, choose **Run workflow** with its `run_id`; a manual run
+only reports the classification of the first attempt and never reruns.
+
+A rerun does not weaken the gate: `Regression gates` still requires every group to
+succeed in the latest attempt, and branch protection reads that result.
+The `Verify Windows launcher distribution` step includes each launcher's exit
+status in its failure message. After `-1073741502`, it first prints whether
+`cmd /d /c exit 0` starts 1, 5 and 15 seconds later, so the logs show whether
+the condition ever clears within a job; the step still fails.
+
 Configure the active GitHub ruleset for `main` to require both `Regression gates`
 and `Documentation` from GitHub Actions, with an up-to-date branch required.
 The workflow defines the checks; the ruleset makes their success a merge
