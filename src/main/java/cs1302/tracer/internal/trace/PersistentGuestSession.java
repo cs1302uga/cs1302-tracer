@@ -51,6 +51,11 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>A single persistent session executes multiple tracing jobs sequentially by resetting state on the resident
  * {@link GuestHarness} between runs, eliminating repeated JVM startup and JDWP handshake overhead.</p>
+ *
+ * <p>The harness's reset does not cover everything a job can leave on the guest. After each job the session also
+ * reads whether the job left work that could still run code during a later job, such as a live thread or an object
+ * awaiting finalization, and reports it through {@link #hasLeftoverWork()} (issue #107). The session owns only that
+ * reading; deciding to replace the guest stays with the batch worker.</p>
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
 public final class PersistentGuestSession implements AutoCloseable {
@@ -75,6 +80,13 @@ public final class PersistentGuestSession implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile boolean alive;
     private int completedJobCount;
+    /**
+     * Reads leftover work. Unverified until {@link #attach} takes the baseline, so a session built without it never
+     * reads its VM for this.
+     */
+    private LeftoverWorkProbe leftoverProbe = LeftoverWorkProbe.UNVERIFIED;
+    /** Reading at the most recent completed sentinel this session reached alive. */
+    private LeftoverWork leftoverWork = LeftoverWork.NONE;
 
     /**
      * Testing hook to simulate unexpected failures during cleanupJobRun.
@@ -155,6 +167,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                     locs[1]);
 
             session.waitForReadyBreakpoint(deadline);
+            session.leftoverProbe = LeftoverWorkProbe.baseline(vm);
             return session;
         } catch (Throwable t) {
             cleanupLaunchFailure(vm, vmOut, vmErr);
@@ -268,6 +281,28 @@ public final class PersistentGuestSession implements AutoCloseable {
     public int completedJobCount() {
         return completedJobCount;
     } // completedJobCount
+
+    /**
+     * Whether the most recent job left work on this guest that could still run code during a later job: a live
+     * thread that was not alive when the guest first parked, an object awaiting finalization, or a finalizer in
+     * progress. A guest that could not be read also reports {@code true}. The reading is taken while the guest is
+     * suspended at the job's completed sentinel; it runs no guest code. The batch worker owns the decision to
+     * replace the guest.
+     *
+     * @return True if another job should not run on this guest.
+     */
+    public boolean hasLeftoverWork() {
+        return leftoverWork != LeftoverWork.NONE;
+    } // hasLeftoverWork
+
+    /**
+     * Returns the reading behind {@link #hasLeftoverWork()}.
+     *
+     * @return The most recent reading, or {@link LeftoverWork#NONE} before the first job.
+     */
+    LeftoverWork leftoverWork() {
+        return leftoverWork;
+    } // leftoverWork
 
     /**
      * Returns the newest object ID the guest's debugger agent has issued, as an upper bound on its object table.
@@ -592,6 +627,10 @@ public final class PersistentGuestSession implements AutoCloseable {
     /**
      * Cleans up event requests, output drainers, and checks harness termination after job run.
      *
+     * <p>If the guest is still alive, this also takes the job's leftover-work reading (see
+     * {@link #hasLeftoverWork()}) before it resumes the guest, while every guest thread is still suspended at the
+     * completed sentinel and after the job's output is final. The reading never fails the job or ends the guest.</p>
+     *
      * @param currentSession Active trace session.
      * @param output Per-job output owner.
      * @param jobRequests List of event requests to tear down.
@@ -622,6 +661,7 @@ public final class PersistentGuestSession implements AutoCloseable {
             // ignore inspection error
         } // try
         if (isAlive()) {
+            leftoverWork = leftoverProbe.inspect();
             vm.resume();
             waitForReadyBreakpoint();
         } // if

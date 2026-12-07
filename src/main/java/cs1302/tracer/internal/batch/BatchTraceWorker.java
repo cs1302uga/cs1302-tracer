@@ -24,7 +24,8 @@ import java.util.concurrent.Callable;
  * a dedicated guest for multithread jobs.
  *
  * <p>A reusable guest is replaced before the next single-stack job when it has completed
- * {@code maxJobsPerWorker} jobs, when it is no longer alive, or when its debugger agent has issued
+ * {@code maxJobsPerWorker} jobs, when it is no longer alive, when its last job left work behind
+ * ({@link PersistentGuestSession#hasLeftoverWork()}), or when its debugger agent has issued
  * {@link #OBJECT_ID_LIMIT} object IDs. Replacement happens before the job's trace session starts, so it is not
  * charged to the job's elapsed time or deadline.</p>
  */
@@ -98,7 +99,8 @@ public final class BatchTraceWorker implements AutoCloseable {
      * Ensures an active, healthy persistent guest session.
      *
      * <p>The object-ID probe runs last, only for a guest that is otherwise reusable. It runs between jobs, with the
-     * guest parked at its ready sentinel, and a probe failure replaces the guest like any other health failure.</p>
+     * guest parked at its ready sentinel, and a probe failure replaces the guest like any other health failure.
+     * Leftover work is checked before the object-ID probe, so a guest being replaced for it is not probed.</p>
      *
      * @throws Exception If spawning the guest JVM fails.
      */
@@ -106,7 +108,7 @@ public final class BatchTraceWorker implements AutoCloseable {
         boolean healthy = false;
         try {
             healthy = session != null && session.isAlive() && session.completedJobCount() < maxJobsPerWorker
-                    && session.objectIdWatermark() < objectIdLimit;
+                    && !session.hasLeftoverWork() && session.objectIdWatermark() < objectIdLimit;
         } catch (Throwable t) {
             healthy = false;
         } // try

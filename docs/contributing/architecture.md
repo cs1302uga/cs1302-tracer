@@ -79,8 +79,17 @@ and guest, independent `Tracer` calls may run concurrently; see
 worker scheduling, correlation, and response ordering. Each `BatchTraceWorker`
 executes jobs sequentially and owns guest reuse/recycling. Before each single-stack
 job, `ensureSession` replaces the reusable guest when it is dead, has completed
-`maxJobsPerWorker` jobs, or has an object-ID watermark at or above
-`OBJECT_ID_LIMIT` (5,000). The watermark is the ID of one string the
+`maxJobsPerWorker` jobs, has leftover work from the previous job
+(`hasLeftoverWork()`), or has an object-ID watermark at or above
+`OBJECT_ID_LIMIT` (5,000). Leftover work is read by `LeftoverWorkProbe` while
+every guest thread is suspended at the job's completed sentinel, without running
+guest code or creating guest objects: it compares live threads against the
+baseline taken at the guest's first ready sentinel and checks
+`java.lang.ref.Finalizer`'s unfinalized list and active stack frames, failing
+closed (`UNKNOWN`) when the guest cannot be read or lacks that structure
+([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)). Leftover work
+is checked before the object-ID watermark, so a guest being replaced for it is
+not probed. The watermark is the ID of one string the
 `PersistentGuestSession` creates over JDWP while the guest is parked at its ready
 sentinel; it is read last, only for a guest that is otherwise reusable, and a
 failed read replaces the guest. The guest's JDWP agent assigns object IDs in
