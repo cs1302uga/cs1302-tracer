@@ -25,13 +25,13 @@ jobs:
   rerun:
     name: Rerun crashed Windows runners
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'failure' &&
-       github.event.workflow_run.run_attempt == 1 &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
-       !startsWith(github.event.workflow_run.head_branch, 'release/') &&
-       (github.event.workflow_run.event == 'pull_request' ||
-        (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')))
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !startsWith(github.event.workflow_run.head_branch, 'release/') &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     # A main push waits up to 40 minutes for attempt 2 before deploying documentation.
     timeout-minutes: 50
@@ -39,7 +39,7 @@ jobs:
       actions: write
       contents: read
     concurrency:
-      group: windows-rerun-${{ github.event.workflow_run.id || inputs.run_id }}
+      group: windows-rerun-${{ github.event.workflow_run.id }}
       cancel-in-progress: false
     steps:
       # Run main's classifier. Never check out or execute the triggering revision.
@@ -50,14 +50,29 @@ jobs:
       - name: Install locked managed Python tooling
         run: ./scripts/uv sync --locked
       - name: Rerun failed jobs after a Windows runner start crash
-        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: ./scripts/uv run --locked python scripts/windows_rerun.py rerun --repo "$REPOSITORY" --run "$RUN_ID"
+
+  replay:
+    name: Replay a Windows runner classification
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Replay only reads runs, jobs and logs.
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Install locked managed Python tooling
+        run: ./scripts/uv sync --locked
       - name: Replay the classification without rerunning
-        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

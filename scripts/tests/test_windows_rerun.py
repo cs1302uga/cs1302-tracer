@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest import mock
@@ -85,6 +85,20 @@ def bootstrap_failure(case: Case) -> None:
     steps[0] = {"name": "Bootstrap wrapper and package", "conclusion": "failure"}
 
 
+def cancel_after(seconds: float | None) -> Callable[[Case], None]:
+    """Move the cancelled Windows sibling's completion relative to the fingerprinted failure."""
+
+    def mutate(case: Case) -> None:
+        sibling = next(job for job in case["jobs"] if job["conclusion"] == "cancelled")
+        if seconds is None:
+            del sibling["completed_at"]
+            return
+        failed = datetime.fromisoformat(windows(case)["completed_at"])
+        sibling["completed_at"] = (failed + timedelta(seconds=seconds)).isoformat()
+
+    return mutate
+
+
 def gates_only(case: Case) -> None:
     """Leave only the aggregate gate failed."""
     windows(case).update(conclusion="success", steps=[])
@@ -131,6 +145,23 @@ VARIANTS: list[tuple[str, bool, str, Callable[[Case], None]]] = [
         lambda c: conclude(c, "Regression gates", "cancelled"),
     ),
     ("timed-out Windows job", False, "timed_out vetoes", lambda c: windows(c).update(conclusion="timed_out")),
+    ("sibling cancelled at the window's end", True, "cancelled by fail-fast within 30 s", cancel_after(30)),
+    ("sibling stopped at its timeout", False, "cancelled, but not within 30 s", cancel_after(15 * 60)),
+    ("sibling cancelled after 31 s", False, "cancelled, but not within 30 s", cancel_after(31)),
+    ("sibling cancelled before the failure", False, "cancelled, but not within 30 s", cancel_after(-1)),
+    ("sibling without a completion time", False, "cancelled, but not within 30 s", cancel_after(None)),
+    (
+        "failure without a completion time",
+        False,
+        "cancelled, but not within 30 s",
+        lambda c: windows(c).pop("completed_at"),
+    ),
+    (
+        "Windows sibling cancelled without a fingerprinted failure",
+        False,
+        "Windows packaging and launchers (Java 25) (cancelled): cancelled, but not within 30 s",
+        without_setup_java,
+    ),
     ("only one post step failed", False, "did not both fail", without_setup_java),
     (
         "two failed steps",
@@ -218,6 +249,12 @@ class WorkflowDriftTests(unittest.TestCase):
         self.assertRegex(block, r"(?m)^    strategy:\n(?:      #.*\n)*      fail-fast: false$")
         uses = re.findall(r"^      - uses: (\S+@)", block, re.M)
         self.assertEqual(["Post Run " + action for action in uses[:2]], list(windows_rerun.POST_STEPS))
+        # A name on either step would rename its post step to "Post <name>".
+        for action in ("checkout", "setup-java"):
+            with self.subTest(action):
+                step = re.search(rf"^      - uses: actions/{action}@.*\n(?:(?!      - ).*\n)*", block, re.M)
+                assert step is not None
+                self.assertNotRegex(step[0], r"(?m)^        name:")
         steps = set(re.findall(r"^      - name: (.+)$", block, re.M))
         self.assertLessEqual(windows_rerun.TEST_STEPS, steps)
         self.assertIn("-1073741502", block)
@@ -230,6 +267,10 @@ class WorkflowDriftTests(unittest.TestCase):
         self.assertRegex(text, r"ref: main\n\s+persist-credentials: false")
         self.assertIn("scripts/windows_rerun.py rerun", text)
         self.assertIn("scripts/windows_rerun.py replay", text)
+        replay = re.search(r"^  replay:\n(.*)", text, re.M | re.S)
+        assert replay is not None
+        self.assertIn("    permissions:\n      actions: read\n", replay[1])
+        self.assertNotIn("actions: write", replay[1])
 
 
 class CommandLineTests(unittest.TestCase):
@@ -370,7 +411,12 @@ class CommandLineTests(unittest.TestCase):
     def test_weekly_cap(self) -> None:
         """Count only bot-started later attempts and stop loudly at the cap."""
         bot = {"run_attempt": 2, "triggering_actor": {"login": "github-actions[bot]"}}
-        others = [dict(bot, run_attempt=1), dict(bot, triggering_actor={"login": "maintainer"})]
+        others = [
+            dict(bot, run_attempt=1),
+            dict(bot, triggering_actor={"login": "maintainer"}),
+            dict(bot, triggering_actor=None),
+            {"run_attempt": 3},
+        ]
         for count, code in ((7, 0), (8, 1)):
             with self.subTest(count=count):
                 listing = "\n".join(json.dumps(run) for run in [bot] * count + others) + "\n\n"
@@ -382,12 +428,16 @@ class CommandLineTests(unittest.TestCase):
                     self.assertIn("::error title=Windows runner rerun::", result.stdout)
                     self.assertIn("8 bot reruns in 7 days reached the cap of 8", result.stdout)
 
-    def follow(self, attempts: list[dict[str, Any]], *, summary: bool = True) -> tuple[int, list[float]]:
-        """Rerun a main push in process with a fake clock, serving the given later attempts."""
+    def follow(
+        self, attempts: list[dict[str, Any]], *, summary: bool = True, error: bool = False
+    ) -> tuple[int, list[float]]:
+        """Rerun a main push in process with a fake clock, serving later attempts and then any error."""
         case = copy.deepcopy(BASE)
         case["run"].update(event="push", head_branch="main")
         first = {"stdout": json.dumps(case["run"])}
-        self.serve(case, {RUN: [first, first, *({"stdout": json.dumps(dict(case["run"], **a))} for a in attempts)]})
+        later = [{"stdout": json.dumps(dict(case["run"], **a))} for a in attempts]
+        failure = [{"stderr": "gh: Bad gateway (HTTP 502)\n", "code": 1}] if error else []
+        self.serve(case, {RUN: [first, first, *later, *failure]})
         now = [0.0]
         slept: list[float] = []
 
@@ -426,6 +476,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual((code, slept), (0, []))
         self.assertFalse(any(call[0] == "workflow" for call in self.calls()))
         self.assertFalse(self.summary.exists())
+
+    def test_follow_error_says_rerun_was_requested(self) -> None:
+        """Report an API error after the request as a follow failure, not a refused rerun."""
+        code, slept = self.follow([{"run_attempt": 2, "status": "in_progress", "conclusion": None}], error=True)
+        self.assertEqual((code, slept), (1, [30.0]))
+        summary = self.summary.read_text()
+        self.assertIn("Requested the rerun, but following attempt 2 failed: gh: Bad gateway (HTTP 502).", summary)
+        self.assertIn("If attempt 2 succeeds, dispatch docs-deploy.yml on main.", summary)
+        self.assertFalse(any(call[0] == "workflow" for call in self.calls()))
 
     def test_follow_timeout(self) -> None:
         """Fail visibly when attempt 2 has not finished after forty minutes."""

@@ -109,7 +109,8 @@ None so far.
   Windows starts for the probe. Whether that contributed to the Windows CI start
   failures with status `-1073741502` (`0xC0000142`) is not established. No
   in-process retry was added for that status: in every affected CI job, every
-  later process start also failed, while rerunning the job on a fresh VM passed.
+  later process start observed in the same job also failed, while rerunning the
+  job on a fresh VM passed; how long the condition lasts is not known.
   The launcher integration test follows the same cleanup rule and, after such a
   failure on Windows, prints process counts and whether a trivial JVM start
   succeeds 1, 5, and 15 seconds later; the test still fails. Probe limits, error

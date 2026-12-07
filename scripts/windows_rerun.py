@@ -40,6 +40,10 @@ BOT = "github-actions[bot]"
 WEEKLY_CAP = 8
 FOLLOW_INTERVAL = 30.0
 FOLLOW_LIMIT = 40 * 60.0
+# Before build.yml set fail-fast: false, GitHub cancelled a failed Windows job's matrix
+# sibling 4-9 s after the failure ended (all 13 census cases). A cancellation outside this
+# window, such as a job stopped at its timeout, is not fail-fast and vetoes a rerun.
+FAIL_FAST_WINDOW = timedelta(seconds=30)
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,9 @@ class GhError(RuntimeError):
         """Keep the reported HTTP status for callers that tolerate specific refusals."""
         super().__init__(message)
         self.status = status
+
+
+FAILURES = (GhError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError)
 
 
 def run_rejection(run: Record) -> str | None:
@@ -77,15 +84,19 @@ def run_rejection(run: Record) -> str | None:
     return f"{event} of {branch} is neither a pull request nor a push to main"
 
 
-def job_verdict(job: Record, log_for: Callable[[int], str]) -> tuple[bool, str]:
-    """Return whether an unsuccessful job permits a rerun, and why."""
-    name, conclusion = job["name"], job["conclusion"]
-    if name == GATES_JOB and conclusion == "failure":
-        return True, "aggregate of the other jobs"
-    if not name.startswith(WINDOWS_JOB) or conclusion not in ("failure", "cancelled"):
-        return False, f"{conclusion} vetoes a rerun"
-    if conclusion == "cancelled":
-        return True, "matrix sibling cancelled by fail-fast"
+def is_windows(job: Record, conclusion: str) -> bool:
+    """Report whether a job is a Windows matrix job with the given conclusion."""
+    return job["name"].startswith(WINDOWS_JOB) and job["conclusion"] == conclusion
+
+
+def completed_at(job: Record) -> datetime | None:
+    """Return when a job completed, or ``None`` when the job does not say."""
+    value = job.get("completed_at")
+    return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def fingerprint_verdict(job: Record, log_for: Callable[[int], str]) -> tuple[bool, str]:
+    """Return whether a failed Windows job carries the runner-start fingerprint, and why not."""
     failed = [step["name"] for step in job["steps"] if step["conclusion"] == "failure"]
     if not all(any(step.startswith(prefix) for step in failed) for prefix in POST_STEPS):
         return False, "the checkout and setup-java post steps did not both fail"
@@ -97,24 +108,39 @@ def job_verdict(job: Record, log_for: Callable[[int], str]) -> tuple[bool, str]:
     return True, "runner-start fingerprint matched"
 
 
+def cancelled_verdict(job: Record, matched: list[datetime]) -> tuple[bool, str]:
+    """Tolerate a cancelled Windows job only as fail-fast fallout of a fingerprinted sibling."""
+    end = completed_at(job)
+    if end is not None and any(timedelta(0) <= end - failed <= FAIL_FAST_WINDOW for failed in matched):
+        return True, "cancelled by fail-fast within 30 s after a fingerprinted sibling failed"
+    return False, "cancelled, but not within 30 s after a fingerprinted Windows failure"
+
+
 def classify(run: Record, jobs: list[Record], log_for: Callable[[int], str]) -> Decision:
     """Decide from a run and its first-attempt jobs; ``log_for`` is called only for candidates."""
     rejection = run_rejection(run)
     if rejection is not None:
         return Decision(False, (rejection,))
+    unsuccessful = [job for job in jobs if job["conclusion"] not in ("success", "skipped")]
+    fingerprints = [fingerprint_verdict(job, log_for) if is_windows(job, "failure") else None for job in unsuccessful]
+    matched = [job for job, verdict in zip(unsuccessful, fingerprints, strict=True) if verdict and verdict[0]]
+    ends = [end for end in map(completed_at, matched) if end is not None]
     reasons: list[str] = []
     allowed = True
-    matched = False
-    for job in jobs:
-        if job["conclusion"] in ("success", "skipped"):
-            continue
-        ok, reason = job_verdict(job, log_for)
+    for job, fingerprint in zip(unsuccessful, fingerprints, strict=True):
+        if fingerprint is not None:
+            ok, reason = fingerprint
+        elif job["name"] == GATES_JOB and job["conclusion"] == "failure":
+            ok, reason = True, "aggregate of the other jobs"
+        elif is_windows(job, "cancelled"):
+            ok, reason = cancelled_verdict(job, ends)
+        else:
+            ok, reason = False, f"{job['conclusion']} vetoes a rerun"
         reasons.append(f"{job['name']} ({job['conclusion']}): {reason}")
         allowed = allowed and ok
-        matched = matched or (ok and job["conclusion"] == "failure" and job["name"] != GATES_JOB)
     if not matched:
         reasons.append("no Windows job matched the runner-start fingerprint")
-    return Decision(allowed and matched, tuple(reasons))
+    return Decision(allowed and bool(matched), tuple(reasons))
 
 
 def gh(*arguments: str) -> str:
@@ -145,7 +171,10 @@ def first_attempt_jobs(repo: str, run_id: int) -> list[Record]:
 
 
 def bot_reruns(repo: str, now: datetime) -> int:
-    """Count CI runs created in the last seven days whose latest attempt the bot started."""
+    """Count CI runs created in the last seven days whose latest attempt the bot started.
+
+    A run without a reported triggering actor is not counted.
+    """
     since = quote(">=" + (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     output = gh(
         "api",
@@ -155,7 +184,7 @@ def bot_reruns(repo: str, now: datetime) -> int:
         ".workflow_runs[]",
     )
     runs = [cast("Record", json.loads(line)) for line in output.splitlines() if line.strip()]
-    return sum(1 for run in runs if run["run_attempt"] > 1 and run["triggering_actor"]["login"] == BOT)
+    return sum(1 for run in runs if run["run_attempt"] > 1 and (run.get("triggering_actor") or {}).get("login") == BOT)
 
 
 def follow(repo: str, run_id: int, clock: Callable[[], float], sleep: Callable[[float], None]) -> tuple[str, str]:
@@ -217,7 +246,14 @@ def execute(
     report("notice", f"Requested a rerun of run {run_id}'s failed jobs.", decision.reasons)
     if run["event"] != "push":
         return 0
-    level, message = follow(repo, run_id, clock, sleep)
+    try:
+        level, message = follow(repo, run_id, clock, sleep)
+    except FAILURES as error:
+        level = "error"
+        message = (
+            f"Requested the rerun, but following attempt 2 failed: {error}. "
+            "If attempt 2 succeeds, dispatch docs-deploy.yml on main."
+        )
     report(level, message)
     return 1 if level == "error" else 0
 
@@ -229,7 +265,10 @@ def main(
     sleep: Callable[[float], None] = time.sleep,
     now: datetime | None = None,
 ) -> int:
-    """Run the CLI; an API, transport or data error exits 1, and before the request it prevents a rerun."""
+    """Run the CLI; an API, transport or data error exits 1, and before the request it prevents a rerun.
+
+    An error while following attempt 2 is reported as such, because the rerun was already requested.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("rerun", "replay"))
     parser.add_argument("--repo", required=True, help="owner/name of the repository")
@@ -237,7 +276,7 @@ def main(
     args = parser.parse_args(argv)
     try:
         return execute(args.command, args.repo, args.run, clock, sleep, now or datetime.now(UTC))
-    except (GhError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except FAILURES as error:
         report("error", f"Windows rerun check for run {args.run} failed: {error}")
         return 1
 
