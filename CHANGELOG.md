@@ -487,7 +487,32 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
-- **Fork-safe CI Maven mirror:** `scripts/configure_maven.py`,
+- **Frame source observations and allocation-site keys**
+  ([#66](https://github.com/cs1302uga/cs1302-tracer/issues/66)): `SourceAnalysis`
+  now indexes frame-local method observations (`final` variable flags and local
+  lambda assignments) under the declaring type's binary name and erased binary
+  parameter names (recursively erasing chained type-variable bounds and
+  formatting varargs as arrays), matching JDI's `ReferenceType.name()` and
+  `Type.name()` lookups. `AstTypeResolver` likewise keys its source-derived
+  type, method-variable, and allocation-site maps by declaring binary name.
+  Both skip local types, anonymous classes, enum constant bodies, and types
+  nested inside them, so an anonymous class method such as `Runnable.run()` no
+  longer overwrites an enclosing type's same-named method key. Previously,
+  dotted nested names (such as `p.Main.Inner`) and generic or type-variable
+  parameter signatures (such as `java.util.List<java.lang.String>`) missed JDI
+  lookups, causing locals in nested-class methods and in methods with generic,
+  nested-type, varargs, or type-variable parameters to lose `final` flags,
+  reconstructed local lambda bodies, and allocation-site reified types. Applies
+  to CLI, Java API, and batch jobs on dedicated and reusable guests, single-stack
+  and multithread capture, both inspection policies, and both formats. The JSON
+  structure is unchanged; affected traces now recover the previously missing
+  `final` flags, local lambda bodies, and constructor `this` reified types. No
+  supported Java API or CLI changes; in the internal `SourceAnalysis` and
+  `AstTypeResolver` classes, map lookups require binary declaring names (and
+  erased binary parameter names for `SourceAnalysis.observations`).
+
+- **Fork-safe CI Maven mirror**
+  ([#130](https://github.com/cs1302uga/cs1302-tracer/issues/130)): `scripts/configure_maven.py`,
   `.github/actions/configure-maven/action.yml`, and the Maven-invoking CI
   workflows (`.github/workflows/build.yml` and
   `.github/workflows/docs-deploy.yml`) now route Maven Central and legacy JVNet
@@ -749,6 +774,7 @@ None so far.
 
 ### Commits
 
+- [`242c8b6`](https://github.com/cs1302uga/cs1302-tracer/commit/242c8b64d7d7aac676e7a3805527013fac424e7d) Configure fork-safe authenticated Maven CI mirror (#129).
 - [`0c39b58`](https://github.com/cs1302uga/cs1302-tracer/commit/0c39b5885a5848e4a6212097c6bfa5281b574d05) Reconstruct static method-reference initializers as pass-through lambdas (#128).
 - [`d340bd3`](https://github.com/cs1302uga/cs1302-tracer/commit/d340bd39a1741a09bb8db71f102daeae1499cda2) Add per-call frame identities (callId, frame_id, unique_hash) (#127).
 - [`f7b8760`](https://github.com/cs1302uga/cs1302-tracer/commit/f7b8760953cda2df73e1541d6816c24d51b0e61f) Scope InputObservation MethodExitRequests to non-empty stdin and System.in (#126).

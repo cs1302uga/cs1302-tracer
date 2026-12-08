@@ -508,6 +508,150 @@ class SourceAnalysisTest {
         assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_BAD_TAIL")).isEmpty();
     } // unsupportedOrAmbiguousStaticMethodReferencesAreSkipped
 
+    @Test
+    @DisplayName("observations use binary declaring names and erased binary parameter names")
+    void observationsUseBinaryDeclaringNamesAndErasedBinaryParameters() {
+        String code = """
+                package p;
+                import java.util.List;
+                import java.util.Map;
+                import java.util.function.IntUnaryOperator;
+
+                public class Main {
+                    static class Inner {
+                        void work(List<String> items, Map.Entry<String, Integer> entry) {
+                            final int nestedFinal = 1;
+                            IntUnaryOperator nestedFn = x -> x + nestedFinal;
+                        }
+                        static class Deep {
+                            void handle(Inner one, Inner[] many, Inner... more) {
+                                final int deepFinal = 2;
+                                IntUnaryOperator deepFn = x -> x + deepFinal;
+                            }
+                        }
+                    }
+                    class Member {
+                        <T, U extends Number, V extends U> void generic(T a, U b, V c, T... rest) {
+                            final int tvFinal = 3;
+                            IntUnaryOperator tvFn = x -> x + tvFinal;
+                        }
+                    }
+                    interface Iface {
+                        default void prim(int a, int[] b, int... c) {
+                            final int ifaceFinal = 4;
+                            IntUnaryOperator ifaceFn = x -> x + ifaceFinal;
+                        }
+                    }
+                    enum Kind {
+                        A {
+                            void run() {
+                                final int bodyOnly = 99;
+                            }
+                        };
+                        void run() {
+                            final int enumFinal = 5;
+                            IntUnaryOperator enumFn = x -> x + enumFinal;
+                        }
+                    }
+                    record Rec(int v) {
+                        void show() {
+                            final int recFinal = 6;
+                            IntUnaryOperator recFn = x -> x + recFinal;
+                        }
+                    }
+                    static class Weird$Name {
+                        void dollar() {
+                            final int dollarFinal = 7;
+                            IntUnaryOperator dollarFn = x -> x + dollarFinal;
+                        }
+                    }
+                    void run() {
+                        final int outerFinal = 8;
+                        IntUnaryOperator outerFn = x -> x + outerFinal;
+                        Runnable r = new Runnable() {
+                            @Override
+                            public void run() {
+                                final int anonOnly = 9;
+                            }
+                        };
+                        class Local {
+                            void run() {
+                                final int localOnly = 10;
+                            }
+                        }
+                    }
+                }
+                """;
+        SourceAnalysis analysis = SourceAnalysis.from(List.of(parse(code)));
+
+        var inner = analysis.observations("p.Main$Inner", "work",
+                List.of("java.util.List", "java.util.Map$Entry"), 11);
+        assertThat(inner.isFinal("nestedFinal")).isTrue();
+        assertThat(inner.lambdaImplementation("nestedFn")).hasValueSatisfying(s -> assertThat(s).contains("nestedFinal"));
+        // Dotted owner and generic parameter syntax must not match.
+        assertThat(analysis.observations("p.Main.Inner", "work",
+                List.of("java.util.List", "java.util.Map$Entry"), 11).isFinal("nestedFinal")).isFalse();
+        assertThat(analysis.observations("p.Main$Inner", "work",
+                List.of("java.util.List<java.lang.String>", "java.util.Map.Entry<java.lang.String,java.lang.Integer>"),
+                11).isFinal("nestedFinal")).isFalse();
+
+        var deep = analysis.observations("p.Main$Inner$Deep", "handle",
+                List.of("p.Main$Inner", "p.Main$Inner[]", "p.Main$Inner[]"), 16);
+        assertThat(deep.isFinal("deepFinal")).isTrue();
+        assertThat(deep.lambdaImplementation("deepFn")).hasValueSatisfying(s -> assertThat(s).contains("deepFinal"));
+
+        var member = analysis.observations("p.Main$Member", "generic",
+                List.of("java.lang.Object", "java.lang.Number", "java.lang.Number", "java.lang.Object[]"), 23);
+        assertThat(member.isFinal("tvFinal")).isTrue();
+        assertThat(member.lambdaImplementation("tvFn")).hasValueSatisfying(s -> assertThat(s).contains("tvFinal"));
+
+        var iface = analysis.observations("p.Main$Iface", "prim", List.of("int", "int[]", "int[]"), 29);
+        assertThat(iface.isFinal("ifaceFinal")).isTrue();
+        assertThat(iface.lambdaImplementation("ifaceFn")).hasValueSatisfying(s -> assertThat(s).contains("ifaceFinal"));
+
+        var enumRun = analysis.observations("p.Main$Kind", "run", List.of(), 40);
+        assertThat(enumRun.isFinal("enumFinal")).isTrue();
+        assertThat(enumRun.isFinal("bodyOnly")).isFalse();
+        assertThat(enumRun.lambdaImplementation("enumFn")).hasValueSatisfying(s -> assertThat(s).contains("enumFinal"));
+
+        var rec = analysis.observations("p.Main$Rec", "show", List.of(), 46);
+        assertThat(rec.isFinal("recFinal")).isTrue();
+        assertThat(rec.lambdaImplementation("recFn")).hasValueSatisfying(s -> assertThat(s).contains("recFinal"));
+
+        var dollar = analysis.observations("p.Main$Weird$Name", "dollar", List.of(), 52);
+        assertThat(dollar.isFinal("dollarFinal")).isTrue();
+        assertThat(dollar.lambdaImplementation("dollarFn"))
+                .hasValueSatisfying(s -> assertThat(s).contains("dollarFinal"));
+
+        var outerRun = analysis.observations("p.Main", "run", List.of(), 58);
+        assertThat(outerRun.isFinal("outerFinal")).isTrue();
+        assertThat(outerRun.lambdaImplementation("outerFn"))
+                .hasValueSatisfying(s -> assertThat(s).contains("outerFinal"));
+        assertThat(analysis.observations("p.Main$1", "run", List.of(), 62).isFinal("anonOnly")).isFalse();
+        assertThat(analysis.observations("p.Main$1Local", "run", List.of(), 67).isFinal("localOnly")).isFalse();
+    } // observationsUseBinaryDeclaringNamesAndErasedBinaryParameters
+
+    @Test
+    @DisplayName("unresolved method fallback preserves binary owner and varargs array suffix")
+    void observationsFallbackPreservesOwnerAndVarargsWhenSymbolsAreUnresolved() {
+        String code = """
+                package p;
+                class Main {
+                    static class Inner {
+                        void f(Unknown a, Unknown... b) {
+                            final int marker = 1;
+                        }
+                    }
+                }
+                """;
+        CompilationUnit cu = new JavaParser().parse(code).getResult().orElseThrow();
+        SourceAnalysis analysis = SourceAnalysis.from(List.of(cu));
+        assertThat(analysis.observations("p.Main$Inner", "f", List.of("Unknown", "Unknown[]"), 5)
+                .isFinal("marker")).isTrue();
+        assertThat(analysis.observations("p.Main.Inner", "f", List.of("Unknown", "Unknown[]"), 5)
+                .isFinal("marker")).isFalse();
+    } // observationsFallbackPreservesOwnerAndVarargsWhenSymbolsAreUnresolved
+
     /**
      * Parses Java 21 source with reflection-based symbol resolution.
      *

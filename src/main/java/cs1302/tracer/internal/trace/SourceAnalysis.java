@@ -33,6 +33,7 @@ import com.github.javaparser.ast.expr.VariableDeclarationExpr;
 import com.github.javaparser.ast.nodeTypes.NodeWithSimpleName;
 import com.github.javaparser.ast.stmt.ExpressionStmt;
 import com.github.javaparser.resolution.MethodUsage;
+import com.github.javaparser.resolution.declarations.ResolvedMethodDeclaration;
 import com.github.javaparser.resolution.logic.FunctionalInterfaceLogic;
 import com.github.javaparser.resolution.types.ResolvedLambdaConstraintType;
 import com.github.javaparser.resolution.types.ResolvedType;
@@ -281,7 +282,7 @@ public final class SourceAnalysis {
      * @param decl Type declaration.
      * @return Binary name, or empty for local and anonymous types and the types they enclose.
      */
-    private static Optional<String> binaryName(TypeDeclaration<?> decl) {
+    static Optional<String> binaryName(TypeDeclaration<?> decl) {
         String name = decl.getNameAsString();
         return switch (decl.getParentNode().orElseThrow()) {
         case CompilationUnit cu -> Optional.of(cu.getPackageDeclaration()
@@ -310,11 +311,13 @@ public final class SourceAnalysis {
     } // astTypeResolver
 
     /**
-     * Resolves source observations for a captured method and line.
+     * Resolves source observations for a captured method and line. Methods of top-level and member classes,
+     * interfaces, enums, and records are indexed by the declaring type's binary name and erased binary parameter
+     * names; local types, anonymous classes, enum constant bodies, and types nested inside them are not indexed.
      *
-     * @param declaringClass Runtime declaring class name.
+     * @param declaringClass Binary name of the declaring type, as JDI's {@code ReferenceType.name()} reports it.
      * @param methodName Runtime method name.
-     * @param argumentTypes Runtime argument type names.
+     * @param argumentTypes Erased binary argument type names, as JDI's {@code Type.name()} reports them.
      * @param line Captured source line.
      * @return Source observations, with empty evidence for unmatched methods.
      */
@@ -453,7 +456,10 @@ public final class SourceAnalysis {
     } // formatLambdaParam
 
     /**
-     * Builds lambda assignment and final variable maps from parsed compilation units.
+     * Builds lambda assignment and final variable maps from parsed compilation units, keyed by the declaring type's
+     * binary name and erased binary parameter names to match JDI frame lookups. Local types, anonymous classes, enum
+     * constant bodies, and types nested inside them have compiler-assigned binary names and are skipped so they cannot
+     * overwrite an enclosing type's method key.
      *
      * @param parsedSources List of compilation units.
      * @param lambdaMap Target map for lambda assignments.
@@ -463,19 +469,35 @@ public final class SourceAnalysis {
             Map<String, List<LambdaAssignment>> lambdaMap, Map<String, Set<String>> finalMap) {
         for (CompilationUnit cu : parsedSources) {
             checkDeadline();
-            for (MethodDeclaration m : cu.findAll(MethodDeclaration.class)) {
+            for (TypeDeclaration<?> decl : cu.findAll(TypeDeclaration.class)) {
                 checkDeadline();
-                String sig = resolveMethodSignature(m);
-                lambdaMap.put(sig, extractMethodLambdaAssignments(m));
-
-                Set<String> finals = m.findAll(VariableDeclarationExpr.class).stream()
-                        .filter(v -> v.getModifiers().contains(Modifier.finalModifier()))
-                        .map(VariableDeclarationExpr::getVariables).flatMap(Collection::stream)
-                        .map(VariableDeclarator::getNameAsString).collect(Collectors.toSet());
-                finalMap.put(sig, finals);
+                binaryName(decl).ifPresent(owner -> indexMethodObservations(decl, owner, lambdaMap, finalMap));
             } // for
         } // for
     } // buildLambdaAndFinalMaps
+
+    /**
+     * Indexes local lambda assignments and final variables for one type's declared methods.
+     *
+     * @param decl Declaring type AST node.
+     * @param owner Binary name of {@code decl}.
+     * @param lambdaMap Target map for lambda assignments.
+     * @param finalMap Target map for final variable names.
+     */
+    private static void indexMethodObservations(TypeDeclaration<?> decl, String owner,
+            Map<String, List<LambdaAssignment>> lambdaMap, Map<String, Set<String>> finalMap) {
+        for (MethodDeclaration m : decl.getMethods()) {
+            checkDeadline();
+            String sig = resolveMethodSignature(owner, m);
+            lambdaMap.put(sig, extractMethodLambdaAssignments(m));
+
+            Set<String> finals = m.findAll(VariableDeclarationExpr.class).stream()
+                    .filter(v -> v.getModifiers().contains(Modifier.finalModifier()))
+                    .map(VariableDeclarationExpr::getVariables).flatMap(Collection::stream)
+                    .map(VariableDeclarator::getNameAsString).collect(Collectors.toSet());
+            finalMap.put(sig, finals);
+        } // for
+    } // indexMethodObservations
 
     /**
      * Extracts lambda assignments from a method declaration.
@@ -526,20 +548,48 @@ public final class SourceAnalysis {
     } // extractMethodLambdaAssignments
 
     /**
-     * Resolves a method qualified signature string.
+     * Resolves a canonical method key using the declaring type's binary name and erased binary parameter names,
+     * matching JDI's {@code declaringType().name()} and {@code argumentTypes().stream().map(Type::name)}.
      *
+     * @param owner Declaring type's binary name.
      * @param m MethodDeclaration AST node.
-     * @return Resolved signature.
+     * @return Canonical method key.
      */
-    private static String resolveMethodSignature(MethodDeclaration m) {
+    private static String resolveMethodSignature(String owner, MethodDeclaration m) {
+        String params;
         try {
-            return m.resolve().getQualifiedSignature().replaceAll("\\.\\.\\.", "[]").replaceAll("\\s", "");
-        } catch (Throwable t) {
-            String params = m.getParameters().stream().map(p -> p.getType().asString())
+            ResolvedMethodDeclaration resolved = m.resolve();
+            params = IntStream.range(0, resolved.getNumberOfParams())
+                    .mapToObj(i -> erasedBinaryName(resolved.getParam(i).getType()))
                     .collect(Collectors.joining(","));
-            return m.getNameAsString() + "(" + params + ")";
+        } catch (RuntimeException t) {
+            params = m.getParameters().stream()
+                    .map(p -> p.getType().asString() + (p.isVarArgs() ? "[]" : ""))
+                    .collect(Collectors.joining(","));
         } // try
+        return String.format("%s.%s(%s)", owner, m.getNameAsString(), params);
     } // resolveMethodSignature
+
+    /**
+     * Formats a resolved parameter type as JDI's {@code Type.name()}: erased, binary for reference types, with
+     * trailing {@code []} for array dimensions (including varargs).
+     *
+     * @param type Resolved parameter type.
+     * @return Erased binary type name matching JDI.
+     */
+    private static String erasedBinaryName(ResolvedType type) {
+        ResolvedType erased = type.erasure();
+        while (erased.isTypeVariable()) {
+            erased = erased.erasure();
+        } // while
+        if (erased.isArray()) {
+            return erasedBinaryName(erased.asArrayType().getComponentType()) + "[]";
+        } // if
+        if (erased.isReferenceType()) {
+            return AstTypeResolver.binaryName(erased.asReferenceType().getTypeDeclaration().orElseThrow());
+        } // if
+        return erased.describe();
+    } // erasedBinaryName
 
     /**
      * Finds lambda implementation for a variable.
