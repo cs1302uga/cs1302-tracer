@@ -50,6 +50,22 @@ public final class ClassPathOptions {
     } // resolve
 
     /**
+     * Returns the unparsed entry strings supplied on the command line, in the exact order produced by
+     * {@link #resolve()}, so class-path diagnostics can name entries as typed (for example {@code empty/*}).
+     *
+     * @return Immutable list of raw CLI entry labels.
+     */
+    public List<String> entryLabels() {
+        List<String> labels = new ArrayList<>();
+        for (String pathList : this.pathLists) {
+            for (String selection : pathList.split(Pattern.quote(File.pathSeparator), -1)) {
+                labels.add(selection);
+            } // for
+        } // for
+        return List.copyOf(labels);
+    } // entryLabels
+
+    /**
      * Separates a native literal prefix from a portable glob at its first metacharacter.
      * Native roots, parent components, and drive/UNC prefixes stay in the filesystem path.
      *

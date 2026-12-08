@@ -47,6 +47,8 @@ class ClassPathOptionsTest {
                 new TraceClassPath.GlobEntry(Path.of("../deps"), "**/*.jar"),
                 new TraceClassPath.GlobEntry(Path.of(""), "*.zip"),
                 new TraceClassPath.GlobEntry(Path.of("/absolute/path with spaces"), "*.JAR"));
+        assertThat(options.entryLabels()).containsExactly(
+                "lib/*", "../deps/**/*.jar", "*.zip", "/absolute/path with spaces/*.JAR");
     }
 
     @Test

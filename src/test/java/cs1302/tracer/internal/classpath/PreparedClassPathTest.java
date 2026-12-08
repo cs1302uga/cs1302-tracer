@@ -79,7 +79,14 @@ class PreparedClassPathTest {
             assertThat(prepared.entries()).containsExactly(root, b, d, c);
         }
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(root)
-                .addPath(temporary.resolve("missing.jar")).build())).isInstanceOf(NoSuchFileException.class);
+                .addPath(temporary.resolve("missing.jar")).build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_found");
+                    assertThat(failure.entry()).isEqualTo(temporary.resolve("missing.jar").toString());
+                    assertThat(failure.path()).isEqualTo(temporary.resolve("missing.jar").toString());
+                    assertThat(failure.getCause()).isInstanceOf(NoSuchFileException.class);
+                    assertThat(failure.toString()).isEqualTo(failure.getMessage());
+                });
     }
 
     @Test
@@ -181,18 +188,82 @@ class PreparedClassPathTest {
     @Test
     void rejectsNoMatchesMissingRootsNonDirectoriesAndNonHostPaths() throws Exception {
         assertThatThrownBy(() -> prepareGlob(temporary, "**/*.jar", false))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("**/*.jar")
-                .hasMessageContaining(temporary.toString());
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("no_matches");
+                    assertThat(failure.entry()).isEqualTo(temporary + "/**/*.jar");
+                    assertThat(failure.path()).isEqualTo(temporary.toString());
+                    assertThat(failure.getMessage()).contains("**/*.jar", temporary.toString());
+                });
+        // Explicit CLI entry label replaces internal glob syntax (e.g. empty/* instead of *.{jar,JAR}).
+        assertThatThrownBy(() -> PreparedClassPath.prepare(
+                TraceClassPath.builder().addGlob(temporary, "*.{jar,JAR}").build(), List.of("empty/*")))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("no_matches");
+                    assertThat(failure.entry()).isEqualTo("empty/*");
+                    assertThat(failure.path()).isEqualTo(temporary.toString());
+                    assertThat(failure.getMessage()).contains("empty/*").doesNotContain("*.{jar,JAR}");
+                });
+        // Empty and trailing-separator roots format cleanly without duplicating separators.
+        assertThatThrownBy(() -> PreparedClassPath.prepare(
+                TraceClassPath.builder().addGlob(Path.of(""), "does-not-exist-88/*.jar").build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("no_matches");
+                    assertThat(failure.entry()).isEqualTo("does-not-exist-88/*.jar");
+                });
+        assertThatThrownBy(() -> PreparedClassPath.prepare(
+                TraceClassPath.builder().addGlob(Path.of(temporary + "/"), "absent*.jar").build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("no_matches");
+                    assertThat(failure.entry()).isEqualTo(temporary + "/absent*.jar");
+                });
+        assertThatThrownBy(() -> PreparedClassPath.prepare(
+                TraceClassPath.builder().addGlob(Path.of("missing-slash/"), "*.jar").build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_found");
+                    assertThat(failure.entry()).isEqualTo("missing-slash/*.jar");
+                });
+        assertThat(PreparedClassPath.entryLabel(
+                new TraceClassPath.GlobEntry(Path.of("/"), "*.jar"), List.of(), 0)).isEqualTo("/*.jar");
+        assertThatThrownBy(() -> PreparedClassPath.prepare(
+                TraceClassPath.builder().addGlob(Path.of("missing-backslash\\"), "*.jar").build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_found");
+                    assertThat(failure.entry()).isEqualTo("missing-backslash\\*.jar");
+                });
         assertThatThrownBy(() -> prepareGlob(temporary.resolve("missing"), "*", false))
-                .isInstanceOf(NoSuchFileException.class);
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_found");
+                    assertThat(failure.entry()).isEqualTo(temporary.resolve("missing") + "/*");
+                    assertThat(failure.path()).isEqualTo(temporary.resolve("missing").toString());
+                    assertThat(failure.getCause()).isInstanceOf(NoSuchFileException.class);
+                });
         Path file = jar(temporary.resolve("file.jar"), null, false);
-        assertThatThrownBy(() -> prepareGlob(file, "*", false)).isInstanceOf(NotDirectoryException.class);
+        assertThatThrownBy(() -> prepareGlob(file, "*", false))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_a_directory");
+                    assertThat(failure.entry()).isEqualTo(file + "/*");
+                    assertThat(failure.path()).isEqualTo(file.toString());
+                    assertThat(failure.getCause()).isInstanceOf(NotDirectoryException.class);
+                });
         URI uri = URI.create("jar:" + temporary.resolve("provider.zip").toUri());
         try (FileSystem filesystem = FileSystems.newFileSystem(uri, Map.of("create", "true"))) {
             assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder()
                     .addPath(filesystem.getPath("/")).build()))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("host filesystem");
+                    .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                        assertThat(failure.reason()).isEqualTo("nonlocal_filesystem");
+                        assertThat(failure.entry()).isEqualTo("/");
+                        assertThat(failure.path()).isEqualTo("/");
+                        assertThat(failure.getMessage()).contains("host filesystem");
+                    });
         }
+        assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.empty(), (List<String>) null))
+                .isInstanceOf(NullPointerException.class).hasMessage("entryLabels");
+        assertThatThrownBy(() -> new ClassPathError(null, "p", "r")).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ClassPathError("e", null, "r")).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ClassPathError("e", "p", null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ClassPathException(null, "msg")).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ClassPathException(null, "msg", new IOException()))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -211,13 +282,21 @@ class PreparedClassPathTest {
         }
         Path broken = Files.createSymbolicLink(root.resolve("broken"), temporary.resolve("missing"));
         assertThatThrownBy(() -> prepareGlob(root, "*.jar", true))
-                .isInstanceOf(IOException.class).hasMessageContaining("broken");
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("link_failure");
+                    assertThat(failure.path()).contains("broken");
+                    assertThat(failure.getMessage()).contains("broken");
+                });
         try (PreparedClassPath prepared = prepareGlob(root, "*.jar", false)) {
             assertThat(prepared.entries()).containsExactly(keep);
         }
         Files.delete(broken);
         Files.createSymbolicLink(root.resolve("cycle"), root);
-        assertThatThrownBy(() -> prepareGlob(root, "*.jar", true)).isInstanceOf(FileSystemLoopException.class);
+        assertThatThrownBy(() -> prepareGlob(root, "*.jar", true))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("link_failure");
+                    assertThat(failure.getCause()).isInstanceOf(FileSystemLoopException.class);
+                });
     }
 
     @Test
@@ -233,7 +312,10 @@ class PreparedClassPathTest {
         }
         Files.createSymbolicLink(source.resolve("linked"), outside);
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(alias).copy(true).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining("symbolic link");
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("link_failure");
+                    assertThat(failure.getMessage()).contains("symbolic link");
+                });
         try (PreparedClassPath prepared = PreparedClassPath.prepare(TraceClassPath.builder()
                 .addPath(alias).copy(true).followLinks(true).build())) {
             assertThat(Files.readString(prepared.entries().getFirst().resolve("linked/resource.txt")))
@@ -242,11 +324,18 @@ class PreparedClassPathTest {
         Path broken = Files.createSymbolicLink(source.resolve("broken"), temporary.resolve("missing"));
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder()
                 .addPath(alias).copy(true).followLinks(true).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining("broken");
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("link_failure");
+                    assertThat(failure.getMessage()).contains("broken");
+                });
         Files.delete(broken);
         Files.createSymbolicLink(source.resolve("cycle"), source);
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder()
-                .addPath(alias).copy(true).followLinks(true).build())).isInstanceOf(FileSystemLoopException.class);
+                .addPath(alias).copy(true).followLinks(true).build()))
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("link_failure");
+                    assertThat(failure.getCause()).isInstanceOf(FileSystemLoopException.class);
+                });
     }
 
     @Test
@@ -255,12 +344,21 @@ class PreparedClassPathTest {
         Path root = jar(temporary.resolve("root.jar"), "corrupt.jar", true);
         Set<Path> before = captureDirectories();
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(root).copy(true).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining(corrupt.toString());
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("invalid_archive");
+                    assertThat(failure.entry()).isEqualTo("corrupt.jar");
+                    assertThat(failure.path()).isEqualTo(corrupt.toString());
+                    assertThat(failure.getMessage()).contains(corrupt.toString());
+                });
         assertThat(captureDirectories()).isEqualTo(before);
         assertThat(root).exists();
         assertThat(corrupt).exists();
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(corrupt).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining(corrupt.toString());
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("invalid_archive");
+                    assertThat(failure.entry()).isEqualTo(corrupt.toString());
+                    assertThat(failure.path()).isEqualTo(corrupt.toString());
+                });
     }
 
     @Test
@@ -268,7 +366,11 @@ class PreparedClassPathTest {
         Path device = Path.of("/dev/null");
         assumeTrue(Files.exists(device) && !Files.isRegularFile(device));
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(device).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining("not a directory or regular JAR");
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_a_file");
+                    assertThat(failure.entry()).isEqualTo(device.toString());
+                    assertThat(failure.getMessage()).contains("not a directory or regular JAR");
+                });
         Path root = Files.createDirectory(temporary.resolve("root"));
         Path keep = jar(root.resolve("keep.jar"), null, false);
         Files.createSymbolicLink(root.resolve("device.jar"), device);
@@ -277,7 +379,10 @@ class PreparedClassPathTest {
         }
         assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder()
                 .addPath(root).copy(true).followLinks(true).build()))
-                .isInstanceOf(IOException.class).hasMessageContaining("not a regular file");
+                .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_a_file");
+                    assertThat(failure.getMessage()).contains("not a regular file");
+                });
     }
 
     @Test
@@ -286,13 +391,42 @@ class PreparedClassPathTest {
         Path unreadable = jar(temporary.resolve("unreadable.jar"), null, false);
         Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(unreadable);
         Files.setPosixFilePermissions(unreadable, Set.of());
+        Path blockedDir = Files.createDirectory(temporary.resolve("blocked"));
+        Path insideBlocked = jar(blockedDir.resolve("hidden.jar"), null, false);
+        Path globRoot = Files.createDirectory(temporary.resolve("glob-root"));
+        Path blockedChild = Files.createDirectory(globRoot.resolve("secret"));
+        Set<PosixFilePermission> dirPermissions = Files.getPosixFilePermissions(blockedDir);
+        Files.setPosixFilePermissions(blockedDir, Set.of());
+        Files.setPosixFilePermissions(blockedChild, Set.of());
         try {
             assumeFalse(Files.isReadable(unreadable), "Current user bypasses file permissions");
             Path root = jar(temporary.resolve("root.jar"), "unreadable.jar", true);
             assertThatThrownBy(() -> PreparedClassPath.prepare(TraceClassPath.builder().addPath(root).build()))
-                    .isInstanceOf(IOException.class).hasMessageContaining(unreadable.toString());
+                    .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                        assertThat(failure.reason()).isEqualTo("invalid_archive");
+                        assertThat(failure.path()).isEqualTo(unreadable.toString());
+                    });
+            assertThatThrownBy(() -> PreparedClassPath.prepare(
+                    TraceClassPath.builder().addPath(unreadable).copy(true).build()))
+                    .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                        assertThat(failure.reason()).isEqualTo("io_error");
+                        assertThat(failure.path()).isEqualTo(unreadable.toString());
+                    });
+            assertThatThrownBy(() -> PreparedClassPath.prepare(
+                    TraceClassPath.builder().addPath(insideBlocked).build()))
+                    .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                        assertThat(failure.reason()).isEqualTo("io_error");
+                        assertThat(failure.path()).isEqualTo(insideBlocked.toString());
+                    });
+            assertThatThrownBy(() -> prepareGlob(globRoot, "*.jar", false))
+                    .isInstanceOfSatisfying(ClassPathException.class, failure -> {
+                        assertThat(failure.reason()).isEqualTo("io_error");
+                        assertThat(failure.path()).isEqualTo(globRoot.toString());
+                    });
         } finally {
             Files.setPosixFilePermissions(unreadable, permissions);
+            Files.setPosixFilePermissions(blockedDir, dirPermissions);
+            Files.setPosixFilePermissions(blockedChild, dirPermissions);
         }
     }
 

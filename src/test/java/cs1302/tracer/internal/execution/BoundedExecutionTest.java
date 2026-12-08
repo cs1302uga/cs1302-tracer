@@ -181,7 +181,86 @@ class BoundedExecutionTest {
         var result = trace("int x = false;");
         assertThat(result.get("stopReason").getAsString()).isEqualTo("compile_error");
         assertThat(result.get("trace").isJsonNull()).isTrue();
+        assertThat(result.get("classPathError").isJsonNull()).isTrue();
         assertThat(result.getAsJsonArray("diagnostics").toString()).contains("Compilation");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "modern", "pytutor" })
+    void classPathFailuresReportStructuredClassPathErrorDistinctFromCompileError(String format) throws Exception {
+        Path main = directory.resolve("src/cs1302/app/Main.java");
+        Path broken = directory.resolve("src/cs1302/app/Broken.java");
+        Files.createDirectories(main.getParent());
+        Files.createDirectories(directory.resolve("lib"));
+        Files.createDirectories(directory.resolve("bin"));
+        Files.createDirectories(directory.resolve("empty"));
+        Files.writeString(main, """
+                package cs1302.app;
+                public class Main {
+                    public static void main(String[] args) { System.out.println("hello"); }
+                }
+                """);
+        Files.writeString(broken, """
+                package cs1302.app;
+                public class Broken {
+                    public static void main(String[] args) { int x = "not an int"; }
+                }
+                """);
+        Path readme = Files.writeString(directory.resolve("README.md"), "# notes\n");
+        String sep = java.io.File.pathSeparator;
+        Path dirReal = directory.toRealPath();
+        Path readmeReal = dirReal.resolve("README.md");
+
+        JsonObject ok = run(List.of("cs1302.tracer.internal.App", "trace", "-f", format, "-a", "--result-envelope",
+                "--timeout-ms", "10000", "-i", "src/cs1302/app/Main.java", "--class-path", "lib" + sep + "bin"),
+                directory);
+        assertThat(ok.get("status").getAsString()).isEqualTo("completed");
+        assertThat(ok.get("stopReason").isJsonNull()).isTrue();
+        assertThat(ok.get("classPathError").isJsonNull()).isTrue();
+
+        JsonObject compileFail = run(List.of("cs1302.tracer.internal.App", "trace", "-f", format, "-a",
+                "--result-envelope", "--timeout-ms", "10000", "-i", "src/cs1302/app/Broken.java"), directory);
+        assertThat(compileFail.get("status").getAsString()).isEqualTo("failed");
+        assertThat(compileFail.get("stopReason").getAsString()).isEqualTo("compile_error");
+        assertThat(compileFail.get("phase").getAsString()).isEqualTo("compile");
+        assertThat(compileFail.get("classPathError").isJsonNull()).isTrue();
+
+        assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "missing.jar",
+                "missing.jar", dirReal.resolve("missing.jar").toString(), "not_found");
+        assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "missing/*",
+                "missing/*", dirReal.resolve("missing").toString(), "not_found");
+        JsonObject emptyGlob = assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "empty/*",
+                "empty/*", dirReal.resolve("empty").toString(), "no_matches");
+        assertThat(emptyGlob.getAsJsonArray("diagnostics").get(0).getAsString())
+                .contains("empty/*").doesNotContain("*.{jar,JAR}");
+        assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "README.md",
+                "README.md", readmeReal.toString(), "invalid_archive");
+        assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "README.md/*",
+                "README.md/*", readmeReal.toString(), "not_a_directory");
+        if (!";".equals(sep)) {
+            assertClassPathEnvelopeFailure(format, "src/cs1302/app/Main.java", "lib;bin",
+                    "lib;bin", dirReal.resolve("lib;bin").toString(), "not_found");
+        }
+        assertClassPathEnvelopeFailure(format, "src/cs1302/app/Broken.java", "missing.jar",
+                "missing.jar", dirReal.resolve("missing.jar").toString(), "not_found");
+    }
+
+    private JsonObject assertClassPathEnvelopeFailure(String format, String sourceRel, String classPathArg,
+            String expectedEntry, String expectedPath, String expectedReason) throws Exception {
+        JsonObject result = run(List.of("cs1302.tracer.internal.App", "trace", "-f", format, "-a",
+                "--result-envelope", "--timeout-ms", "10000", "-i", sourceRel, "--class-path", classPathArg),
+                directory);
+        assertThat(result.get("status").getAsString()).isEqualTo("failed");
+        assertThat(result.get("stopReason").getAsString()).isEqualTo("class_path_error");
+        assertThat(result.get("phase").getAsString()).isEqualTo("compile");
+        assertThat(result.get("complete").getAsBoolean()).isFalse();
+        assertThat(result.get("trace").isJsonNull()).isTrue();
+        JsonObject cpError = result.getAsJsonObject("classPathError");
+        assertThat(cpError).isNotNull();
+        assertThat(cpError.get("entry").getAsString()).isEqualTo(expectedEntry);
+        assertThat(cpError.get("path").getAsString()).isEqualTo(expectedPath);
+        assertThat(cpError.get("reason").getAsString()).isEqualTo(expectedReason);
+        return result;
     }
 
     /** Two syntax errors, on lines 5 and 6, from the reproduction in issue #101. */

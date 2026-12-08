@@ -117,8 +117,27 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      */
     public static SourcePreparation prepare(String source, Optional<Path> inputPath, Discovery discovery,
             TraceClassPath classPath, List<Path> explicitSourceRoots) throws IOException {
+        return prepare(source, inputPath, discovery, classPath, explicitSourceRoots, List.of());
+    } // prepare
+
+    /**
+     * Prepares sources, explicit source roots, and binary dependencies with optional caller-typed entry labels.
+     * @param source Submitted source text.
+     * @param inputPath Original source location, which also names undelimited source in parse failures.
+     * @param discovery Permitted source evidence.
+     * @param classPath Deferred dependency configuration.
+     * @param explicitSourceRoots Explicit source directories overriding automatic inference; empty infers normally.
+     * @param classPathLabels Optional caller-supplied entry labels aligned with {@code classPath.entries()}.
+     * @return Owned preparation.
+     * @throws IOException On dependency, source-root, or compilation I/O failure.
+     * @throws IllegalArgumentException If source cannot be parsed or compiled, or explicit roots are combined with
+     *     submitted-only discovery.
+     */
+    public static SourcePreparation prepare(String source, Optional<Path> inputPath, Discovery discovery,
+            TraceClassPath classPath, List<Path> explicitSourceRoots, List<String> classPathLabels)
+            throws IOException {
         Objects.requireNonNull(explicitSourceRoots, "explicitSourceRoots");
-        PreparedClassPath dependencies = PreparedClassPath.prepare(classPath);
+        PreparedClassPath dependencies = PreparedClassPath.prepare(classPath, classPathLabels);
         try {
             return prepareSource(CompilationHelper.parseSources(source, inputPath), inputPath, discovery,
                     dependencies, explicitSourceRoots);
@@ -154,8 +173,25 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      */
     public static SourcePreparation prepareParsed(CompilationHelper.ParsedSources sources, Optional<Path> inputPath,
             Discovery discovery, TraceClassPath classPath, List<Path> explicitSourceRoots) throws IOException {
+        return prepareParsed(sources, inputPath, discovery, classPath, explicitSourceRoots, List.of());
+    } // prepareParsed
+
+    /**
+     * Prepares sources already parsed by a caller, with optional explicit source directories and entry labels.
+     * @param sources Correlated parse result, without debug-path ambiguity validation.
+     * @param inputPath Original source location.
+     * @param discovery Permitted source evidence.
+     * @param classPath Deferred dependency configuration.
+     * @param explicitSourceRoots Explicit source directories overriding inference, or empty.
+     * @param classPathLabels Optional caller-supplied entry labels aligned with {@code classPath.entries()}.
+     * @return Owned compilation and detached submitted-source description.
+     * @throws IOException On dependency, source-root, or compilation I/O failure.
+     */
+    public static SourcePreparation prepareParsed(CompilationHelper.ParsedSources sources, Optional<Path> inputPath,
+            Discovery discovery, TraceClassPath classPath, List<Path> explicitSourceRoots,
+            List<String> classPathLabels) throws IOException {
         Objects.requireNonNull(explicitSourceRoots, "explicitSourceRoots");
-        PreparedClassPath dependencies = PreparedClassPath.prepare(classPath);
+        PreparedClassPath dependencies = PreparedClassPath.prepare(classPath, classPathLabels);
         try {
             return prepareSource(sources, inputPath, discovery, dependencies, explicitSourceRoots);
         } catch (IOException | RuntimeException | Error failure) {

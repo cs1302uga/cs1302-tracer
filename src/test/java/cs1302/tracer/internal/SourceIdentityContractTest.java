@@ -90,11 +90,15 @@ class SourceIdentityContractTest {
 
     @Test
     void ordinaryPreparationKeepsDependencyFailureBeforeInvalidSource(@TempDir Path root) {
-        TraceClassPath dependencies = TraceClassPath.builder().addPath(root.resolve("missing.jar")).build();
+        Path missing = root.resolve("missing.jar");
+        TraceClassPath dependencies = TraceClassPath.builder().addPath(missing).build();
         assertThatThrownBy(() -> SourcePreparation.prepare("invalid Java", Optional.empty(),
                 SourcePreparation.Discovery.SUBMITTED_ONLY, dependencies))
-                .isInstanceOf(java.nio.file.NoSuchFileException.class)
-                .hasMessage(root.resolve("missing.jar").toString());
+                .isInstanceOfSatisfying(cs1302.tracer.internal.classpath.ClassPathException.class, failure -> {
+                    assertThat(failure.reason()).isEqualTo("not_found");
+                    assertThat(failure.path()).isEqualTo(missing.toString());
+                    assertThat(failure.getCause()).isInstanceOf(java.nio.file.NoSuchFileException.class);
+                });
     }
 
     @Test

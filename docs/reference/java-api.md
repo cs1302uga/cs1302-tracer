@@ -295,8 +295,13 @@ Use `Tracer.trace(request, dependencies, true)` to include primitive binary
 metadata, or `Tracer.discoverBreakpoints(source, dependencies)` to compile and
 discover submitted-program locations without launching a guest. Existing overloads
 use an empty dependency configuration. Null dependency configurations are rejected.
-Dependency preparation failures use the existing compile/preparation diagnostics;
-they do not change trace JSON schemas or envelope versions. Precompiled dependencies
+Dependency preparation failures report `status: "failed"`,
+`stopReason: "class_path_error"`, and `phase: "compile"` on `TraceOutcome`
+(distinct from source `compile_error`), with human-readable `diagnostics()` and
+a structured `classPathError` object (`entry`, `path`, `reason`) in
+`TraceOutcome.json()`, without changing `TraceOutcome`'s 4.x record components.
+`Tracer.discoverBreakpoints` reports class-path preparation failures in
+`BreakpointDiscovery.diagnostics()` with no breakpoints. Precompiled dependencies
 receive no source-line breakpoints. Their objects and frames can still appear under
 the existing capture rules, including callbacks into submitted code.
 

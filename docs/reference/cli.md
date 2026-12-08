@@ -616,12 +616,15 @@ Repeated options, recursive globs, deterministic match ordering, and strict
 missing-entry/zero-match errors are tracer extensions to
 [Java's class-path syntax](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html#standard-options-for-java).
 Missing explicit paths, unreadable or invalid archives, and patterns with no
-matches fail preparation with path/pattern diagnostics. Missing manifest targets
+matches fail preparation with diagnostics naming the supplied entry (for example
+`empty/*` rather than an internal glob expansion). Missing manifest targets
 follow Java's ignore behavior. `trace` reports invalid option/pattern syntax with
-exit code 2; preparation failures use exit code 1, with compile-phase diagnostics
-inside `--result-envelope` output. `list-breakpoints` reports failures on stderr
-with exit code 1. It compiles with dependencies but never launches a guest or
-includes dependency line tables.
+exit code 2; class-path preparation failures use exit code 1, and with
+`--result-envelope` report `status: "failed"`, `stopReason: "class_path_error"`,
+`phase: "compile"`, and a structured `classPathError` object
+(`entry`, `path`, `reason`) distinct from source `compile_error` failures.
+`list-breakpoints` reports failures on stderr with exit code 1. It compiles with
+dependencies but never launches a guest or includes dependency line tables.
 
 `--copy-class-path` is an optional flag requiring no value; it defaults to false.
 Supplying the flag enables copying; `--copy-class-path=true` and
