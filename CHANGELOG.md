@@ -487,6 +487,26 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Faster cold-guest I/O and time-zone loading**
+  ([#75](https://github.com/cs1302uga/cs1302-tracer/issues/75)):
+  `InputObservation` no longer registers reader `MethodExitRequest`s when a job's
+  standard input is empty, narrows `java.io.InputStream` and
+  `java.io.BufferedInputStream` exit requests to the guest's `System.in` instance
+  once initialized (immediately on reusable guests and on first class preparation
+  on dedicated guests), and disables its reader requests as soon as the supplied
+  input is exhausted.
+  Previously, every job installed unfiltered `BufferedInputStream` method-exit
+  requests even with empty stdin, so cold-guest `ZoneId.of("America/New_York")`
+  loading of `tzdb.dat` raised over 15,000 debugger `MethodExitEvent` round-trips
+  and spent 5–7 seconds before user code continued (exceeding the 10-second
+  default deadline on slower CI runners). In local measurements on macOS arm64,
+  cold-guest `ZoneId.of("America/New_York")` dropped from ~5.6 s to ~0.3 s on
+  JDK 25 and from ~6.8 s to ~0.3 s on JDK 21 (and ~0.65–0.70 s with non-empty
+  stdin), and `JavaTimeIntegrationTest` dropped from 27.5 s to 3.9 s on JDK 25
+  and from 19.2 s to 3.8 s on JDK 21 while restoring the default 10-second
+  tracing deadline. Applies to CLI, Java API, and batch jobs on dedicated and
+  reusable guests in both formats. No Java API, CLI, or JSON schema changes.
+
 - **Program arguments to `main`**
   ([#91](https://github.com/cs1302uga/cs1302-tracer/issues/91)): callers can now
   pass ordered program arguments to the traced program's `main(String[] args)`
@@ -674,6 +694,7 @@ None so far.
 
 ### Commits
 
+- [`2a38151`](https://github.com/cs1302uga/cs1302-tracer/commit/2a381510f4572b83ad212b3b538071f249963002) Forward program arguments to main across CLI, batch, and Java API (#125).
 - [`a02247e`](https://github.com/cs1302uga/cs1302-tracer/commit/a02247e83d1b49dddcc1f9eb8f8b862423ddc4c5) Bound source analysis to compiled sources and tracing deadline (#124).
 - [`91a5de5`](https://github.com/cs1302uga/cs1302-tracer/commit/91a5de574684f9f7b983eacb0281f972fd3bd6cf) Add --source-path option and default-package single-file source discovery (#123).
 - [`83d131c`](https://github.com/cs1302uga/cs1302-tracer/commit/83d131c7300c66b59ea819a7e92bcf5c02c55096) Prefer discovered sources over newer class-path classes (#122).

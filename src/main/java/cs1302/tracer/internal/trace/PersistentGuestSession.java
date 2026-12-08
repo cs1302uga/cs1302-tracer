@@ -596,10 +596,11 @@ public final class PersistentGuestSession implements AutoCloseable {
             harnessType.setValue(nextArgsField, vm.mirrorOf(GuestHarness.encodeArgs(args)));
 
             Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
-            setupJobRequests(cr, jobRequests);
+            InputObservation inputObservation = new InputObservation(stdin);
+            setupJobRequests(cr, jobRequests, inputObservation);
 
             JobContext ctx = new JobContext(cr, safeSpecs, SourceAnalysis.from(parsedSources),
-                    new InputObservation(stdin),
+                    inputObservation,
                     sink, jobRequests, new LinkedHashSet<>(), new AtomicReference<>(), output,
                     includeMainExit || safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1),
                     isChronological);
@@ -788,8 +789,10 @@ public final class PersistentGuestSession implements AutoCloseable {
      *
      * @param cr Compilation result.
      * @param jobRequests Target list of event requests.
+     * @param inputObservation Job input observation.
      */
-    private void setupJobRequests(CompilationResult cr, List<EventRequest> jobRequests) {
+    private void setupJobRequests(CompilationResult cr, List<EventRequest> jobRequests,
+            InputObservation inputObservation) {
 
         for (String className : cr.compiledClassNames()) {
             ClassPrepareRequest req = vm.eventRequestManager().createClassPrepareRequest();
@@ -803,7 +806,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         mainExitReq.enable();
         jobRequests.add(mainExitReq);
 
-        InputObservation.registerRequests(vm, jobRequests);
+        inputObservation.registerRequests(vm, jobRequests);
 
         ExceptionRequest er = vm.eventRequestManager().createExceptionRequest(null, false, true);
         er.enable();
@@ -917,6 +920,7 @@ public final class PersistentGuestSession implements AutoCloseable {
      * @throws com.sun.jdi.AbsentInformationException If line info is absent.
      */
     void admitJobClass(ClassPrepareEvent cpe, JobContext ctx) throws com.sun.jdi.AbsentInformationException {
+        ctx.inputObservation().ensureStreamRequests(vm);
         if (ctx.cr().compiledClassNames().contains(cpe.referenceType().name())) {
             ClassLoaderReference cl = cpe.referenceType().classLoader();
             ctx.jobLoader().compareAndSet(null, cl);

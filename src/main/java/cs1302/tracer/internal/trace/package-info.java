@@ -10,6 +10,9 @@
  * deadline per unit and declaration and stops promptly with {@code source_analysis_timeout} if the deadline expires
  * before guest tracing proceeds. Binary declaration identities stay separate from canonical display names.
  * {@link cs1302.tracer.internal.trace.ReifiedTypeMetadata} owns type evidence for one snapshot,
+ * {@link cs1302.tracer.internal.trace.InputObservation} owns per-job standard-input tracking (registering no reader
+ * method-exit requests when stdin is empty, narrowing raw stream requests to {@code System.in} once initialized, and
+ * disabling requests once input is exhausted),
  * while {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
  * Hidden binary lambda objects have separate functional-interface views. Heap inspection finalizes their
  * interface-based {@code λ} headings after traversal without changing semantic generic bindings or source

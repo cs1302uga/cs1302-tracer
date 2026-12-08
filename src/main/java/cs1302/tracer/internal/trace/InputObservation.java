@@ -17,6 +17,7 @@ import com.sun.jdi.StringReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.event.MethodExitEvent;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -25,9 +26,14 @@ import java.util.Set;
 public final class InputObservation {
 
     private static final Set<String> READERS = Set.of("java.util.Scanner", "java.io.BufferedReader", "java.lang.IO");
+    private static final String[] READER_CLASSES = { "java.util.Scanner", "java.io.BufferedReader", "java.lang.IO" };
+    private static final String[] STREAM_CLASSES = { "java.io.InputStream", "java.io.BufferedInputStream" };
 
     private final InputTracker tracker;
+    private final List<MethodExitRequest> activeRequests = new ArrayList<>();
+    private List<EventRequest> ownerRequests;
     private ObjectReference systemIn;
+    private boolean streamRequestsRegistered;
 
     /**
      * Starts a fresh logical input cursor for one guest execution.
@@ -44,25 +50,84 @@ public final class InputObservation {
      * @param vm Guest virtual machine.
      */
     public void start(VirtualMachine vm) {
+        if (this.tracker.isExhausted()) {
+            return;
+        } // if
         this.systemIn = getSystemIn(vm);
     } // start
 
     /**
-     * Registers supported reader events, leaving request cleanup with the guest owner.
+     * Registers supported reader events when standard input is non-empty, leaving request cleanup with the guest
+     * owner. Raw stream requests are narrowed to the guest's {@code System.in} instance as soon as its identity is
+     * available (immediately on reusable guests, or via {@link #ensureStreamRequests(VirtualMachine)} once a dedicated
+     * guest initializes {@code System.in}) so unrelated JDK stream reads do not raise debugger events.
      *
      * @param vm Guest virtual machine.
      * @param requests Owner's request list, updated after each successful registration.
      */
-    public static void registerRequests(VirtualMachine vm, List<EventRequest> requests) {
-        String[] readers = { "java.util.Scanner", "java.io.BufferedReader", "java.lang.IO", "java.io.InputStream",
-            "java.io.BufferedInputStream" };
-        for (String reader : readers) {
-            MethodExitRequest request = vm.eventRequestManager().createMethodExitRequest();
-            request.addClassFilter(reader);
-            request.enable();
-            requests.add(request);
+    public void registerRequests(VirtualMachine vm, List<EventRequest> requests) {
+        if (this.tracker.isExhausted()) {
+            return;
+        } // if
+        this.ownerRequests = requests;
+        for (String reader : READER_CLASSES) {
+            addMethodExitRequest(vm, reader, null);
         } // for
+        ensureStreamRequests(vm);
     } // registerRequests
+
+    /**
+     * Installs instance-filtered raw stream requests once {@code System.in} is initialized in the guest.
+     *
+     * @param vm Guest virtual machine.
+     */
+    public void ensureStreamRequests(VirtualMachine vm) {
+        if (this.ownerRequests == null || this.streamRequestsRegistered) {
+            return;
+        } // if
+        ObjectReference input = getSystemIn(vm);
+        if (input == null) {
+            return;
+        } // if
+        this.systemIn = input;
+        this.streamRequestsRegistered = true;
+        for (String stream : STREAM_CLASSES) {
+            addMethodExitRequest(vm, stream, input);
+        } // for
+    } // ensureStreamRequests
+
+    /**
+     * Creates, enables, and tracks one reader method-exit request.
+     *
+     * @param vm Guest virtual machine.
+     * @param className Class filter pattern.
+     * @param instance Optional receiver instance filter.
+     */
+    private void addMethodExitRequest(VirtualMachine vm, String className, ObjectReference instance) {
+        MethodExitRequest request = vm.eventRequestManager().createMethodExitRequest();
+        request.addClassFilter(className);
+        if (instance != null) {
+            request.addInstanceFilter(instance);
+        } // if
+        request.enable();
+        this.activeRequests.add(request);
+        this.ownerRequests.add(request);
+    } // addMethodExitRequest
+
+    /**
+     * Disables all active reader method-exit requests once the supplied input has been completely consumed.
+     */
+    private void disableRequests() {
+        for (MethodExitRequest request : this.activeRequests) {
+            try {
+                request.disable();
+            } catch (Exception ignored) {
+                // A disconnected guest or deleted request needs no further cleanup here.
+            } // try
+        } // for
+        this.activeRequests.clear();
+        this.ownerRequests = null;
+    } // disableRequests
 
     /**
      * Observes a completed read, tolerating missing debugger metadata.
@@ -79,6 +144,9 @@ public final class InputObservation {
         } catch (Exception ignored) {
             // Missing reader metadata must not abort tracing.
         } // try
+        if (this.tracker.isExhausted()) {
+            disableRequests();
+        } // if
     } // record
 
     /**

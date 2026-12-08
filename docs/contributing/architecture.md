@@ -611,9 +611,16 @@ of erased runtime generic arguments; see [type labels](../reference/output.md#ge
 
 `InputObservation` owns standard-input identity, supported reader recognition,
 nested-read suppression, and the logical consumed-input cursor for one job.
-`InputTracker` maintains cursor progress, including UTF-16 offsets. Guest execution
-owns event processing and reader-request cleanup. Each job gets a fresh observation,
-including when its guest is reused.
+`InputTracker` maintains cursor progress, including UTF-16 offsets. When a job's
+supplied standard input is empty, `InputObservation` registers no reader
+`MethodExitRequest`s; when input is non-empty, it narrows `InputStream` and
+`BufferedInputStream` exit requests with an instance filter on `System.in` once
+that stream is initialized (immediately on reusable guests, and on first class
+preparation on dedicated guests) and disables its requests once the supplied
+input is exhausted, preventing unrelated JDK stream reads such as `tzdb.dat`
+loading from raising debugger events. Guest execution owns event processing and
+reader-request cleanup. Each job gets a fresh observation, including when its
+guest is reused.
 
 `JobOutput` owns stdout/stderr ranges and leading JVM-banner filtering. Persistent
 execution starts after previously drained bytes; dedicated execution starts at zero.
