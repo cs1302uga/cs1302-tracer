@@ -198,8 +198,6 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
             roots = List.of();
         } // if
         boolean compiledOnly = defaultPackageFallback;
-        Path submittedInput = parsed.isDelimited() ? null
-                : inputPath.map(p -> p.toAbsolutePath().normalize()).orElse(null);
         Set<Path> compiledSources = new LinkedHashSet<>();
         return CompilationHelper.compile(sources, roots, dependencies, compiledSources, compiled -> {
             List<Path> analysisRoots = new ArrayList<>();
@@ -213,8 +211,7 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
                             || discovery == Discovery.NEIGHBORS_OR_COMPILED) && roots.isEmpty()
                             ? List.of(compiled.classPath()) : roots;
             return new SourcePreparation(compiled,
-                    discoverAllCompilationUnits(sources, roots, parserRoots, analysisRoots,
-                            compiledOnly ? compiledSources : null, submittedInput),
+                    discoverAllCompilationUnits(sources, roots, parserRoots, analysisRoots, compiledSources),
                     dependencies, parsed.submitted());
         });
     } // prepareSource
@@ -320,7 +317,7 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      */
     public static List<CompilationUnit> discoverAllCompilationUnits(List<CompilationHelper.SourceFile> sourceFiles,
             List<Path> sourceRoots, List<Path> parserSourceRoots) {
-        return discoverAllCompilationUnits(sourceFiles, sourceRoots, parserSourceRoots, List.of(), null, null);
+        return discoverAllCompilationUnits(sourceFiles, sourceRoots, parserSourceRoots, List.of(), null);
     } // discoverAllCompilationUnits
 
     /**
@@ -329,14 +326,12 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      * @param sourceRoots Ordered neighboring-source roots.
      * @param parserSourceRoots Ordered source resolution roots.
      * @param binaryRoots Version-selected binary directories.
-     * @param compiledSources When non-null (default-package fallback), parse only these javac-compiled files instead
-     *     of walking {@code sourceRoots}.
-     * @param submittedInput Normalized path of a single undelimited input file, or null.
+     * @param compiledSources When non-null, parse only these javac-compiled files instead of walking
+     *     {@code sourceRoots}.
      * @return Source evidence.
      */
     private static List<CompilationUnit> discoverAllCompilationUnits(List<CompilationHelper.SourceFile> sourceFiles,
-            List<Path> sourceRoots, List<Path> parserSourceRoots, List<Path> binaryRoots, Set<Path> compiledSources,
-            Path submittedInput) {
+            List<Path> sourceRoots, List<Path> parserSourceRoots, List<Path> binaryRoots, Set<Path> compiledSources) {
         ParserContext context = ParserContext.create(parserSourceRoots, binaryRoots);
         List<CompilationUnit> allCus = new ArrayList<>();
         Set<String> parsedPaths = new HashSet<>();
@@ -353,7 +348,7 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
                     for (Path p : stream.filter(p -> p.toString().endsWith(".java") && Files.isRegularFile(p))
                             .toList()) {
                         String rel = sourceRoot.relativize(p).toString().replace('\\', '/');
-                        if (!parsedPaths.contains(rel) && !p.toAbsolutePath().normalize().equals(submittedInput)) {
+                        if (!parsedPaths.contains(rel)) {
                             discovered.add(p);
                             parsedPaths.add(rel);
                         } // if

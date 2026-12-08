@@ -146,8 +146,10 @@ public class AstTypeResolver {
     /** Index all provided compilation units. */
     private void indexCompilationUnits() {
         for (CompilationUnit cu : compilationUnits) {
+            SourceAnalysis.checkDeadline();
             if (cu != null) {
                 for (TypeDeclaration<?> typeDecl : cu.findAll(TypeDeclaration.class)) {
+                    SourceAnalysis.checkDeadline();
                     indexTypeDeclaration(typeDecl);
                 } // for
             } // if

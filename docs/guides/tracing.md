@@ -217,12 +217,14 @@ which supports mismatched package folders and multi-root layouts such as Maven
 (`--source-path src/main/java:src/test/java`). Without `--source-path`, a
 packaged `--input` file infers the directory above its matching package path,
 and a single undelimited default-package `--input` file uses its own parent
-directory (parsing only the extra `.java` files that `javac` actually compiled
-for analysis evidence). For
-packaged source read from stdin, the tracer looks for the package directory
-beneath its working directory, then `src/main/java`, then `src`. Default-package
-source read from stdin or a delimited bundle file has no inferred root unless
-`--source-path` is given, so include required helpers in the bundle.
+directory. For packaged source read from stdin, the tracer looks for the package
+directory beneath its working directory, then `src/main/java`, then `src`.
+Default-package source read from stdin or a delimited bundle file has no
+inferred root unless `--source-path` is given, so include required helpers in
+the bundle. In all neighboring-discovery modes, `javac` compiles only the types
+the program uses, and AST analysis parses only submitted sources plus the extra
+`.java` files that `javac` actually compiled, sharing one type solver per job so
+unused files in a large source tree do not slow down traces.
 
 Discovered dependencies can affect compilation and tracing without appearing in
 the submitted `sources` map. To avoid unintentionally compiling matching files

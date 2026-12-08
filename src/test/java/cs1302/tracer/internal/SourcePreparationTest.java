@@ -3,6 +3,7 @@ package cs1302.tracer.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cs1302.tracer.api.TraceClassPath;
+import cs1302.tracer.internal.trace.AstTypeResolver;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
@@ -29,21 +30,37 @@ class SourcePreparationTest {
     }
 
     @Test
-    void neighborDiscoveryIncludesEvidenceWithoutCompilingUnusedSources(@TempDir Path root) throws Exception {
+    void neighborDiscoverySharesOneTypeSolverAndSkipsUnusedSources(@TempDir Path root) throws Exception {
         Path pkg = Files.createDirectories(root.resolve("sample"));
-        String source = "package sample; public class Main { public static void main(String[] args) {} }";
+        String source = "package sample; public class Main { public static void main(String[] args) { Used.ping(); } }";
         Path input = Files.writeString(pkg.resolve("Main.java"), source);
-        Files.writeString(pkg.resolve("Neighbor.java"), "package sample; class Neighbor {}");
+        Files.writeString(pkg.resolve("Used.java"), "package sample; class Used { static void ping() {} }");
+        Files.writeString(pkg.resolve("Unused.java"), "package sample; class Unused {}");
         Files.write(pkg.resolve("Invalid.java"), new byte[] {(byte) 0xff});
         Files.writeString(pkg.resolve("notes.txt"), "not java");
         Files.createDirectories(pkg.resolve("dir.java"));
         try (var prepared = SourcePreparation.prepare(source, Optional.of(input),
                 SourcePreparation.Discovery.NEIGHBORS)) {
             assertThat(prepared.units()).extracting(unit -> unit.getType(0).getNameAsString())
-                    .containsExactlyInAnyOrder("Main", "Neighbor");
-            assertThat(prepared.compilation().classPath().resolve("sample/Neighbor.class")).doesNotExist();
+                    .containsExactlyInAnyOrder("Main", "Used");
+            assertThat(prepared.compilation().classPath().resolve("sample/Unused.class")).doesNotExist();
+            var sharedSolver = prepared.units().getFirst().getData(AstTypeResolver.TYPE_SOLVER);
+            var sharedBinaries = prepared.units().getFirst().getData(AstTypeResolver.BINARY_TYPES);
+            assertThat(prepared.units()).allSatisfy(unit -> {
+                assertThat(unit.getData(AstTypeResolver.TYPE_SOLVER)).isSameAs(sharedSolver);
+                assertThat(unit.getData(AstTypeResolver.BINARY_TYPES)).isSameAs(sharedBinaries);
+            });
         }
-        try (var prepared = SourcePreparation.prepare(source, Optional.of(input),
+        var parsed = CompilationHelper.parseSources(source, Optional.of(input));
+        var walked = SourcePreparation.discoverAllCompilationUnits(parsed.files(), List.of(root), List.of(root));
+        assertThat(walked).extracting(unit -> unit.getType(0).getNameAsString())
+                .containsExactlyInAnyOrder("Main", "Used", "Unused");
+        var walkedSolver = walked.getFirst().getData(AstTypeResolver.TYPE_SOLVER);
+        assertThat(walked).allSatisfy(unit -> assertThat(unit.getData(AstTypeResolver.TYPE_SOLVER))
+                .isSameAs(walkedSolver));
+        String standalone = "package sample; public class Standalone { public static void main(String[] args) {} }";
+        Path standaloneInput = Files.writeString(pkg.resolve("Standalone.java"), standalone);
+        try (var prepared = SourcePreparation.prepare(standalone, Optional.of(standaloneInput),
                 SourcePreparation.Discovery.SUBMITTED_ONLY)) {
             assertThat(prepared.units()).hasSize(1);
         }

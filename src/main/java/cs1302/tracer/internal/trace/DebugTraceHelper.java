@@ -180,6 +180,7 @@ public class DebugTraceHelper {
         boolean snapMainEnd = safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1);
         Map<Integer, List<ExecutionSnapshot>> snapshots = new HashMap<>();
 
+        SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
         VirtualMachine vm = startVmWithCprs(compilationResult);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
@@ -197,7 +198,6 @@ public class DebugTraceHelper {
             exceptionRequest.enable();
 
             HashSet<ReferenceType> loadedClasses = new LinkedHashSet<>();
-            SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
             processBreakpointsEventLoop(vm, compilationResult, safeSpecs, sourceAnalysis, snapshots, loadedClasses,
                     vmOutDrainer, vmErrDrainer, snapMainEnd, inputObservation);
 
@@ -927,6 +927,7 @@ public class DebugTraceHelper {
             throws IOException, IllegalConnectorArgumentsException, VMStartException, InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
 
+        SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
         VirtualMachine vm = startVmWithCprs(compilationResult);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
@@ -946,7 +947,6 @@ public class DebugTraceHelper {
             exceptionRequest.enable();
 
             HashSet<ReferenceType> loadedClasses = new LinkedHashSet<>();
-            SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
             Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
             processChronologicalEventLoop(vm, compilationResult, safeSpecs, sourceAnalysis, chronologicalSnapshots,
                     loadedClasses, vmOutDrainer, vmErrDrainer, includeMainExit, inputObservation);

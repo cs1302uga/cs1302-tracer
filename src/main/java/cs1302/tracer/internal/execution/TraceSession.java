@@ -38,6 +38,7 @@ public final class TraceSession implements AutoCloseable {
     private final List<StreamDrainer> drainers = new ArrayList<>();
     private volatile Process process;
     private volatile boolean finished;
+    private volatile boolean analyzingSources;
     private boolean destroyOnClose = true;
     private String explicitStdout;
     private String explicitStderr;
@@ -194,6 +195,16 @@ public final class TraceSession implements AutoCloseable {
         return override == null || override;
     } // shouldEvalEnumHash
 
+    /** Marks the active trace phase as running source analysis so a deadline expiry reports it distinctly. */
+    public void enterSourceAnalysis() {
+        analyzingSources = true;
+    } // enterSourceAnalysis
+
+    /** Clears the source-analysis marker when source analysis completes or aborts. */
+    public void exitSourceAnalysis() {
+        analyzingSources = false;
+    } // exitSourceAnalysis
+
     /** Checks cancellation and the monotonic tracing deadline. */
     public void check() {
         if (owner.isInterrupted()) {
@@ -201,7 +212,7 @@ public final class TraceSession implements AutoCloseable {
         } // if
         if (started != 0 && limits.timeoutMillis() != 0
                 && System.nanoTime() - started >= limits.timeoutMillis() * 1_000_000) {
-            stop("timeout");
+            stop(analyzingSources ? "source_analysis_timeout" : "timeout");
         } // if
         if (reason.get() != null) {
             throw new Stopped(reason.get());

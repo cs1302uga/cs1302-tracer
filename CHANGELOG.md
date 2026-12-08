@@ -487,6 +487,25 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Bounded source analysis and compiled-only neighbor parsing**
+  ([#89](https://github.com/cs1302uga/cs1302-tracer/issues/89)): source
+  preparation now parses only submitted sources plus the extra `.java` files
+  that `javac` actually compiled across all neighboring-discovery modes
+  (packaged roots, `--source-path`, and default-package single-file inputs),
+  sharing one `CombinedTypeSolver` per job instead of constructing a separate
+  `JavaParserTypeSolver` per file. Previously, a packaged entry inside a large
+  source tree parsed and resolved every unused `.java` file under the source
+  root with unshared per-file solvers, causing quadratic work and memory growth
+  by package size and running past `--timeout-ms`. Source analysis loops
+  (`SourceAnalysis`, `AstTypeResolver`, `InvocationTypeResolver`) now also check
+  the active tracing deadline per compilation unit and declaration on both
+  dedicated and reusable guests, running before dedicated guest launch so a
+  deadline expiry during analysis stops promptly without spawning a guest and
+  reports the new additive `stopReason: "source_analysis_timeout"` (status
+  `stopped`, CLI exit status `3`) with a diagnostic naming the number of
+  compilation units being analyzed. No breaking Java API, CLI, or JSON schema
+  changes.
+
 - **Explicit `--source-path` and default-package single-file discovery**
   ([#86](https://github.com/cs1302uga/cs1302-tracer/issues/86)): `trace` and
   `list-breakpoints` now accept repeatable `--source-path <dirs>` (platform-
@@ -626,6 +645,7 @@ None so far.
 
 ### Commits
 
+- [`91a5de5`](https://github.com/cs1302uga/cs1302-tracer/commit/91a5de574684f9f7b983eacb0281f972fd3bd6cf) Add --source-path option and default-package single-file source discovery (#123).
 - [`83d131c`](https://github.com/cs1302uga/cs1302-tracer/commit/83d131c7300c66b59ea819a7e92bcf5c02c55096) Prefer discovered sources over newer class-path classes (#122).
 - [`64cbc53`](https://github.com/cs1302uga/cs1302-tracer/commit/64cbc53861f08d31ca9ce9f785c6d72d205f67aa) Skip module-info.java during class-path compilation and report a diagnostic.
 - [`22f949e`](https://github.com/cs1302uga/cs1302-tracer/commit/22f949ec393af903f9c81522bf791c5e6d8b844a) Run isolated quiet trusted-inspection calls single-threaded.

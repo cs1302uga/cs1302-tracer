@@ -24,8 +24,9 @@
  * non-fatal compilation diagnostic. Compilation passes {@code -Xprefer:source} so sources on the source path always
  * take precedence over newer class files on the class path. Explicit {@code --source-path} directories override
  * automatic source-root inference for {@code trace} and {@code list-breakpoints}, and single undelimited
- * default-package {@code --input} files fall back to their parent directory while parsing only the extra sources
- * that {@code javac} actually compiled for AST evidence.</p>
+ * default-package {@code --input} files fall back to their parent directory. Across all neighboring-discovery modes,
+ * source preparation parses only submitted sources and the extra source files that {@code javac} actually compiled,
+ * sharing one symbol solver per job.</p>
  *
  * <p>{@link cs1302.tracer.internal.SourceDelimiters} recognizes the shared source-stream grammar.
  * {@link cs1302.tracer.internal.SourceNames} supplies source-name inference to compilation and the supported
