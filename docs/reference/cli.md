@@ -285,7 +285,10 @@ neighboring-source discovery:
 | Stdin | Search the process working directory, `src/main/java`, then `src` for the entry file's package directory; use the first match. |
 | Entry file without a package declaration | No neighboring-source root is inferred, including when helper files sit beside the input file. Submit all required source in a bundle. |
 
-Compilation can use extra sources beneath that root. Because the tracer compiles
+Compilation can use extra sources beneath that root, and prefers those source
+files over `--class-path` entries for the same type regardless of file
+timestamps (`-Xprefer:source`), so freshly compiled output directories do not
+hide discovered sources from tracing. Because the tracer compiles
 and runs programs on the class path, any `module-info.java` discovered under the
 source root or submitted in a source bundle is skipped during compilation;
 `--result-envelope` runs record a note in `diagnostics`. Such discovered dependencies
@@ -571,8 +574,10 @@ use `C:/library/*.jar` for an absolute drive-rooted pattern.
 
 Each pattern's matches are sorted by case-sensitive, locale-independent relative
 path at that pattern's position. Overlapping selections retain the first occurrence
-of the same normalized absolute path. The compiled job output precedes dependencies;
-platform classes retain their normal precedence. A directory does not implicitly
+of the same normalized absolute path. The compiled job output precedes dependencies, and sources under the input's
+discovered source root take precedence over `--class-path` entries for the same
+type regardless of file timestamps; platform classes retain their normal
+precedence. A directory does not implicitly
 include JARs stored inside it or request compilation of its `.java` files. The
 [source-discovery rules](#source-input-and-discovery) apply independently;
 any `module-info.java` under the source root or in a bundle is skipped during

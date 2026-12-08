@@ -334,6 +334,10 @@ with `--class-path classes`.
 `trace` or `list-breakpoints` subcommand. The same entries serve compilation and
 execution. Directory entries contain package-relative class files and resources;
 adding a directory does not compile its Java sources or add JARs inside it.
+When a type exists both as a discovered source under the input's source root
+and as a class file on `--class-path` (such as a freshly compiled `bin/`
+directory), compilation prefers the source file regardless of timestamps so
+that class is still compiled and traced.
 Explicit binary dependencies also work with `FIELDS` inspection and multithread
 tracing.
 
