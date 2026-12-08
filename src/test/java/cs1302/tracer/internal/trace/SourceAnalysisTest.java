@@ -475,6 +475,7 @@ class SourceAnalysisTest {
                 import java.util.function.*;
                 class Helper {
                     static String needTwo(String a, String b, int... rest) { return a + b; }
+                    static String exactTwo(String a, String b) { return a + b; }
                 }
                 class Main {
                     static Object NOT_SAM = Math::abs;
@@ -483,6 +484,7 @@ class SourceAnalysisTest {
                     static Supplier<int[]> BAD_ARR_METH = int[]::clone;
                     static Function<Integer, String> AMBIG_TO_STR = Integer::toString;
                     static Function<String, String> MISSING_METHOD = String::doesNotExist;
+                    static Function<String, String> WRONG_ARITY = Helper::exactTwo;
                     static Function<List<String>, String> MISSING_IFACE_METHOD = List::doesNotExist;
                     static Function<String, String> VARARGS_TOO_FEW = Helper::needTwo;
                     static BiFunction<Integer, String, String> VARARGS_BAD_FIXED = Helper::needTwo;
@@ -500,6 +502,7 @@ class SourceAnalysisTest {
         assertThat(analysis.findStaticLambdaImplementation("Main", "BAD_ARR_METH")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Main", "AMBIG_TO_STR")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Main", "MISSING_METHOD")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "WRONG_ARITY")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Main", "MISSING_IFACE_METHOD")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_TOO_FEW")).isEmpty();
         assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_BAD_FIXED")).isEmpty();

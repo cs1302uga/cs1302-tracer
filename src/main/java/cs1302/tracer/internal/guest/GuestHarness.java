@@ -504,6 +504,88 @@ public final class GuestHarness {
     } // UnclosableOutputStream
 
     /**
+     * Forwarding print stream that ignores student {@link #close()} calls and preserves
+     * {@link PrintStream}'s single-write {@code println} behavior.
+     *
+     * <p>{@link PrintStream} only uses its single-write {@code writeln} fast path when
+     * {@code getClass() == PrintStream.class}; subclasses fall back to separate {@code print}
+     * and {@code newLine} writes, which lets a concurrent stop or flush observe a line without
+     * its trailing line separator.</p>
+     */
+    static final class ForwardingPrintStream extends PrintStream {
+
+        /**
+         * Constructs a forwarding print stream wrapping an unclosable counted stream.
+         *
+         * @param original Underlying print stream.
+         * @param counter Monotonic byte counter.
+         */
+        ForwardingPrintStream(PrintStream original, AtomicLong counter) {
+            super(new UnclosableOutputStream(original, counter), true, StandardCharsets.UTF_8);
+        } // ForwardingPrintStream
+
+        /**
+         * Writes text and the platform line separator in a single underlying write.
+         *
+         * @param text Formatted line text.
+         */
+        private void writeLine(String text) {
+            print(text + System.lineSeparator());
+        } // writeLine
+
+        @Override
+        public void println(boolean x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(char x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(int x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(long x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(float x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(double x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(char[] x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(String x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void println(Object x) {
+            writeLine(String.valueOf(x));
+        } // println
+
+        @Override
+        public void close() {
+            flush();
+        } // close
+
+    } // ForwardingPrintStream
+
+    /**
      * Creates a forwarding print stream protected against student closing.
      *
      * @param original Underlying print stream.
@@ -511,12 +593,7 @@ public final class GuestHarness {
      * @return Non-closeable forwarding print stream.
      */
     static PrintStream createForwardingPrintStream(PrintStream original, AtomicLong counter) {
-        return new PrintStream(new UnclosableOutputStream(original, counter), true, StandardCharsets.UTF_8) {
-            @Override
-            public void close() {
-                flush();
-            } // close
-        };
+        return new ForwardingPrintStream(original, counter);
     } // createForwardingPrintStream
 
     /**

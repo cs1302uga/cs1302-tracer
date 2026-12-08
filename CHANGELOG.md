@@ -487,6 +487,23 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Atomic `println` writes on reusable-guest standard streams:**
+  `GuestHarness.createForwardingPrintStream` now returns a `ForwardingPrintStream`
+  that overrides the typed `println(...)` overloads to write each value together
+  with `System.lineSeparator()` in one underlying write, restoring standard
+  `PrintStream`'s `writeln` behavior. Previously, the anonymous `PrintStream`
+  subclass bypassed `PrintStream`'s `getClass() == PrintStream.class` fast path
+  and fell back to separate `print(...)` and `newLine()` writes, each flushed to
+  the guest stdout/stderr pipe; when a lingering background thread called
+  `System.out.println(...)` concurrently with `GuestHarness.onJobCompleted()`,
+  the VM-wide completion pause could freeze the thread between the text write
+  and the newline write and leave the job's captured output ending in a torn
+  line without its trailing newline (observed in
+  `EarlierJobCleanupIsolationTest.uninterruptibleJobThreadEndsItsGuestBeforeALaterJob`).
+  Applies to reusable single-stack guests (`batch-trace`, `BatchTracer`, and
+  single-stack `Tracer` jobs); dedicated guests already used `PrintStream`
+  directly. No Java API, CLI, or JSON schema changes.
+
 - **Structured class-path preparation errors (`class_path_error` / `classPathError`)**
   ([#88](https://github.com/cs1302uga/cs1302-tracer/issues/88)): class-path
   preparation failures across CLI `trace --result-envelope`, `batch-trace` /
@@ -797,6 +814,7 @@ None so far.
 
 ### Commits
 
+- [`90f6b8e`](https://github.com/cs1302uga/cs1302-tracer/commit/90f6b8ee8e349ce43bf04692113317d630727732) Report structured class_path_error stop reason and envelope details (#132).
 - [`c5606e3`](https://github.com/cs1302uga/cs1302-tracer/commit/c5606e3baff62fa95689b3db5eb206c9bb780e34) Key frame source observations and AST maps by binary, erased names (#131).
 - [`242c8b6`](https://github.com/cs1302uga/cs1302-tracer/commit/242c8b64d7d7aac676e7a3805527013fac424e7d) Configure fork-safe authenticated Maven CI mirror (#129).
 - [`0c39b58`](https://github.com/cs1302uga/cs1302-tracer/commit/0c39b5885a5848e4a6212097c6bfa5281b574d05) Reconstruct static method-reference initializers as pass-through lambdas (#128).
