@@ -308,10 +308,19 @@ class ModuleInfoCompilationIntegrationTest {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Set<String> classes = new LinkedHashSet<>();
         Set<String> skipped = new LinkedHashSet<>();
+        Set<Path> compiledSources = new LinkedHashSet<>();
+        Path out = Files.createDirectories(tempDir.resolve("out"));
         try (StandardJavaFileManager std = compiler.getStandardFileManager(null, null, null)) {
+            std.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(out));
             std.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of(src));
             std.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(src));
-            JavaFileManager fm = CompilationHelper.classPathFileManager(std, classes, skipped);
+            JavaFileManager fm = CompilationHelper.classPathFileManager(std, out, classes, skipped, compiledSources);
+
+            // Output with null sibling records the class name without adding a compiled source path.
+            fm.getJavaFileForOutput(StandardLocation.CLASS_OUTPUT, "app.Synthetic",
+                    JavaFileObject.Kind.CLASS, null);
+            assertThat(classes).containsExactly("app.Synthetic");
+            assertThat(compiledSources).isEmpty();
 
             // Non-SOURCE_PATH lookup delegates normally.
             assertThat(fm.getJavaFileForInput(StandardLocation.CLASS_PATH, "module-info",

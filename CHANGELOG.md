@@ -487,6 +487,28 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Explicit `--source-path` and default-package single-file discovery**
+  ([#86](https://github.com/cs1302uga/cs1302-tracer/issues/86)): `trace` and
+  `list-breakpoints` now accept repeatable `--source-path <dirs>` (platform-
+  separated with `:` on Unix and `;` on Windows) to pass explicit source roots
+  to compilation and type resolution, overriding automatic inference. This
+  supports layouts where a file's `package` declaration does not match its
+  folder hierarchy and multi-root layouts such as Maven (`src/main/java` plus
+  `src/test/java`). Missing or non-directory `--source-path` entries fail
+  preparation (exit status `1`, or a `compile_error` envelope with
+  `--result-envelope`), and combining `--source-path` with `--inspection FIELDS`
+  or `--multithread` is rejected as a usage error (exit status `2`). When
+  `--source-path` is omitted and `--input` names a single undelimited Java file
+  without a `package` declaration, compilation now uses that file's parent
+  directory as its source root (matching `javac Driver.java`) while parsing
+  only the extra `.java` files that `javac` actually compiled for AST evidence,
+  avoiding both large-directory scans and collisions with unrelated `.java`
+  files in the same folder. Combined with `-Xprefer:source`, edited sibling sources
+  now override in-place `.class` files on `--class-path`. Default-package
+  delimited bundles and stdin inputs keep having no inferred root. Adds the
+  optional `--source-path` CLI flag; no breaking CLI, Java API, or JSON schema
+  changes.
+
 - **Discovered sources win over newer class files on `--class-path`**
   ([#82](https://github.com/cs1302uga/cs1302-tracer/issues/82)): guest
   compilation now passes `-Xprefer:source` to `javac`. Previously `javac`'s
@@ -604,6 +626,7 @@ None so far.
 
 ### Commits
 
+- [`83d131c`](https://github.com/cs1302uga/cs1302-tracer/commit/83d131c7300c66b59ea819a7e92bcf5c02c55096) Prefer discovered sources over newer class-path classes (#122).
 - [`64cbc53`](https://github.com/cs1302uga/cs1302-tracer/commit/64cbc53861f08d31ca9ce9f785c6d72d205f67aa) Skip module-info.java during class-path compilation and report a diagnostic.
 - [`22f949e`](https://github.com/cs1302uga/cs1302-tracer/commit/22f949ec393af903f9c81522bf791c5e6d8b844a) Run isolated quiet trusted-inspection calls single-threaded.
 - [`1e85aad`](https://github.com/cs1302uga/cs1302-tracer/commit/1e85aad8ca7653c1f8c8c42d26784cecf883fd75) Replace reusable batch guests that retain leftover cleanup work.

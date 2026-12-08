@@ -116,8 +116,8 @@ class TracingApiTest {
         String combined = "// --- Main.java ---\n" + main + "\n// --- Helper.java ---\n" + helper;
         try (CompilationHelper.CompilationResult compiled = CompilationHelper.compile(combined)) {
             List<CompilationUnit> units = List.of(
-                    SourcePreparation.parseSource(main, Optional.of(compiled.classPath())),
-                    SourcePreparation.parseSource(helper, Optional.of(compiled.classPath())));
+                    SourcePreparation.parseSource(main, List.of(compiled.classPath())),
+                    SourcePreparation.parseSource(helper, List.of(compiled.classPath())));
             Map<Integer, List<ExecutionSnapshot>> snapshots = DebugTraceHelper.trace(compiled, List.of(4, -1), units);
             assertThat(snapshots.get(4)).hasSize(2);
             assertThat(snapshots.get(4)).extracting(snapshot -> snapshot.sourcePath().orElseThrow())

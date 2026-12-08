@@ -193,7 +193,7 @@ public class AstTypeResolverTest {
                     }
                     """;
 
-            try (CompilationResult compilationResult = CompilationHelper.compile(source, Optional.empty())) {
+            try (CompilationResult compilationResult = CompilationHelper.compile(source, List.of())) {
                 com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver combinedTypeSolver = new com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver();
                 combinedTypeSolver
                         .add(new com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver());
@@ -276,7 +276,7 @@ public class AstTypeResolverTest {
                     }
                     """;
 
-            try (CompilationResult compilationResult = CompilationHelper.compile(source, Optional.empty())) {
+            try (CompilationResult compilationResult = CompilationHelper.compile(source, List.of())) {
                 com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver combinedTypeSolver = new com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver();
                 combinedTypeSolver
                         .add(new com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver());
@@ -511,7 +511,7 @@ public class AstTypeResolverTest {
                     record Person(String name, int age) {}
                     """;
 
-            try (CompilationResult compilationResult = CompilationHelper.compile(source, Optional.empty())) {
+            try (CompilationResult compilationResult = CompilationHelper.compile(source, List.of())) {
                 com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver combinedTypeSolver = new com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver();
                 combinedTypeSolver
                         .add(new com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver());

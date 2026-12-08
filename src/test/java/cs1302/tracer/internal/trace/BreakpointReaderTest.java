@@ -55,7 +55,7 @@ class BreakpointReaderTest {
             writer.visitEnd();
             Files.write(directory.resolve("Synthetic.class"), writer.toByteArray());
             var compiled = new CompilationHelper.CompilationResult(directory, java.util.Set.of("Synthetic"),
-                    "Synthetic", java.util.Optional.empty());
+                    "Synthetic", java.util.List.of());
             assertThat(BreakpointReader.read(compiled)).isEmpty();
         }
     }

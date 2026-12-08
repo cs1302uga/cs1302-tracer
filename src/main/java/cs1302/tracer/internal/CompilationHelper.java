@@ -84,15 +84,18 @@ public class CompilationHelper {
 
         private final List<SourceFile> files;
         private final SubmittedSources submitted;
+        private final boolean delimited;
 
         /**
          * Constructs one correlated result without exposing a separately supplied description.
          * @param code Original complete source input.
          * @param files Files parsed from that input.
+         * @param delimited True if the input used file delimiters rather than a single raw source file.
          */
-        private ParsedSources(String code, List<SourceFile> files) {
+        private ParsedSources(String code, List<SourceFile> files, boolean delimited) {
             this.files = List.copyOf(files);
             this.submitted = new SubmittedSources(code, this.files);
+            this.delimited = delimited;
         } // ParsedSources
 
         /**
@@ -110,6 +113,14 @@ public class CompilationHelper {
         public SubmittedSources submitted() {
             return this.submitted;
         } // submitted
+
+        /**
+         * Returns whether the parsed input was a delimited source bundle.
+         * @return True if the input contained source delimiters.
+         */
+        boolean isDelimited() {
+            return this.delimited;
+        } // isDelimited
 
     } // ParsedSources
 
@@ -137,29 +148,6 @@ public class CompilationHelper {
      *     problem as {@code path:line:column: error: message}.
      */
     public static ParsedSources parseSources(String rawInput, Optional<Path> inputPath) {
-        return new ParsedSources(rawInput, parseMultiFileStream(rawInput, inputPath));
-    } // parseSources
-
-    /**
-     * Parse a single-file or multi-file Java stream demarcated by comment delimiters.
-     * Parse failures are reported as by {@link #parseSources(String, Optional)} without an input path.
-     *
-     * @param rawInput The raw input string from stdin or file.
-     * @return A list of {@link SourceFile} objects parsed from the input stream.
-     * @throws IllegalArgumentException If the input is null or a submitted file cannot be parsed or named.
-     */
-    public static List<SourceFile> parseMultiFileStream(String rawInput) {
-        return parseMultiFileStream(rawInput, Optional.empty());
-    } // parseMultiFileStream
-
-    /**
-     * Parses a single-file or delimited stream, reporting unparsed undelimited input under its input path.
-     *
-     * @param rawInput The raw input string from stdin or file.
-     * @param inputPath Path reported for undelimited input; without one, the path is inferred.
-     * @return Parsed submitted files.
-     */
-    private static List<SourceFile> parseMultiFileStream(String rawInput, Optional<Path> inputPath) {
         if (rawInput == null) {
             throw new IllegalArgumentException("Input source cannot be null");
         } // if
@@ -183,10 +171,23 @@ public class CompilationHelper {
             } // if
             CompilationUnit cu = parseResult.getResult().get();
             String relPath = SourceNames.requirePublicBinaryName(cu).replace('.', File.separatorChar) + ".java";
-            return List.of(new SourceFile(relPath, rawInput, cu));
+            return new ParsedSources(rawInput, List.of(new SourceFile(relPath, rawInput, cu)), false);
         } // if
 
-        return parseMultiFileParts(rawInput, delimiterStarts, delimiterEnds, filePaths, parser);
+        return new ParsedSources(rawInput,
+                parseMultiFileParts(rawInput, delimiterStarts, delimiterEnds, filePaths, parser), true);
+    } // parseSources
+
+    /**
+     * Parse a single-file or multi-file Java stream demarcated by comment delimiters.
+     * Parse failures are reported as by {@link #parseSources(String, Optional)} without an input path.
+     *
+     * @param rawInput The raw input string from stdin or file.
+     * @return A list of {@link SourceFile} objects parsed from the input stream.
+     * @throws IllegalArgumentException If the input is null or a submitted file cannot be parsed or named.
+     */
+    public static List<SourceFile> parseMultiFileStream(String rawInput) {
+        return parseSources(rawInput, Optional.empty()).files();
     } // parseMultiFileStream
 
     /**
@@ -295,6 +296,9 @@ public class CompilationHelper {
 
     /**
      * Automatically infer the source root directory for a given compilation unit and path.
+     * For a packaged entry file, walks up matching package segments from an input file or searches
+     * {@code .}, {@code src/main/java}, and {@code src} for stdin. For a default-package entry read
+     * from a file, returns the file's existing parent directory; stdin without a package has no root.
      *
      * @param cu The parsed compilation unit.
      * @param inputPath The optional path to the input source file.
@@ -303,7 +307,11 @@ public class CompilationHelper {
     public static Optional<Path> findSourceRoot(CompilationUnit cu, Optional<Path> inputPath) {
         Optional<String> pkgName = cu.getPackageDeclaration().map(p -> p.getNameAsString());
         if (pkgName.isEmpty()) {
-            return Optional.empty();
+            if (inputPath.isEmpty()) {
+                return Optional.empty();
+            } // if
+            Path parent = inputPath.get().toAbsolutePath().normalize().getParent();
+            return parent != null && Files.isDirectory(parent) ? Optional.of(parent) : Optional.empty();
         } // if
 
         String pkgPathStr = pkgName.get().replace('.', File.separatorChar);
@@ -348,21 +356,21 @@ public class CompilationHelper {
      * @throws IllegalArgumentException If the Java program failed to compile.
      */
     public static CompilationResult compile(String javaSource) throws IOException {
-        return compile(javaSource, Optional.empty());
+        return compile(javaSource, List.of());
     } // compile
 
     /**
-     * Compile a Java program with an optional root for discovering additional Java sources.
-     * This root does not implicitly add precompiled binary dependencies.
+     * Compile a Java program with ordered roots for discovering additional Java sources.
+     * These roots do not implicitly add precompiled binary dependencies.
      *
      * @param javaSource The Java program to compile.
-     * @param sourceRoot The optional directory containing package-relative Java sources.
+     * @param sourceRoots Ordered directories containing package-relative Java sources.
      * @return The CompilationResult for this compilation.
      * @throws IOException If an I/O error occurs.
      * @throws IllegalArgumentException If the Java program failed to compile.
      */
-    public static CompilationResult compile(String javaSource, Optional<Path> sourceRoot) throws IOException {
-        return compile(parseMultiFileStream(javaSource), sourceRoot, Function.identity());
+    public static CompilationResult compile(String javaSource, List<Path> sourceRoots) throws IOException {
+        return compile(parseMultiFileStream(javaSource), sourceRoots, Function.identity());
     } // compile
 
     /**
@@ -370,15 +378,15 @@ public class CompilationHelper {
      *
      * @param <T> Prepared result type.
      * @param sourceFiles Parsed submitted sources.
-     * @param sourceRoot Additional Java source search root.
+     * @param sourceRoots Additional Java source search roots.
      * @param finish Preparation that receives the compiled files.
      * @return The prepared result.
      * @throws IOException On compilation I/O failure.
      */
-    static <T> T compile(List<SourceFile> sourceFiles, Optional<Path> sourceRoot,
+    static <T> T compile(List<SourceFile> sourceFiles, List<Path> sourceRoots,
             Function<CompilationResult, T> finish) throws IOException {
         try (PreparedClassPath dependencies = PreparedClassPath.prepare(TraceClassPath.empty())) {
-            return compile(sourceFiles, sourceRoot, dependencies, finish);
+            return compile(sourceFiles, sourceRoots, dependencies, new LinkedHashSet<>(), finish);
         } // try
     } // compile
 
@@ -386,21 +394,22 @@ public class CompilationHelper {
      * Compiles against prepared binary views without resolving manifests again.
      * @param <T> Prepared result type.
      * @param sourceFiles Submitted sources.
-     * @param sourceRoot Optional source-discovery root.
+     * @param sourceRoots Ordered source-discovery roots.
      * @param dependencies Correlated guest paths and host views, borrowed for compilation.
+     * @param compiledSources Collector for extra source files compiled from {@code sourceRoots}.
      * @param finish Ownership transfer after successful compilation.
      * @return Prepared result.
      * @throws IOException On compilation I/O failure.
      */
-    static <T> T compile(List<SourceFile> sourceFiles, Optional<Path> sourceRoot, PreparedClassPath dependencies,
-            Function<CompilationResult, T> finish) throws IOException {
+    static <T> T compile(List<SourceFile> sourceFiles, List<Path> sourceRoots, PreparedClassPath dependencies,
+            Set<Path> compiledSources, Function<CompilationResult, T> finish) throws IOException {
         boolean previewEnabled = detectPreviewUsage(sourceFiles.stream().map(SourceFile::ast).toList());
         Path workingDir = Files.createTempDirectory("code-tracer");
         try {
             Set<String> skippedModuleInfos = new LinkedHashSet<>();
             List<File> files = writeSourceFiles(workingDir, sourceFiles, skippedModuleInfos);
-            Set<String> classes = files.isEmpty() ? Set.of() : compileFiles(workingDir, files, sourceRoot,
-                    previewEnabled, dependencies.binaryRoots(), skippedModuleInfos);
+            Set<String> classes = files.isEmpty() ? Set.of() : compileFiles(workingDir, files, sourceRoots,
+                    previewEnabled, dependencies.binaryRoots(), skippedModuleInfos, compiledSources);
             SourceFile entryPoint = findEntryPoint(sourceFiles);
             MethodDeclaration mainMethod = findMain(entryPoint.ast());
             String mainClass = getMainBinaryName(entryPoint.ast(), mainMethod, classes);
@@ -409,7 +418,7 @@ public class CompilationHelper {
                             + "programs on the class path.")
                     .toList();
             return finish.apply(new CompilationResult(workingDir, classes, mainClass,
-                    sourceRoot.isPresent() ? sourceRoot : Optional.of(workingDir), previewEnabled,
+                    sourceRoots.isEmpty() ? List.of(workingDir) : sourceRoots, previewEnabled,
                     dependencies.entries(), compilationDiagnostics));
         } catch (IOException | RuntimeException | Error failure) {
             cleanupAfterFailure(workingDir, failure);
@@ -436,15 +445,17 @@ public class CompilationHelper {
      *
      * @param workingDir Output directory.
      * @param files Source files.
-     * @param sourceRoot Optional Java source search root.
+     * @param sourceRoots Ordered Java source search roots.
      * @param previewEnabled Whether preview features are enabled.
      * @param binaryRoots Prepared dependency directories.
      * @param skippedModuleInfos Collector for any {@code module-info.java} skipped on the source path.
+     * @param compiledSources Collector for extra source files compiled from {@code sourceRoots}.
      * @return Compiled binary names.
      * @throws IOException On file manager failure.
      */
-    private static Set<String> compileFiles(Path workingDir, List<File> files, Optional<Path> sourceRoot,
-            boolean previewEnabled, List<Path> binaryRoots, Set<String> skippedModuleInfos) throws IOException {
+    private static Set<String> compileFiles(Path workingDir, List<File> files, List<Path> sourceRoots,
+            boolean previewEnabled, List<Path> binaryRoots, Set<String> skippedModuleInfos,
+            Set<Path> compiledSources) throws IOException {
         Set<String> classes = new HashSet<>();
         JavaCompiler compiler = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(),
                 "Could not get Java compiler");
@@ -455,9 +466,10 @@ public class CompilationHelper {
             classPath.addAll(binaryRoots);
             standard.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
             standard.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
-            JavaFileManager forwarding = classPathFileManager(standard, classes, skippedModuleInfos);
+            JavaFileManager forwarding = classPathFileManager(standard, workingDir, classes, skippedModuleInfos,
+                    compiledSources);
             boolean success = compiler.getTask(null, forwarding, diagnostics,
-                    buildCompilerOptions(workingDir, sourceRoot, previewEnabled), null,
+                    buildCompilerOptions(workingDir, sourceRoots, previewEnabled), null,
                     standard.getJavaFileObjectsFromFiles(files)).call();
             if (!success) {
                 throw new IllegalArgumentException(COMPILATION_FAILED + diagnostics.getDiagnostics().stream()
@@ -468,21 +480,31 @@ public class CompilationHelper {
     } // compileFiles
 
     /**
-     * Wraps a file manager to record compiled output classes and skip {@code module-info.java} on the source path,
-     * since the tracer compiles and runs programs on the class path.
+     * Wraps a file manager to record compiled output classes, capture extra source files compiled from the source
+     * path, and skip {@code module-info.java} on the source path, since the tracer compiles and runs programs on
+     * the class path.
      *
      * @param standard Underlying standard file manager.
+     * @param workingDir Temporary directory holding submitted source files and class output.
      * @param classes Collector for compiled output class binary names.
      * @param skippedModuleInfos Collector for skipped {@code module-info.java} paths.
+     * @param compiledSources Collector for extra source files compiled outside {@code workingDir}.
      * @return Forwarding file manager.
      */
-    static JavaFileManager classPathFileManager(StandardJavaFileManager standard, Set<String> classes,
-            Set<String> skippedModuleInfos) {
+    static JavaFileManager classPathFileManager(StandardJavaFileManager standard, Path workingDir, Set<String> classes,
+            Set<String> skippedModuleInfos, Set<Path> compiledSources) {
+        Path normalizedWorkingDir = workingDir.toAbsolutePath().normalize();
         return new ForwardingJavaFileManager<>(standard) {
             @Override
             public JavaFileObject getJavaFileForOutput(Location location, String className, Kind kind,
                     FileObject sibling) throws IOException {
                 classes.add(className);
+                if (sibling != null) {
+                    Path source = Path.of(sibling.toUri()).toAbsolutePath().normalize();
+                    if (!source.startsWith(normalizedWorkingDir)) {
+                        compiledSources.add(source);
+                    } // if
+                } // if
                 return super.getJavaFileForOutput(location, className, kind, sibling);
             } // getJavaFileForOutput
 
@@ -544,11 +566,11 @@ public class CompilationHelper {
      * Builds javac compiler command-line options.
      *
      * @param workingDir Temporary compilation directory.
-     * @param sourceRoot Optional source root.
+     * @param sourceRoots Ordered source roots.
      * @param previewEnabled Whether preview features are enabled.
      * @return List of option strings.
      */
-    private static List<String> buildCompilerOptions(Path workingDir, Optional<Path> sourceRoot,
+    private static List<String> buildCompilerOptions(Path workingDir, List<Path> sourceRoots,
             boolean previewEnabled) {
         List<String> compilerOptions = new ArrayList<>();
         compilerOptions.add("-g");
@@ -562,11 +584,14 @@ public class CompilationHelper {
         compilerOptions.add("-d");
         compilerOptions.add(workingDir.toAbsolutePath().toString());
         compilerOptions.add("-sourcepath");
-        String sourcePathStr = workingDir.toAbsolutePath().toString();
-        if (sourceRoot.isPresent() && Files.isDirectory(sourceRoot.get())) {
-            sourcePathStr += File.pathSeparator + sourceRoot.get().toAbsolutePath().toString();
-        } // if
-        compilerOptions.add(sourcePathStr);
+        List<String> sourcePathEntries = new ArrayList<>();
+        sourcePathEntries.add(workingDir.toAbsolutePath().toString());
+        for (Path sourceRoot : sourceRoots) {
+            if (Files.isDirectory(sourceRoot)) {
+                sourcePathEntries.add(sourceRoot.toAbsolutePath().toString());
+            } // if
+        } // for
+        compilerOptions.add(String.join(File.pathSeparator, sourcePathEntries));
         return compilerOptions;
     } // buildCompilerOptions
 
@@ -731,27 +756,28 @@ public class CompilationHelper {
      * @param classPath Root of the class path where compiled classes were output.
      * @param compiledClassNames Binary names of the classes that were compiled.
      * @param mainClass Binary name of the class that contains the main method.
-     * @param sourceRoot The source root used during compilation, if any.
+     * @param sourceRoots Ordered source roots used during compilation.
      * @param previewEnabled True if preview features were enabled during compilation.
      * @param dependencies Prepared binary dependencies, owned by the enclosing preparation.
      * @param diagnostics Non-fatal compilation notes, such as skipped {@code module-info.java} files.
      */
     @API(status = API.Status.INTERNAL, since = "4.0.0")
     public record CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
-            Optional<Path> sourceRoot, boolean previewEnabled, List<Path> dependencies, List<String> diagnostics)
+            List<Path> sourceRoots, boolean previewEnabled, List<Path> dependencies, List<String> diagnostics)
             implements AutoCloseable {
 
         /**
-         * Detaches the effective dependency path and diagnostic lists.
+         * Detaches the effective source roots, dependency paths, and diagnostic lists.
          * @param classPath Owned class output directory.
          * @param compiledClassNames Compiled binary names.
          * @param mainClass Main entry class.
-         * @param sourceRoot Optional source root.
+         * @param sourceRoots Ordered source roots.
          * @param previewEnabled Preview compilation status.
          * @param dependencies Prepared binary dependency paths.
          * @param diagnostics Non-fatal compilation notes.
          */
         public CompilationResult {
+            sourceRoots = List.copyOf(sourceRoots);
             dependencies = List.copyOf(dependencies);
             diagnostics = List.copyOf(diagnostics);
         } // CompilationResult
@@ -761,13 +787,13 @@ public class CompilationHelper {
          * @param classPath Owned class output directory.
          * @param compiledClassNames Compiled binary names.
          * @param mainClass Main entry class.
-         * @param sourceRoot Optional source root.
+         * @param sourceRoots Ordered source roots.
          * @param previewEnabled Preview compilation status.
          * @param dependencies Prepared binary dependency paths.
          */
         public CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
-                Optional<Path> sourceRoot, boolean previewEnabled, List<Path> dependencies) {
-            this(classPath, compiledClassNames, mainClass, sourceRoot, previewEnabled, dependencies, List.of());
+                List<Path> sourceRoots, boolean previewEnabled, List<Path> dependencies) {
+            this(classPath, compiledClassNames, mainClass, sourceRoots, previewEnabled, dependencies, List.of());
         } // CompilationResult
 
         /**
@@ -775,36 +801,36 @@ public class CompilationHelper {
          * @param classPath Class output path.
          * @param compiledClassNames Compiled binary names.
          * @param mainClass Main class.
-         * @param sourceRoot Optional source root.
+         * @param sourceRoots Ordered source roots.
          * @param previewEnabled Preview status.
          */
         public CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
-                Optional<Path> sourceRoot, boolean previewEnabled) {
-            this(classPath, compiledClassNames, mainClass, sourceRoot, previewEnabled, List.of());
+                List<Path> sourceRoots, boolean previewEnabled) {
+            this(classPath, compiledClassNames, mainClass, sourceRoots, previewEnabled, List.of());
         } // CompilationResult
 
         /**
-         * Constructs a CompilationResult with an explicit source root.
+         * Constructs a CompilationResult with explicit source roots.
          *
          * @param classPath Class output path.
          * @param compiledClassNames Set of compiled class names.
          * @param mainClass Main entry class name.
-         * @param sourceRoot Source root path.
+         * @param sourceRoots Ordered source root paths.
          */
         public CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
-                Optional<Path> sourceRoot) {
-            this(classPath, compiledClassNames, mainClass, sourceRoot, false);
+                List<Path> sourceRoots) {
+            this(classPath, compiledClassNames, mainClass, sourceRoots, false);
         } // CompilationResult
 
         /**
-         * Constructs a CompilationResult without an explicit source root.
+         * Constructs a CompilationResult without explicit source roots.
          *
          * @param classPath Class output path.
          * @param compiledClassNames Set of compiled class names.
          * @param mainClass Main entry class name.
          */
         public CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass) {
-            this(classPath, compiledClassNames, mainClass, Optional.empty(), false);
+            this(classPath, compiledClassNames, mainClass, List.of());
         } // CompilationResult
 
         @Override

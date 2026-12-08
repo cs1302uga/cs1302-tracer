@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 class GenericInvocationTest {
     private List<ExecutionSnapshot> trace(String source, int line) throws Exception {
-        var unit = App.parseSource(source, Optional.empty());
+        var unit = App.parseSource(source, List.of());
         try (var compiled = CompilationHelper.compile(source)) {
             return DebugTraceHelper.trace(compiled, List.of(line), unit, "").get(line);
         }
@@ -321,7 +321,7 @@ class GenericInvocationTest {
             session.enableMultithread();
             var snapshots = DebugTraceHelper.traceChronological(compiled,
                     DebugTraceHelper.getValidBreakpointLines(compiled),
-                    List.of(App.parseSource(source, Optional.empty())), true);
+                    List.of(App.parseSource(source, List.of())), true);
             var labels = snapshots.stream().flatMap(s -> s.threads().stream()).flatMap(t -> t.stack().stream())
                     .filter(f -> f.methodName().equals("helper")).flatMap(f -> f.visibleVariables().stream())
                     .filter(f -> f.identifier().equals("item")).map(f -> f.typeName()).toList();

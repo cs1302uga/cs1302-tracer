@@ -18,7 +18,7 @@ class AppFailureTest {
         var trace = new App.Trace();
         assertThatThrownBy(() -> trace.parseSource("/*")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Failed to parse Java source");
-        assertThatThrownBy(() -> trace.parseSource("/*", Optional.empty())).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> trace.parseSource("/*", List.of())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Failed to parse Java source with symbol solver");
     }
 
@@ -93,8 +93,8 @@ class AppFailureTest {
         var trace = new App.Trace();
         Files.write(directory.resolve("Invalid.java"), new byte[] { (byte) 0xff });
         Files.writeString(directory.resolve("notes.txt"), "not java");
-        assertThat(App.discoverAllCompilationUnits(List.of(), Optional.of(directory), Optional.empty())).isEqualTo(List.of());
-        assertThat(App.discoverAllCompilationUnits(List.of(), Optional.of(directory.resolve("missing")), Optional.empty()))
+        assertThat(App.discoverAllCompilationUnits(List.of(), List.of(directory), List.of())).isEqualTo(List.of());
+        assertThat(App.discoverAllCompilationUnits(List.of(), List.of(directory.resolve("missing")), List.of()))
                 .isEqualTo(List.of());
         assertThat(trace.getInputPath()).isEmpty();
     }

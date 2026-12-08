@@ -1,11 +1,16 @@
 package cs1302.tracer.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import java.nio.file.Path;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import cs1302.tracer.api.TraceClassPath;
 import java.nio.file.Files;
-import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SourcePreparationTest {
     @Test
@@ -22,6 +27,7 @@ class SourcePreparationTest {
         }
         assertThat(classes).doesNotExist();
     }
+
     @Test
     void neighborDiscoveryIncludesEvidenceWithoutCompilingUnusedSources(@TempDir Path root) throws Exception {
         Path pkg = Files.createDirectories(root.resolve("sample"));
@@ -30,6 +36,7 @@ class SourcePreparationTest {
         Files.writeString(pkg.resolve("Neighbor.java"), "package sample; class Neighbor {}");
         Files.write(pkg.resolve("Invalid.java"), new byte[] {(byte) 0xff});
         Files.writeString(pkg.resolve("notes.txt"), "not java");
+        Files.createDirectories(pkg.resolve("dir.java"));
         try (var prepared = SourcePreparation.prepare(source, Optional.of(input),
                 SourcePreparation.Discovery.NEIGHBORS)) {
             assertThat(prepared.units()).extracting(unit -> unit.getType(0).getNameAsString())
@@ -41,6 +48,7 @@ class SourcePreparationTest {
             assertThat(prepared.units()).hasSize(1);
         }
     }
+
     @Test
     void compiledSourceFallbackResolvesOtherSubmittedFiles() throws Exception {
         String source = "// --- Main.java ---\n"
@@ -51,5 +59,126 @@ class SourcePreparationTest {
             assertThat(prepared.units().getFirst().getType(0).asClassOrInterfaceDeclaration()
                     .getExtendedTypes().get(0).resolve().describe()).isEqualTo("Parent");
         }
+    }
+
+    @Test
+    void defaultPackageFileParsesOnlyCompiledSiblingsWithoutWalkingFolder(@TempDir Path flat) throws Exception {
+        String driver = "public class Main { public static void main(String[] args) { Helper.ping(); } }";
+        Path driverFile = Files.writeString(flat.resolve("Main.java"), driver);
+        Files.writeString(flat.resolve("Helper.java"), "public class Helper { public static void ping() {} }");
+        Files.writeString(flat.resolve("Unused.java"), "public class Unused {}");
+        Files.writeString(flat.resolve("DuplicateMain.java"), "public class Main {}");
+        Files.writeString(flat.resolve("Scratch.java"), "public class Scratch { int broken = ; }");
+        Path nested = Files.createDirectories(flat.resolve("nested"));
+        Files.writeString(nested.resolve("Deep.java"), "package nested; public class Deep {}");
+
+        try (var prepared = SourcePreparation.prepare(driver, Optional.of(driverFile),
+                SourcePreparation.Discovery.NEIGHBORS)) {
+            assertThat(prepared.compilation().compiledClassNames()).contains("Main", "Helper");
+            assertThat(prepared.compilation().sourceRoots()).containsExactly(flat.toAbsolutePath().normalize());
+            assertThat(prepared.units()).extracting(unit -> unit.getType(0).getNameAsString())
+                    .containsExactlyInAnyOrder("Main", "Helper");
+        }
+
+        // Delimited bundle in the same folder does not infer the folder as a default-package root.
+        String bundle = "// --- Main.java ---\n" + driver + "\n";
+        Path bundleFile = Files.writeString(flat.resolve("bundle.txt"), bundle);
+        assertThatThrownBy(() -> SourcePreparation.prepare(bundle, Optional.of(bundleFile),
+                SourcePreparation.Discovery.NEIGHBORS))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Helper");
+    }
+
+    @Test
+    void explicitSourceRootsOverrideInferenceAndSupportMultipleRoots(@TempDir Path root) throws Exception {
+        Path src = Files.createDirectories(root.resolve("src"));
+        Path appDir = Files.createDirectories(src.resolve("cs1302/app"));
+        Path utilDir = Files.createDirectories(src.resolve("cs1302/util"));
+        String mismatchedDriver = """
+                package app;
+                import cs1302.util.Helper;
+                public class Driver {
+                    public static void main(String[] args) {
+                        System.out.println(Helper.msg());
+                    }
+                }
+                """;
+        Path driverFile = Files.writeString(appDir.resolve("Driver.java"), mismatchedDriver);
+        Files.writeString(utilDir.resolve("Helper.java"), """
+                package cs1302.util;
+                public class Helper {
+                    public static String msg() {
+                        return "util";
+                    }
+                }
+                """);
+
+        try (var prepared = SourcePreparation.prepare(mismatchedDriver, Optional.of(driverFile),
+                SourcePreparation.Discovery.NEIGHBORS, TraceClassPath.empty(), List.of(src, src))) {
+            assertThat(prepared.compilation().compiledClassNames()).contains("app.Driver", "cs1302.util.Helper");
+            assertThat(prepared.compilation().sourceRoots()).containsExactly(src.toAbsolutePath().normalize());
+            assertThat(prepared.units()).extracting(unit -> unit.getType(0).getNameAsString())
+                    .containsExactlyInAnyOrder("Driver", "Helper");
+        }
+
+        // Two-root Maven layout: src/test/java uses src/main/java.
+        Path mainRoot = Files.createDirectories(root.resolve("mvn/src/main/java"));
+        Path testRoot = Files.createDirectories(root.resolve("mvn/src/test/java"));
+        Files.createDirectories(mainRoot.resolve("cs1302/util"));
+        Files.createDirectories(testRoot.resolve("cs1302/app"));
+        Files.writeString(mainRoot.resolve("cs1302/util/Helper.java"), """
+                package cs1302.util;
+                public class Helper {
+                    public static String msg() {
+                        return "from-main";
+                    }
+                }
+                """);
+        String testDriver = """
+                package cs1302.app;
+                import cs1302.util.Helper;
+                public class Driver extends Helper {
+                    public static void main(String[] args) {
+                        System.out.println(msg());
+                    }
+                }
+                """;
+        Path testDriverFile = Files.writeString(testRoot.resolve("cs1302/app/Driver.java"), testDriver);
+
+        try (var prepared = SourcePreparation.prepare(testDriver, Optional.of(testDriverFile),
+                SourcePreparation.Discovery.NEIGHBORS, TraceClassPath.empty(), List.of(mainRoot, testRoot))) {
+            assertThat(prepared.compilation().compiledClassNames()).contains("cs1302.app.Driver", "cs1302.util.Helper");
+            assertThat(prepared.compilation().sourceRoots()).containsExactly(
+                    mainRoot.toAbsolutePath().normalize(), testRoot.toAbsolutePath().normalize());
+            assertThat(prepared.units().getFirst().getType(0).asClassOrInterfaceDeclaration()
+                    .getExtendedTypes().get(0).resolve().describe()).isEqualTo("cs1302.util.Helper");
+        }
+    }
+
+    @Test
+    void explicitSourceRootsValidateExistenceDirectoryAndDiscoveryPolicy(@TempDir Path root) throws Exception {
+        String source = "public class Main { public static void main(String[] args) {} }";
+        Path file = Files.writeString(root.resolve("Main.java"), source);
+        Path missing = root.resolve("missing");
+
+        assertThatThrownBy(() -> SourcePreparation.prepare(source, Optional.of(file),
+                SourcePreparation.Discovery.NEIGHBORS, TraceClassPath.empty(), List.of(missing)))
+                .isInstanceOf(NoSuchFileException.class)
+                .hasMessageContaining("missing");
+
+        assertThatThrownBy(() -> SourcePreparation.prepare(source, Optional.of(file),
+                SourcePreparation.Discovery.NEIGHBORS, TraceClassPath.empty(), List.of(file)))
+                .isInstanceOf(NotDirectoryException.class)
+                .hasMessageContaining("Main.java");
+
+        assertThatThrownBy(() -> SourcePreparation.prepare(source, Optional.of(file),
+                SourcePreparation.Discovery.SUBMITTED_ONLY, TraceClassPath.empty(), List.of(root)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("neighboring-source discovery");
+
+        var parsed = CompilationHelper.parseSources(source, Optional.of(file));
+        assertThatThrownBy(() -> SourcePreparation.prepareParsed(parsed, Optional.of(file),
+                SourcePreparation.Discovery.NEIGHBORS, TraceClassPath.empty(), List.of(missing)))
+                .isInstanceOf(NoSuchFileException.class);
     }
 }

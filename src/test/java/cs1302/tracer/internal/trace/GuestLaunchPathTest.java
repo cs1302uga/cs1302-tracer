@@ -55,7 +55,7 @@ class GuestLaunchPathTest {
             Path destination = directory.resolve(" space \" double ' single");
             Files.move(original.classPath(), destination);
             try (var relocated = new CompilationHelper.CompilationResult(destination, original.compiledClassNames(),
-                    original.mainClass(), original.sourceRoot(), original.previewEnabled())) {
+                    original.mainClass(), original.sourceRoots(), original.previewEnabled())) {
                 assertThat(
                         DebugTraceHelper.traceChronological(relocated, java.util.List.of(), java.util.List.of(), true))
                         .isNotEmpty();

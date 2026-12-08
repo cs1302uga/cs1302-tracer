@@ -2,6 +2,7 @@ package cs1302.tracer.internal;
 
 import org.apiguardian.api.API;
 
+import com.github.javaparser.ParseResult;
 import com.github.javaparser.ParserConfiguration.LanguageLevel;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
@@ -15,9 +16,12 @@ import cs1302.tracer.internal.classpath.PreparedClassPath;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Objects;
@@ -96,10 +100,28 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      */
     public static SourcePreparation prepare(String source, Optional<Path> inputPath, Discovery discovery,
             TraceClassPath classPath) throws IOException {
+        return prepare(source, inputPath, discovery, classPath, List.of());
+    } // prepare
+
+    /**
+     * Prepares sources, explicit source roots, and binary dependencies for one job.
+     * @param source Submitted source text.
+     * @param inputPath Original source location, which also names undelimited source in parse failures.
+     * @param discovery Permitted source evidence.
+     * @param classPath Deferred dependency configuration.
+     * @param explicitSourceRoots Explicit source directories overriding automatic inference; empty infers normally.
+     * @return Owned preparation.
+     * @throws IOException On dependency, source-root, or compilation I/O failure.
+     * @throws IllegalArgumentException If source cannot be parsed or compiled, or explicit roots are combined with
+     *     submitted-only discovery.
+     */
+    public static SourcePreparation prepare(String source, Optional<Path> inputPath, Discovery discovery,
+            TraceClassPath classPath, List<Path> explicitSourceRoots) throws IOException {
+        Objects.requireNonNull(explicitSourceRoots, "explicitSourceRoots");
         PreparedClassPath dependencies = PreparedClassPath.prepare(classPath);
         try {
             return prepareSource(CompilationHelper.parseSources(source, inputPath), inputPath, discovery,
-                    dependencies);
+                    dependencies, explicitSourceRoots);
         } catch (IOException | RuntimeException | Error failure) {
             closeAfterFailure(dependencies, failure);
             throw failure;
@@ -117,9 +139,25 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      */
     public static SourcePreparation prepareParsed(CompilationHelper.ParsedSources sources, Optional<Path> inputPath,
             Discovery discovery, TraceClassPath classPath) throws IOException {
+        return prepareParsed(sources, inputPath, discovery, classPath, List.of());
+    } // prepareParsed
+
+    /**
+     * Prepares sources already parsed by a caller, with optional explicit source directories.
+     * @param sources Correlated parse result, without debug-path ambiguity validation.
+     * @param inputPath Original source location.
+     * @param discovery Permitted source evidence.
+     * @param classPath Deferred dependency configuration.
+     * @param explicitSourceRoots Explicit source directories overriding automatic inference; empty infers normally.
+     * @return Owned compilation and detached submitted-source description.
+     * @throws IOException On dependency, source-root, or compilation I/O failure.
+     */
+    public static SourcePreparation prepareParsed(CompilationHelper.ParsedSources sources, Optional<Path> inputPath,
+            Discovery discovery, TraceClassPath classPath, List<Path> explicitSourceRoots) throws IOException {
+        Objects.requireNonNull(explicitSourceRoots, "explicitSourceRoots");
         PreparedClassPath dependencies = PreparedClassPath.prepare(classPath);
         try {
-            return prepareSource(sources, inputPath, discovery, dependencies);
+            return prepareSource(sources, inputPath, discovery, dependencies, explicitSourceRoots);
         } catch (IOException | RuntimeException | Error failure) {
             closeAfterFailure(dependencies, failure);
             throw failure;
@@ -132,28 +170,75 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
      * @param inputPath Original source location.
      * @param discovery Source discovery policy.
      * @param dependencies Resolved dependency ownership.
+     * @param explicitSourceRoots Explicit source directories overriding inference, or empty.
      * @return Complete preparation.
-     * @throws IOException On compilation failure.
+     * @throws IOException On source-root validation or compilation failure.
      */
     private static SourcePreparation prepareSource(CompilationHelper.ParsedSources parsed, Optional<Path> inputPath,
-            Discovery discovery, PreparedClassPath dependencies) throws IOException {
+            Discovery discovery, PreparedClassPath dependencies, List<Path> explicitSourceRoots) throws IOException {
         List<CompilationHelper.SourceFile> sources = parsed.files();
-        Optional<Path> root = discovery == Discovery.NEIGHBORS || discovery == Discovery.NEIGHBORS_OR_COMPILED
-                ? CompilationHelper.findSourceRoot(CompilationHelper.findEntryPoint(sources).ast(), inputPath)
-                : Optional.empty();
-        return CompilationHelper.compile(sources, root, dependencies, compiled -> {
+        boolean allowsNeighbors = discovery == Discovery.NEIGHBORS || discovery == Discovery.NEIGHBORS_OR_COMPILED;
+        List<Path> roots;
+        boolean defaultPackageFallback = false;
+        if (!explicitSourceRoots.isEmpty()) {
+            if (!allowsNeighbors) {
+                throw new IllegalArgumentException("Explicit source roots require neighboring-source discovery");
+            } // if
+            roots = validateExplicitSourceRoots(explicitSourceRoots);
+        } else if (allowsNeighbors) {
+            CompilationUnit entryAst = CompilationHelper.findEntryPoint(sources).ast();
+            boolean defaultPackage = entryAst.getPackageDeclaration().isEmpty();
+            if (defaultPackage && parsed.isDelimited()) {
+                roots = List.of();
+            } else {
+                roots = CompilationHelper.findSourceRoot(entryAst, inputPath).map(List::of).orElse(List.of());
+                defaultPackageFallback = defaultPackage;
+            } // if
+        } else {
+            roots = List.of();
+        } // if
+        boolean compiledOnly = defaultPackageFallback;
+        Path submittedInput = parsed.isDelimited() ? null
+                : inputPath.map(p -> p.toAbsolutePath().normalize()).orElse(null);
+        Set<Path> compiledSources = new LinkedHashSet<>();
+        return CompilationHelper.compile(sources, roots, dependencies, compiledSources, compiled -> {
             List<Path> analysisRoots = new ArrayList<>();
-            if (!dependencies.entries().isEmpty()) {
+            if (!dependencies.entries().isEmpty() || compiledOnly) {
                 analysisRoots.add(compiled.classPath());
                 analysisRoots.addAll(dependencies.binaryRoots());
             } // if
-            return new SourcePreparation(compiled, discoverAllCompilationUnits(sources, root,
-                        (discovery == Discovery.SUBMITTED_OR_COMPILED
-                                || discovery == Discovery.NEIGHBORS_OR_COMPILED) && root.isEmpty()
-                                ? Optional.of(compiled.classPath()) : root, analysisRoots), dependencies,
-                    parsed.submitted());
+            List<Path> parserRoots = compiledOnly
+                    ? List.of(compiled.classPath())
+                    : (discovery == Discovery.SUBMITTED_OR_COMPILED
+                            || discovery == Discovery.NEIGHBORS_OR_COMPILED) && roots.isEmpty()
+                            ? List.of(compiled.classPath()) : roots;
+            return new SourcePreparation(compiled,
+                    discoverAllCompilationUnits(sources, roots, parserRoots, analysisRoots,
+                            compiledOnly ? compiledSources : null, submittedInput),
+                    dependencies, parsed.submitted());
         });
     } // prepareSource
+
+    /**
+     * Validates that every explicit source-path entry exists and is a directory, deduplicating in encounter order.
+     * @param explicitSourceRoots Caller-supplied source directories.
+     * @return Normalized, deduplicated source directories.
+     * @throws IOException If an entry does not exist or is not a directory.
+     */
+    private static List<Path> validateExplicitSourceRoots(List<Path> explicitSourceRoots) throws IOException {
+        Set<Path> normalized = new LinkedHashSet<>();
+        for (Path root : explicitSourceRoots) {
+            Path abs = Objects.requireNonNull(root, "sourceRoot").toAbsolutePath().normalize();
+            if (!Files.exists(abs)) {
+                throw new NoSuchFileException(root.toString(), null, "Source path directory does not exist");
+            } // if
+            if (!Files.isDirectory(abs)) {
+                throw new NotDirectoryException(root + ": Source path entry is not a directory");
+            } // if
+            normalized.add(abs);
+        } // for
+        return List.copyOf(normalized);
+    } // validateExplicitSourceRoots
 
     /**
      * Releases an incompletely prepared resource while retaining the primary failure.
@@ -168,93 +253,123 @@ public record SourcePreparation(CompilationHelper.CompilationResult compilation,
         } // try
     } // closeAfterFailure
 
+    /** Shared type-resolution context reused across all compilation units discovered for one job. */
+    private record ParserContext(com.github.javaparser.JavaParser parser, CombinedTypeSolver combinedTypeSolver,
+            BinaryTypeSolver binaryTypes) {
+
+        /**
+         * Creates a reusable parser and symbol solver for the given source and binary roots.
+         * @param sourceRoots Ordered source evidence roots.
+         * @param binaryRoots Ordered binary directories.
+         * @return Reusable parser context.
+         */
+        private static ParserContext create(List<Path> sourceRoots, List<Path> binaryRoots) {
+            CombinedTypeSolver combinedTypeSolver = new CombinedTypeSolver();
+            combinedTypeSolver.add(new ReflectionTypeSolver());
+            BinaryTypeSolver binaryTypes = new BinaryTypeSolver(binaryRoots);
+            if (!binaryRoots.isEmpty()) {
+                combinedTypeSolver.add(binaryTypes);
+            } // if
+            for (Path sr : sourceRoots) {
+                combinedTypeSolver.add(new JavaParserTypeSolver(sr));
+            } // for
+            JavaSymbolSolver symbolSolver = new JavaSymbolSolver(combinedTypeSolver);
+            ParserConfiguration config = new ParserConfiguration().setSymbolResolver(symbolSolver)
+                    .setLanguageLevel(LanguageLevel.CURRENT);
+            return new ParserContext(new com.github.javaparser.JavaParser(config), combinedTypeSolver, binaryTypes);
+        } // create
+
+        /**
+         * Parses one source unit and attaches the shared type solvers.
+         * @param source Java source text.
+         * @return Parsed compilation unit.
+         * @throws IllegalArgumentException If JavaParser reports syntax problems.
+         */
+        private CompilationUnit parse(String source) {
+            ParseResult<CompilationUnit> result = this.parser.parse(source);
+            if (!result.isSuccessful()) {
+                throw new IllegalArgumentException("Failed to parse Java source with symbol solver");
+            } // if
+            CompilationUnit unit = result.getResult().get();
+            unit.setData(cs1302.tracer.internal.trace.AstTypeResolver.TYPE_SOLVER, this.combinedTypeSolver);
+            unit.setData(cs1302.tracer.internal.trace.AstTypeResolver.BINARY_TYPES, this.binaryTypes);
+            return unit;
+        } // parse
+
+    } // ParserContext
+
     /**
-     * Parse the given Java source code string with optional source root for type resolution.
+     * Parse the given Java source code string with ordered source roots for type resolution.
      *
      * @param source The Java source code to parse.
-     * @param sourceRoot The root directory where source files for the program are located.
+     * @param sourceRoots Ordered root directories where source files for the program are located.
      * @return The parsed Java source code.
      * @throws IllegalArgumentException If parsing failed.
      */
-    public static CompilationUnit parseSource(String source, Optional<Path> sourceRoot) {
-        return parseSource(source, sourceRoot, List.of());
+    public static CompilationUnit parseSource(String source, List<Path> sourceRoots) {
+        return ParserContext.create(sourceRoots, List.of()).parse(source);
     } // parseSource
 
     /**
-     * Parses source with a job-local bytecode resolver.
-     * @param source Source text.
-     * @param sourceRoot Optional source evidence root.
-     * @param binaryRoots Ordered binary directories.
-     * @return Parsed compilation unit.
-     */
-    private static CompilationUnit parseSource(String source, Optional<Path> sourceRoot, List<Path> binaryRoots) {
-        CombinedTypeSolver combinedTypeSolver = new CombinedTypeSolver();
-        combinedTypeSolver.add(new ReflectionTypeSolver());
-        BinaryTypeSolver binaryTypes = new BinaryTypeSolver(binaryRoots);
-        if (!binaryRoots.isEmpty()) {
-            combinedTypeSolver.add(binaryTypes);
-        } // if
-        sourceRoot.ifPresent(sr -> combinedTypeSolver.add(new JavaParserTypeSolver(sr)));
-        JavaSymbolSolver symbolSolver = new JavaSymbolSolver(combinedTypeSolver);
-
-        ParserConfiguration config = new ParserConfiguration().setSymbolResolver(symbolSolver)
-                .setLanguageLevel(LanguageLevel.CURRENT);
-
-        CompilationUnit unit = new com.github.javaparser.JavaParser(config).parse(source).getResult()
-                .orElseThrow(() -> new IllegalArgumentException("Failed to parse Java source with symbol solver"));
-        unit.setData(cs1302.tracer.internal.trace.AstTypeResolver.TYPE_SOLVER, combinedTypeSolver);
-        unit.setData(cs1302.tracer.internal.trace.AstTypeResolver.BINARY_TYPES, binaryTypes);
-        return unit;
-    } // parseSource
-
-    /**
-     * Discovers and parses all compilation units in the source files and source root.
+     * Discovers and parses all compilation units in the source files and source roots.
      *
      * @param sourceFiles Input source files.
-     * @param sourceRoot Optional source root path.
-     * @param parserSourceRoot Parser type resolution path.
+     * @param sourceRoots Ordered source root paths.
+     * @param parserSourceRoots Ordered parser type resolution paths.
      * @return List of parsed CompilationUnits.
      */
     public static List<CompilationUnit> discoverAllCompilationUnits(List<CompilationHelper.SourceFile> sourceFiles,
-            Optional<Path> sourceRoot, Optional<Path> parserSourceRoot) {
-        return discoverAllCompilationUnits(sourceFiles, sourceRoot, parserSourceRoot, List.of());
+            List<Path> sourceRoots, List<Path> parserSourceRoots) {
+        return discoverAllCompilationUnits(sourceFiles, sourceRoots, parserSourceRoots, List.of(), null, null);
     } // discoverAllCompilationUnits
 
     /**
      * Discovers source evidence against the prepared binary directories.
      * @param sourceFiles Submitted sources.
-     * @param sourceRoot Optional neighboring-source root.
-     * @param parserSourceRoot Source resolution root.
+     * @param sourceRoots Ordered neighboring-source roots.
+     * @param parserSourceRoots Ordered source resolution roots.
      * @param binaryRoots Version-selected binary directories.
+     * @param compiledSources When non-null (default-package fallback), parse only these javac-compiled files instead
+     *     of walking {@code sourceRoots}.
+     * @param submittedInput Normalized path of a single undelimited input file, or null.
      * @return Source evidence.
      */
     private static List<CompilationUnit> discoverAllCompilationUnits(List<CompilationHelper.SourceFile> sourceFiles,
-            Optional<Path> sourceRoot, Optional<Path> parserSourceRoot, List<Path> binaryRoots) {
+            List<Path> sourceRoots, List<Path> parserSourceRoots, List<Path> binaryRoots, Set<Path> compiledSources,
+            Path submittedInput) {
+        ParserContext context = ParserContext.create(parserSourceRoots, binaryRoots);
         List<CompilationUnit> allCus = new ArrayList<>();
         Set<String> parsedPaths = new HashSet<>();
         for (CompilationHelper.SourceFile sf : sourceFiles) {
-            allCus.add(parseSource(sf.content(), parserSourceRoot, binaryRoots));
+            allCus.add(context.parse(sf.content()));
             parsedPaths.add(sf.relativePath().replace('\\', '/'));
         } // for
-        if (sourceRoot.isPresent()) {
-            try (Stream<Path> stream = Files.walk(sourceRoot.get())) {
-                List<Path> javaFiles = stream.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".java"))
-                        .toList();
-                for (Path p : javaFiles) {
-                    String rel = sourceRoot.get().relativize(p).toString().replace('\\', '/');
-                    if (!parsedPaths.contains(rel)) {
-                        try {
-                            allCus.add(parseSource(Files.readString(p), parserSourceRoot, binaryRoots));
+        List<Path> discovered = new ArrayList<>();
+        if (compiledSources != null) {
+            discovered.addAll(compiledSources);
+        } else {
+            for (Path sourceRoot : sourceRoots) {
+                try (Stream<Path> stream = Files.walk(sourceRoot)) {
+                    for (Path p : stream.filter(p -> p.toString().endsWith(".java") && Files.isRegularFile(p))
+                            .toList()) {
+                        String rel = sourceRoot.relativize(p).toString().replace('\\', '/');
+                        if (!parsedPaths.contains(rel) && !p.toAbsolutePath().normalize().equals(submittedInput)) {
+                            discovered.add(p);
                             parsedPaths.add(rel);
-                        } catch (Exception ignored) {
-                            // ignore parse errors on unreferenced files
-                        } // try
-                    } // if
-                } // for
-            } catch (Exception ignored) {
-                // ignore file discovery errors
-            } // try
+                        } // if
+                    } // for
+                } catch (Exception ignored) {
+                    // ignore file discovery errors
+                } // try
+            } // for
         } // if
+        for (Path p : discovered) {
+            try {
+                allCus.add(context.parse(Files.readString(p)));
+            } catch (Exception ignored) {
+                // ignore parse errors on unreferenced files
+            } // try
+        } // for
         return allCus;
     } // discoverAllCompilationUnits
 

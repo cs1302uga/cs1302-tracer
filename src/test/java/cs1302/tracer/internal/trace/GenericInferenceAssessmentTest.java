@@ -55,7 +55,7 @@ class GenericInferenceAssessmentTest {
         } else {
             assertThat(oracle).isEqualTo(example.oracleType());
         }
-        var unit = App.parseSource(source, Optional.empty());
+        var unit = App.parseSource(source, List.of());
         var resolver = new AstTypeResolver(unit).invocationTypes();
         var call = unit.findAll(MethodCallExpr.class).stream().filter(c -> c.getNameAsString().equals("helper"))
                 .findFirst().orElseThrow();
@@ -157,7 +157,7 @@ class GenericInferenceAssessmentTest {
                 var compiled = CompilationHelper.compile(source)) {
             assertThat(session).isNotNull();
             var snapshots = DebugTraceHelper
-                    .trace(compiled, List.of(line), App.parseSource(source, Optional.empty()), "").get(line);
+                    .trace(compiled, List.of(line), App.parseSource(source, List.of()), "").get(line);
             assertThat(snapshots).hasSize(1);
             var snapshot = snapshots.getFirst();
             String binding = currentExpected(example);
@@ -234,7 +234,7 @@ class GenericInferenceAssessmentTest {
                 int index = i % 2;
                 tasks.add(() -> {
                     var example = GenericInferenceCorpus.cases().get(index);
-                    var unit = App.parseSource(example.source(), Optional.empty());
+                    var unit = App.parseSource(example.source(), List.of());
                     var call = unit.findAll(MethodCallExpr.class).stream()
                             .filter(c -> c.getNameAsString().equals("helper")).findFirst().orElseThrow();
                     for (int repeat = 0; repeat < 40; repeat++) {
@@ -251,7 +251,7 @@ class GenericInferenceAssessmentTest {
     }
 
     private static Map<String, String> prototype(String source) {
-        var unit = App.parseSource(source, Optional.empty());
+        var unit = App.parseSource(source, List.of());
         return GenericInferencePrototype.infer(unit.findAll(MethodCallExpr.class).stream()
                 .filter(c -> c.getNameAsString().equals("helper")).findFirst().orElseThrow());
     }

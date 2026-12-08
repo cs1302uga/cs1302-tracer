@@ -41,6 +41,7 @@ import java.util.Properties;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Help.Ansi;
@@ -151,28 +152,28 @@ public class App {
     } // main
 
     /**
-     * Parse the given Java source code string with optional source root for type resolution.
+     * Parse the given Java source code string with ordered source roots for type resolution.
      *
      * @param source The Java source code to parse.
-     * @param sourceRoot The root directory where source files for the program are located.
+     * @param sourceRoots Ordered root directories where source files for the program are located.
      * @return The parsed Java source code.
      * @throws IllegalArgumentException If parsing failed.
      */
-    public static CompilationUnit parseSource(String source, Optional<Path> sourceRoot) {
-        return SourcePreparation.parseSource(source, sourceRoot);
+    public static CompilationUnit parseSource(String source, List<Path> sourceRoots) {
+        return SourcePreparation.parseSource(source, sourceRoots);
     } // parseSource
 
     /**
-     * Discovers and parses all compilation units in the source files and source root.
+     * Discovers and parses all compilation units in the source files and source roots.
      *
      * @param sourceFiles Input source files.
-     * @param sourceRoot Optional source root path.
-     * @param parserSourceRoot Parser type resolution path.
+     * @param sourceRoots Ordered source root paths.
+     * @param parserSourceRoots Ordered parser type resolution paths.
      * @return List of parsed CompilationUnits.
      */
     public static List<CompilationUnit> discoverAllCompilationUnits(List<CompilationHelper.SourceFile> sourceFiles,
-            Optional<Path> sourceRoot, Optional<Path> parserSourceRoot) {
-        return SourcePreparation.discoverAllCompilationUnits(sourceFiles, sourceRoot, parserSourceRoot);
+            List<Path> sourceRoots, List<Path> parserSourceRoots) {
+        return SourcePreparation.discoverAllCompilationUnits(sourceFiles, sourceRoots, parserSourceRoots);
     } // discoverAllCompilationUnits
 
     /** Base class that holds common CLI parameters. */
@@ -181,6 +182,14 @@ public class App {
 
         @picocli.CommandLine.Mixin
         ClassPathOptions dependencies = new ClassPathOptions();
+
+        @Option(names = "--source-path", paramLabel = "<dirs>",
+                description = "Source directory or platform-separated directory list (: on Unix, ; on Windows) "
+                        + "for discovering neighboring Java sources. Repeat to append in order; empty components "
+                        + "mean the working directory. Overrides automatic source-root inference. Missing or "
+                        + "non-directory entries fail preparation. Rejected with --inspection FIELDS or "
+                        + "--multithread.")
+        List<String> sourcePathLists = new ArrayList<>();
 
         @Option(names = { "--verbose", "-v" }, description = "Output messages about what the tracer is doing.")
         boolean verbose = false;
@@ -229,6 +238,22 @@ public class App {
         } // getInputPath
 
         /**
+         * Splits repeatable platform-separated {@code --source-path} lists into ordered paths without consulting
+         * the filesystem.
+         *
+         * @return Ordered explicit source directories, or empty when omitted.
+         */
+        protected List<Path> resolveSourcePath() {
+            List<Path> dirs = new ArrayList<>();
+            for (String pathList : sourcePathLists) {
+                for (String entry : pathList.split(Pattern.quote(File.pathSeparator), -1)) {
+                    dirs.add(Path.of(entry));
+                } // for
+            } // for
+            return List.copyOf(dirs);
+        } // resolveSourcePath
+
+        /**
          * Parse the given Java source code string without type solver.
          *
          * @param source The Java source code to parse.
@@ -241,15 +266,15 @@ public class App {
         } // parseSource
 
         /**
-         * Parse the given Java source code string with optional source root for type resolution.
+         * Parse the given Java source code string with ordered source roots for type resolution.
          *
          * @param source The Java source code to parse.
-         * @param sourceRoot The root directory where source files for the program are located.
+         * @param sourceRoots Ordered root directories where source files for the program are located.
          * @return The parsed Java source code.
          * @throws IllegalArgumentException If parsing failed.
          */
-        protected CompilationUnit parseSource(String source, Optional<Path> sourceRoot) {
-            return App.parseSource(source, sourceRoot);
+        protected CompilationUnit parseSource(String source, List<Path> sourceRoots) {
+            return App.parseSource(source, sourceRoots);
         } // parseSource
 
     } // CommandBase
@@ -326,22 +351,28 @@ public class App {
         @Override
         public void run() {
             TraceLimits selected;
+            List<Path> sourceRoots;
             try {
                 if (stdin != null && stdinFile != null) {
                     throw new IllegalArgumentException("Cannot specify both --stdin and --stdin-file");
                 } // if
                 selected = job.limits();
+                sourceRoots = resolveSourcePath();
                 resolvedJob = TraceJob.resolve(job.profile(), format, typeStyle, selected, job.inspection,
                         job.breakpoints, allBreakpoints, accumulateBreakpoints, job.multithread,
                         removeMainArgs, inlineStrings, removeMethodThis, job.evalEnumHash, includePrimitiveBits,
                         dependencies.resolve());
                 resolvedJob.validateThreadFormat(true);
                 resolvedJob.capture().selection();
+                TraceJob.validateCommandInspection(job.profile(), job.inspection);
+                if (!sourceRoots.isEmpty() && resolvedJob.discovery() == SourcePreparation.Discovery.SUBMITTED_ONLY) {
+                    throw new IllegalArgumentException(
+                            "--source-path cannot be used with --inspection FIELDS or --multithread");
+                } // if
                 if (job.envelope) {
-                    runBounded(selected);
+                    runBounded(selected, sourceRoots);
                     return;
                 } // if
-                TraceJob.validateCommandInspection(job.profile(), job.inspection);
             } catch (IllegalArgumentException invalid) {
                 System.err.println(invalid.getMessage());
                 exitHandler.accept(2);
@@ -361,7 +392,7 @@ public class App {
                     session.enableMultithread();
                 } // if
                 try {
-                    runOrdinary(session, selected, guestStdin);
+                    runOrdinary(session, selected, guestStdin, sourceRoots);
                 } catch (Throwable cause) {
                     TraceResult result = session.result(format.name(), null, cause);
                     boolean stopped = result.status().equals("stopped");
@@ -382,15 +413,17 @@ public class App {
          * @param session Active tracing session.
          * @param selected Effective limits.
          * @param guestStdin Guest input.
+         * @param sourceRoots Explicit source roots, or empty to infer automatically.
          * @throws Exception On compilation, tracing, or serialization failure.
          */
-        private void runOrdinary(TraceSession session, TraceLimits selected, String guestStdin) throws Exception {
+        private void runOrdinary(TraceSession session, TraceLimits selected, String guestStdin,
+                List<Path> sourceRoots) throws Exception {
             String source = readBoundedSource(session, selected);
             long files = SourceDelimiters.scan(source).size();
             session.enforce(Math.max(1, files), selected.sourceFiles(), "source_file_limit");
             session.phase("compile");
             try (SourcePreparation prepared = SourcePreparation.prepare(
-                    source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies())) {
+                    source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(), sourceRoots)) {
                 session.phase("trace");
                 TraceDispatch.Capture captured = TraceDispatch.dedicated().capture(prepared,
                         resolvedJob.capture().selection(), guestStdin);
@@ -403,8 +436,9 @@ public class App {
          * session, so an unreadable --stdin-file fails in phase {@code source} as a missing --input does.
          *
          * @param limits Validated resource policy.
+         * @param sourceRoots Explicit source roots, or empty to infer automatically.
          */
-        private void runBounded(TraceLimits limits) {
+        private void runBounded(TraceLimits limits, List<Path> sourceRoots) {
             try (TraceSession session = new TraceSession(limits, resolvedJob.inspection(),
                     resolvedJob.capture().retainsHistory(), resolvedJob.evalEnumHash())) {
                 if (resolvedJob.multithread()) {
@@ -421,7 +455,8 @@ public class App {
                     long files = SourceDelimiters.scan(source).size();
                     session.enforce(Math.max(1, files), limits.sourceFiles(), "source_file_limit");
                     try (SourcePreparation prepared = SourcePreparation.prepare(
-                            source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies())) {
+                            source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(),
+                            sourceRoots)) {
                         session.addDiagnostics(prepared.compilation().diagnostics());
                         submitted = prepared.submitted();
                         snapshots = executeBoundedSource(prepared, session, guestStdin);
@@ -565,7 +600,7 @@ public class App {
             try {
                 CompilationHelper.ParsedSources parsed = CompilationHelper.parseSources(source, getInputPath());
                 try (SourcePreparation prepared = SourcePreparation.prepareParsed(parsed, getInputPath(),
-                        SourcePreparation.Discovery.NEIGHBORS, dependencies.resolve())) {
+                        SourcePreparation.Discovery.NEIGHBORS, dependencies.resolve(), resolveSourcePath())) {
                     CompilationResult compilationResult = prepared.compilation();
                     List<SubmittedSources.File> sourceFiles = prepared.submitted().files();
                     if (sourceFiles.size() > 1) {
