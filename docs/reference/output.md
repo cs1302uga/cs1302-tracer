@@ -104,7 +104,11 @@ close or retries rendering during recovery.
 ## Input and output observations
 
 Root `stdin` is the input supplied to the guest, separate from source text read
-through the tracer's stdin. Snapshot `stdinConsumed` is the observed consumed
+through the tracer's stdin. Root `args` is the ordered array of program
+arguments supplied to `main` (an empty array when none were passed); envelopes
+also echo `args` next to `limits`, so it remains present when `trace` is
+`null`. `--remove-main-args` hides only the `args` local variable in the `main`
+stack frame and does not alter root `args`. Snapshot `stdinConsumed` is the observed consumed
 prefix of that string, and `stdinOffset` is its zero-based UTF-16 code-unit length,
 not a byte offset. Input observation follows logical reads by `java.util.Scanner`
 (`next*`, `find*`, and `nextLine`), `java.io.BufferedReader.readLine`, and
@@ -384,6 +388,7 @@ that key presence alone identifies a mode.
 | `code` | String | Original submitted text, including multi-file delimiters when supplied. |
 | `format` | String | Always `"modern"` for this payload. |
 | `stdin` | String | Guest input supplied for the job; empty when omitted. |
+| `args` | Array of strings | Ordered program arguments supplied to `main`; empty array when omitted. |
 | `steps` | Array of steps | Available for final-state and chronological output, and for every available envelope payload. Null or absent for ordinary selected-breakpoint output. |
 | `breakpoints` | Object keyed by line number | Ordinary selected-breakpoint output: each value is a step or an array of steps, as defined in [result contracts](#result-contracts). Null or absent for sequence output. |
 | `sources` | Object mapping source paths to strings | Submitted source text under package-relative debug identities; see [shared source metadata](#shared-source-metadata). |
@@ -704,6 +709,7 @@ not included; timeout alone does not prove deadlock.
   "code": "public class Main {\n    public static void main(String[] args) {\n        int answer = 42;\n        System.out.println(answer);\n    }\n}\n",
   "format": "modern",
   "stdin": "",
+  "args": [],
   "steps": [
     {
       "step": 1,
@@ -842,7 +848,8 @@ not included; timeout alone does not prove deadlock.
 
 ## Python Tutor format
 
-`trace` contains snapshots with `stack_to_render`, `heap`, and `stdout`.
+`trace` contains snapshots with `stack_to_render`, `heap`, and `stdout`, while
+the root carries `code`, `stdin`, `args`, `userlog`, `sources`, and `entryFile`.
 References use `["REF", id]`; heap objects use tagged tuple arrays. Additional
 metadata such as `locals_attrs` and `heap_attrs` preserves Java type information.
 
@@ -861,6 +868,7 @@ has no `encoded_locals` entry.
 {
   "code": "public class Main {\n    public static void main(String[] args) {\n        int answer = 42;\n        System.out.println(answer);\n    }\n}\n",
   "stdin": "",
+  "args": [],
   "trace": [
     {
       "stdout": "",

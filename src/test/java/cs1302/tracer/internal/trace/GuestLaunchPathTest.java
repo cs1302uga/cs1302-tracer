@@ -64,6 +64,64 @@ class GuestLaunchPathTest {
     }
 
     @Test
+    void forwardsProgramArgumentsUnchangedInDedicatedGuest() throws Exception {
+        String source = """
+                public class Echo {
+                    public static void main(String[] args) {
+                        StringBuilder out = new StringBuilder();
+                        for (String arg : args) {
+                            out.append(arg.length()).append(':').append(arg);
+                        }
+                        System.out.print(out.toString());
+                    }
+                }
+                """;
+        List<String> expected = List.of(
+                "two words",
+                "",
+                "plain",
+                "tab\there",
+                "say \"hi\"",
+                "-v",
+                "back\\slash",
+                "trailing\\",
+                "a\\\"b",
+                "*");
+        try (var compiled = CompilationHelper.compile(source)) {
+            List<ExecutionSnapshot> snapshots = DebugTraceHelper.traceChronologicalWithSpecs(
+                    compiled, List.of(), List.of(), true, "", expected);
+            assertThat(snapshots).isNotEmpty();
+            String stdout = new String(snapshots.getLast().stdout(), StandardCharsets.UTF_8);
+            assertThat(stdout).isEqualTo(cs1302.tracer.internal.guest.GuestHarness.encodeArgs(expected));
+        }
+    }
+
+    @Test
+    void formatsMainArgumentForUnixAndWindowsAndHandlesNullArgs() throws Exception {
+        assertThat(GuestLauncher.formatMainArgument("Main", List.of("a b", "", "say \"hi\""), '\uE000', false))
+                .isEqualTo("Main \uE000a b\uE000 \uE000\uE000 \uE000say \"hi\"\uE000");
+        assertThat(GuestLauncher.formatMainArgument("Main",
+                List.of("two words", "", "back\\slash", "trailing\\", "a\\\"b", "say \"hi\""), '\uE000', true))
+                .isEqualTo("Main \uE000\"two words\"\uE000 \uE000\"\"\uE000 \uE000\"back\\slash\"\uE000 "
+                        + "\uE000\"trailing\\\\\"\uE000 \uE000\"a\\\\\\\"b\"\uE000 \uE000\"say \\\"hi\\\"\"\uE000");
+        try (var compiled = CompilationHelper
+                .compile("public class Main { public static void main(String[] args) {} }")) {
+            var vm = GuestLauncher.launch(compiled.mainClass(), compiled.classPath(), compiled.dependencies(),
+                    compiled.previewEnabled(), null);
+            try {
+                assertThat(vm.process()).isNotNull();
+            } finally {
+                vm.process().destroyForcibly();
+                try {
+                    vm.dispose();
+                } catch (com.sun.jdi.VMDisconnectedException ignored) {
+                    // process already destroyed
+                }
+            }
+        }
+    }
+
+    @Test
     void guestThatExitsDuringInitializationReportsItsStatusAndOutput() throws Exception {
         // The guest's system class loader cannot open this archive, so the guest JVM exits during
         // initialization, before the debugger attaches, as a guest that fails to start on Windows does.

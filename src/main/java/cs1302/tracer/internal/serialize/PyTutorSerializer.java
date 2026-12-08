@@ -116,18 +116,20 @@ public record PyTutorSerializer(boolean removeMainArgs, boolean inlineStrings, b
      * @return The structured PyTutorTrace model.
      */
     public PyTutorTrace createTrace(String javaSource, String stdin, ExecutionSnapshot snapshot) {
-        return createTrace(javaSource, stdin, snapshot, SourceMetadata.from(javaSource));
+        return createTrace(javaSource, stdin, List.of(), snapshot, SourceMetadata.from(javaSource));
     } // createTrace
 
     /**
      * Creates a single-snapshot trace from prepared source identity before converting its step.
      * @param source Detached submitted text and identities.
      * @param stdin Standard input.
+     * @param args Ordered program arguments.
      * @param snapshot Captured state.
      * @return Python Tutor trace with existing metadata-validation precedence.
      */
-    public PyTutorTrace createTrace(SubmittedSources source, String stdin, ExecutionSnapshot snapshot) {
-        return createTrace(source.code(), stdin, snapshot, source.metadata());
+    public PyTutorTrace createTrace(SubmittedSources source, String stdin, List<String> args,
+            ExecutionSnapshot snapshot) {
+        return createTrace(source.code(), stdin, args, snapshot, source.metadata());
     } // createTrace
 
     /**
@@ -135,14 +137,15 @@ public record PyTutorSerializer(boolean removeMainArgs, boolean inlineStrings, b
      *
      * @param javaSource The original source code.
      * @param stdin The standard input string.
+     * @param args Ordered program arguments.
      * @param snapshot The snapshot that should be serialized.
      * @param metadata The source metadata parsed once for the output.
      * @return The structured PyTutorTrace model.
      */
-    public PyTutorTrace createTrace(String javaSource, String stdin, ExecutionSnapshot snapshot,
+    public PyTutorTrace createTrace(String javaSource, String stdin, List<String> args, ExecutionSnapshot snapshot,
             SourceMetadata metadata) {
         TraceStep step = createTraceStep(snapshot, true);
-        return new PyTutorTrace(javaSource, stdin == null ? "" : stdin, List.of(step), "", metadata);
+        return new PyTutorTrace(javaSource, stdin == null ? "" : stdin, args, List.of(step), "", metadata);
     } // createTrace
 
     /**
@@ -165,32 +168,35 @@ public record PyTutorSerializer(boolean removeMainArgs, boolean inlineStrings, b
      * @return The structured PyTutorTrace model.
      */
     public PyTutorTrace createTrace(String javaSource, String stdin, List<ExecutionSnapshot> snapshots) {
-        return createTrace(javaSource, stdin, snapshots, () -> SourceMetadata.from(javaSource));
+        return createTrace(javaSource, stdin, List.of(), snapshots, () -> SourceMetadata.from(javaSource));
     } // createTrace
 
     /**
      * Creates a chronological trace without reparsing prepared sources.
      * @param source Detached submitted text and identities.
      * @param stdin Standard input.
+     * @param args Ordered program arguments.
      * @param snapshots Captured states.
      * @return Python Tutor trace whose metadata is projected after step conversion.
      */
-    public PyTutorTrace createTrace(SubmittedSources source, String stdin, List<ExecutionSnapshot> snapshots) {
-        return createTrace(source.code(), stdin, snapshots, source::metadata);
+    public PyTutorTrace createTrace(SubmittedSources source, String stdin, List<String> args,
+            List<ExecutionSnapshot> snapshots) {
+        return createTrace(source.code(), stdin, args, snapshots, source::metadata);
     } // createTrace
 
     /**
      * Shares sequence conversion while deferring source validation until all steps are converted.
      * @param javaSource Original complete source input.
      * @param stdin Standard input.
+     * @param args Ordered program arguments.
      * @param snapshots Captured states.
      * @param metadata Raw or prepared metadata projection, evaluated only at the existing point.
      * @return Python Tutor sequence root.
      */
-    private PyTutorTrace createTrace(String javaSource, String stdin, List<ExecutionSnapshot> snapshots,
-            Supplier<SourceMetadata> metadata) {
+    private PyTutorTrace createTrace(String javaSource, String stdin, List<String> args,
+            List<ExecutionSnapshot> snapshots, Supplier<SourceMetadata> metadata) {
         List<TraceStep> steps = snapshots.stream().map(s -> createTraceStep(s, true)).toList();
-        return new PyTutorTrace(javaSource, stdin == null ? "" : stdin, steps, "", metadata.get());
+        return new PyTutorTrace(javaSource, stdin == null ? "" : stdin, args, steps, "", metadata.get());
     } // createTrace
 
     /**

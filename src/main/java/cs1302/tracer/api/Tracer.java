@@ -124,10 +124,63 @@ public final class Tracer {
      * @since 4.1.0
      */
     public static TraceOutcome trace(TraceRequest request, TraceClassPath dependencies, boolean includePrimitiveBits) {
+        return trace(request, dependencies, includePrimitiveBits, List.of());
+    } // trace
+
+    /**
+     * Traces a program with ordered program arguments forwarded to {@code main}.
+     * Uses the request's limits and inspection policy without binary dependencies or primitive binary metadata.
+     * See the class contract for host-runtime requirements and outcome limitations.
+     *
+     * @param request Source, capture selection, and resource policy.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
+     * @throws NullPointerException If the request, arguments list, or any argument entry is null.
+     * @since 4.5.0
+     */
+    public static TraceOutcome trace(TraceRequest request, List<String> args) {
+        return trace(request, TraceClassPath.empty(), false, args);
+    } // trace
+
+    /**
+     * Traces submitted sources with binary dependencies and ordered program arguments forwarded to {@code main}.
+     * Uses the dependency ownership and preparation rules of {@link #trace(TraceRequest, TraceClassPath)} without
+     * primitive binary metadata. See the class contract for host-runtime requirements and outcome limitations.
+     *
+     * @param request Source, capture selection, and resource policy.
+     * @param dependencies Ordered binary dependency selections and ownership policy.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
+     * @throws NullPointerException If the request, dependencies, arguments list, or any argument entry is null.
+     * @since 4.5.0
+     */
+    public static TraceOutcome trace(TraceRequest request, TraceClassPath dependencies, List<String> args) {
+        return trace(request, dependencies, false, args);
+    } // trace
+
+    /**
+     * Traces submitted sources with binary dependencies, optional primitive binary metadata, and ordered program
+     * arguments forwarded to {@code main}.
+     * Uses the dependency ownership and preparation rules of {@link #trace(TraceRequest, TraceClassPath)}
+     * and the binary encoding rules of {@link #trace(TraceRequest, boolean)}. Annotation processing is
+     * disabled during guest compilation. Source, dependency, and guest resources are released before return.
+     * See the class contract for host-runtime requirements and outcome limitations.
+     *
+     * @param request Source, capture selection, and resource policy.
+     * @param dependencies Ordered binary dependency selections and ownership policy.
+     * @param includePrimitiveBits Whether to include primitive binary metadata in either format.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
+     * @throws NullPointerException If the request, dependencies, arguments list, or any argument entry is null.
+     * @since 4.5.0
+     */
+    public static TraceOutcome trace(TraceRequest request, TraceClassPath dependencies, boolean includePrimitiveBits,
+            List<String> args) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(dependencies, "dependencies");
+        List<String> programArgs = List.copyOf(Objects.requireNonNull(args, "args"));
         try (BatchTraceWorker worker = new BatchTraceWorker(1)) {
-            TraceResult result = worker.execute(request.source(), request.stdin(),
+            TraceResult result = worker.execute(request.source(), request.stdin(), programArgs,
                     TraceJob.fromJava(request, dependencies, includePrimitiveBits));
             return TraceRendering.freeze(result, false);
         } // try

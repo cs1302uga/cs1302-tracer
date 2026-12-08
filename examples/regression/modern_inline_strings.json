@@ -1,4 +1,5 @@
 {
+  "args": [],
   "code": "public class Driver {\n    public static void main(String[] args) {\n        Person alice = new Person(\"Alice\", 42);\n    } // main\n} // Driver\n\nrecord Person(String name, int age) {}\n",
   "entryFile": "Driver.java",
   "format": "modern",

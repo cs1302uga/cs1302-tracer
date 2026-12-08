@@ -75,7 +75,7 @@ class AppFailureTest {
         var trace = new App.Trace() {
             @Override
             List<ExecutionSnapshot> executeBoundedSource(SourcePreparation prepared, TraceSession session,
-                    String guestStdin) throws Exception {
+                    String guestStdin, List<String> guestArgs) throws Exception {
                 throw new InterruptedException("interrupted guest");
             }
         };

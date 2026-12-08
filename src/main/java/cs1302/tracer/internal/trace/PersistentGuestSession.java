@@ -68,6 +68,7 @@ public final class PersistentGuestSession implements AutoCloseable {
     private final Field nextDependenciesField;
     private final Field nextMainClassField;
     private final Field nextStdinField;
+    private final Field nextArgsField;
     private final Field lastHarnessFailureField;
     private final Field shouldTerminateField;
     private final Location readyLocation;
@@ -121,6 +122,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         this.nextDependenciesField = harnessType.fieldByName("nextDependencies");
         this.nextMainClassField = harnessType.fieldByName("nextMainClass");
         this.nextStdinField = harnessType.fieldByName("nextStdin");
+        this.nextArgsField = harnessType.fieldByName("nextArgs");
         this.lastHarnessFailureField = harnessType.fieldByName("lastHarnessFailure");
         this.shouldTerminateField = harnessType.fieldByName("shouldTerminate");
         this.alive = true;
@@ -342,6 +344,24 @@ public final class PersistentGuestSession implements AutoCloseable {
      */
     public Map<Integer, List<ExecutionSnapshot>> traceWithSpecs(CompilationResult cr, Collection<BreakpointSpec> specs,
             List<CompilationUnit> parsedSources, String stdin, boolean accumulate) throws Exception {
+        return traceWithSpecs(cr, specs, parsedSources, stdin, List.of(), accumulate);
+    } // traceWithSpecs
+
+    /**
+     * Executes a trace job with program arguments and returns snapshots mapped by line number.
+     *
+     * @param cr Compilation result containing class files and metadata.
+     * @param specs Breakpoint specifications.
+     * @param parsedSources Parsed AST compilation units.
+     * @param stdin Standard input string supplied to guest program.
+     * @param args Ordered program arguments supplied to guest program.
+     * @param accumulate Whether to retain all snapshots per line.
+     * @return Map of line number to execution snapshots.
+     * @throws Exception On tracing or execution failure.
+     */
+    public Map<Integer, List<ExecutionSnapshot>> traceWithSpecs(CompilationResult cr, Collection<BreakpointSpec> specs,
+            List<CompilationUnit> parsedSources, String stdin, List<String> args, boolean accumulate)
+            throws Exception {
         Map<Integer, List<ExecutionSnapshot>> snapshots = new TreeMap<>();
         SnapshotSink sink = new SnapshotSink() {
             @Override
@@ -358,7 +378,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 } // for
             } // materialize
         };
-        JobOutput.Finished output = runJobInternal(cr, specs, parsedSources, stdin, false, false, sink);
+        JobOutput.Finished output = runJobInternal(cr, specs, parsedSources, stdin, args, false, false, sink);
         TraceSession session = TraceSession.current();
         boolean allowOutputUpdate = session == null || !"trace_limit".equals(session.stopReason());
         if (allowOutputUpdate) {
@@ -416,6 +436,24 @@ public final class PersistentGuestSession implements AutoCloseable {
      */
     public List<ExecutionSnapshot> traceChronologicalWithSpecs(CompilationResult cr, Collection<BreakpointSpec> specs,
             List<CompilationUnit> parsedSources, boolean includeMainExit, String stdin) throws Exception {
+        return traceChronologicalWithSpecs(cr, specs, parsedSources, includeMainExit, stdin, List.of());
+    } // traceChronologicalWithSpecs
+
+    /**
+     * Executes a trace job collecting chronological snapshots with optional main exit snapshot and program arguments.
+     *
+     * @param cr CompilationResult containing compiled bytecode and class information.
+     * @param specs Collection of BreakpointSpecs requested for tracing.
+     * @param parsedSources Parsed AST compilation units.
+     * @param includeMainExit If true, includes the snapshot when main exits.
+     * @param stdin Standard input string supplied to guest program.
+     * @param args Ordered program arguments supplied to guest program.
+     * @return List of execution snapshots in chronological order.
+     * @throws Exception On tracing or execution failure.
+     */
+    public List<ExecutionSnapshot> traceChronologicalWithSpecs(CompilationResult cr, Collection<BreakpointSpec> specs,
+            List<CompilationUnit> parsedSources, boolean includeMainExit, String stdin, List<String> args)
+            throws Exception {
         List<ExecutionSnapshot> chronological = new ArrayList<>();
         SnapshotSink sink = new SnapshotSink() {
             @Override
@@ -430,7 +468,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 } // for
             } // materialize
         };
-        JobOutput.Finished output = runJobInternal(cr, specs, parsedSources, stdin, true, includeMainExit, sink);
+        JobOutput.Finished output = runJobInternal(cr, specs, parsedSources, stdin, args, true, includeMainExit, sink);
         TraceSession session = TraceSession.current();
         boolean allowOutputUpdate = session == null || !"trace_limit".equals(session.stopReason());
         if (allowOutputUpdate && !chronological.isEmpty()) {
@@ -512,7 +550,7 @@ public final class PersistentGuestSession implements AutoCloseable {
     JobOutput.Finished runJobInternal(CompilationResult cr, Collection<BreakpointSpec> specs,
             List<CompilationUnit> parsedSources,
             String stdin, boolean isChronological, SnapshotSink sink) throws Exception {
-        return runJobInternal(cr, specs, parsedSources, stdin, isChronological, false, sink);
+        return runJobInternal(cr, specs, parsedSources, stdin, List.of(), isChronological, false, sink);
     } // runJobInternal
 
     /**
@@ -522,6 +560,7 @@ public final class PersistentGuestSession implements AutoCloseable {
      * @param specs Breakpoint specs.
      * @param parsedSources AST units.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param isChronological True if running chronological trace.
      * @param includeMainExit If true, includes the snapshot when main exits.
      * @param sink Snapshot consumer.
@@ -529,8 +568,8 @@ public final class PersistentGuestSession implements AutoCloseable {
      * @throws Exception On tracing failure.
      */
     JobOutput.Finished runJobInternal(CompilationResult cr, Collection<BreakpointSpec> specs,
-            List<CompilationUnit> parsedSources,
-            String stdin, boolean isChronological, boolean includeMainExit, SnapshotSink sink) throws Exception {
+            List<CompilationUnit> parsedSources, String stdin, List<String> args,
+            boolean isChronological, boolean includeMainExit, SnapshotSink sink) throws Exception {
 
         if (!isAlive()) {
             throw new IllegalStateException("Persistent guest session is not alive");
@@ -554,6 +593,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 : vm.mirrorOf(GuestClassPath.write(cr.classPath(), cr.dependencies()).toString()));
             harnessType.setValue(nextMainClassField, vm.mirrorOf(cr.mainClass()));
             harnessType.setValue(nextStdinField, vm.mirrorOf(stdin != null ? stdin : ""));
+            harnessType.setValue(nextArgsField, vm.mirrorOf(GuestHarness.encodeArgs(args)));
 
             Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
             setupJobRequests(cr, jobRequests);

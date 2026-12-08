@@ -46,6 +46,7 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 
 /**
  * Entry point for the tracer program.
@@ -333,6 +334,11 @@ public class App {
                 description = "Path to file whose content is provided to the traced program " + "via standard input.")
         File stdinFile = null;
 
+        @Parameters(paramLabel = "<arg>", arity = "0..*",
+                description = "Program arguments forwarded to the traced main method (place after '--' when an "
+                        + "argument starts with '-').")
+        List<String> programArgs = new ArrayList<>();
+
         /**
          * Resolves the guest process standard input string from --stdin or --stdin-file. A file is decoded as
          * strict UTF-8 and keeps any byte-order mark. Callers reject supplying both options first.
@@ -352,6 +358,7 @@ public class App {
         public void run() {
             TraceLimits selected;
             List<Path> sourceRoots;
+            List<String> guestArgs = List.copyOf(programArgs);
             try {
                 if (stdin != null && stdinFile != null) {
                     throw new IllegalArgumentException("Cannot specify both --stdin and --stdin-file");
@@ -370,7 +377,7 @@ public class App {
                             "--source-path cannot be used with --inspection FIELDS or --multithread");
                 } // if
                 if (job.envelope) {
-                    runBounded(selected, sourceRoots);
+                    runBounded(selected, sourceRoots, guestArgs);
                     return;
                 } // if
             } catch (IllegalArgumentException invalid) {
@@ -392,9 +399,9 @@ public class App {
                     session.enableMultithread();
                 } // if
                 try {
-                    runOrdinary(session, selected, guestStdin, sourceRoots);
+                    runOrdinary(session, selected, guestStdin, guestArgs, sourceRoots);
                 } catch (Throwable cause) {
-                    TraceResult result = session.result(format.name(), null, cause);
+                    TraceResult result = session.result(format.name(), null, cause, guestArgs);
                     boolean stopped = result.status().equals("stopped");
                     System.err.println(stopped ? "Trace stopped: " + result.stopReason()
                             + ". Increase the limit or use --unlimited; use --result-envelope" + " for partial traces."
@@ -413,11 +420,12 @@ public class App {
          * @param session Active tracing session.
          * @param selected Effective limits.
          * @param guestStdin Guest input.
+         * @param guestArgs Ordered program arguments forwarded to {@code main}.
          * @param sourceRoots Explicit source roots, or empty to infer automatically.
          * @throws Exception On compilation, tracing, or serialization failure.
          */
         private void runOrdinary(TraceSession session, TraceLimits selected, String guestStdin,
-                List<Path> sourceRoots) throws Exception {
+                List<String> guestArgs, List<Path> sourceRoots) throws Exception {
             String source = readBoundedSource(session, selected);
             long files = SourceDelimiters.scan(source).size();
             session.enforce(Math.max(1, files), selected.sourceFiles(), "source_file_limit");
@@ -426,8 +434,9 @@ public class App {
                     source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(), sourceRoots)) {
                 session.phase("trace");
                 TraceDispatch.Capture captured = TraceDispatch.dedicated().capture(prepared,
-                        resolvedJob.capture().selection(), guestStdin);
-                emitTrace(TraceRendering.ordinary(prepared.submitted(), guestStdin, resolvedJob, captured, pretty));
+                        resolvedJob.capture().selection(), guestStdin, guestArgs);
+                emitTrace(TraceRendering.ordinary(prepared.submitted(), guestStdin, guestArgs, resolvedJob, captured,
+                        pretty));
             } // try
         } // runOrdinary
 
@@ -437,8 +446,9 @@ public class App {
          *
          * @param limits Validated resource policy.
          * @param sourceRoots Explicit source roots, or empty to infer automatically.
+         * @param guestArgs Ordered program arguments forwarded to {@code main}.
          */
-        private void runBounded(TraceLimits limits, List<Path> sourceRoots) {
+        private void runBounded(TraceLimits limits, List<Path> sourceRoots, List<String> guestArgs) {
             try (TraceSession session = new TraceSession(limits, resolvedJob.inspection(),
                     resolvedJob.capture().retainsHistory(), resolvedJob.evalEnumHash())) {
                 if (resolvedJob.multithread()) {
@@ -459,7 +469,7 @@ public class App {
                             sourceRoots)) {
                         session.addDiagnostics(prepared.compilation().diagnostics());
                         submitted = prepared.submitted();
-                        snapshots = executeBoundedSource(prepared, session, guestStdin);
+                        snapshots = executeBoundedSource(prepared, session, guestStdin, guestArgs);
                     } // try
                 } catch (Exception caught) {
                     failure = caught;
@@ -469,9 +479,9 @@ public class App {
                     } // if
                 } // try
                 TraceCompletion.Envelope completed = TraceCompletion.envelope(
-                        submitted, guestStdin, resolvedJob, session, snapshots, failure);
+                        submitted, guestStdin, guestArgs, resolvedJob, session, snapshots, failure);
                 TraceResult result = session.result(format.name().toLowerCase(java.util.Locale.ROOT),
-                        completed.payload(), completed.failure());
+                        completed.payload(), completed.failure(), guestArgs);
                 System.out.println(TraceRendering.freeze(result, pretty).json());
                 if (!result.complete()) {
                     exitHandler.accept(result.status().equals("stopped") ? 3 : 1);
@@ -510,13 +520,14 @@ public class App {
          * @param prepared Compiled job and source evidence.
          * @param session Active session.
          * @param guestStdin Standard input string for guest process.
+         * @param guestArgs Ordered program arguments forwarded to {@code main}.
          * @return Completed snapshots.
          * @throws Exception On tracing failure.
          */
         List<ExecutionSnapshot> executeBoundedSource(SourcePreparation prepared, TraceSession session,
-                String guestStdin) throws Exception {
+                String guestStdin, List<String> guestArgs) throws Exception {
             session.phase("trace");
-            TraceDispatch.dedicated().capture(prepared, resolvedJob.capture().selection(), guestStdin);
+            TraceDispatch.dedicated().capture(prepared, resolvedJob.capture().selection(), guestStdin, guestArgs);
             session.finishOutput();
             return session.snapshots();
         } // executeBoundedSource

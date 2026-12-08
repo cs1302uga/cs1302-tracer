@@ -181,4 +181,41 @@ class TracerTest {
         assertThat(com.google.gson.JsonParser.parseString(outcome.traceJson()).getAsJsonObject()
                 .getAsJsonArray("steps").size()).isGreaterThan(1);
     }
+
+    @Test
+    void javaApiForwardsProgramArgumentsAcrossOverloadsAndFormats() {
+        String greet = """
+                public class Greet {
+                    public static void main(String[] args) {
+                        if (args.length != 1) {
+                            throw new IllegalArgumentException("expected 1 argument, got " + args.length);
+                        }
+                        System.out.print("Hello, " + args[0]);
+                    }
+                }
+                """;
+        for (TraceFormat format : TraceFormat.values()) {
+            TraceRequest req = TraceRequest.builder(greet).format(format).build();
+            TraceOutcome outcome = Tracer.trace(req, java.util.List.of("Ada"));
+            assertThat(outcome.complete()).isTrue();
+            assertThat(outcome.stdout()).isEqualTo("Hello, Ada");
+            var envelope = com.google.gson.JsonParser.parseString(outcome.json()).getAsJsonObject();
+            var trace = com.google.gson.JsonParser.parseString(outcome.traceJson()).getAsJsonObject();
+            assertThat(envelope.getAsJsonArray("args").get(0).getAsString()).isEqualTo("Ada");
+            assertThat(trace.getAsJsonArray("args").get(0).getAsString()).isEqualTo("Ada");
+        }
+
+        TraceRequest modern = TraceRequest.builder(greet).format(TraceFormat.MODERN).build();
+        assertThat(Tracer.trace(modern, TraceClassPath.empty(), java.util.List.of("Grace")).stdout())
+                .isEqualTo("Hello, Grace");
+        assertThat(Tracer.trace(modern, TraceClassPath.empty(), true, java.util.List.of("Alan")).stdout())
+                .isEqualTo("Hello, Alan");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> Tracer.trace(modern, (java.util.List<String>) null))
+                .isInstanceOf(NullPointerException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> Tracer.trace(modern, java.util.Arrays.asList("Ada", null)))
+                .isInstanceOf(NullPointerException.class);
+    }
 }

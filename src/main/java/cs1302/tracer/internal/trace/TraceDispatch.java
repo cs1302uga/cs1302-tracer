@@ -105,18 +105,33 @@ public final class TraceDispatch {
      * @throws Exception On tracing or guest cleanup failure.
      */
     public Capture capture(SourcePreparation prepared, Selection selection, String stdin) throws Exception {
+        return capture(prepared, selection, stdin, List.of());
+    } // capture
+
+    /**
+     * Captures the requested execution state with program arguments.
+     *
+     * @param prepared Owned compiled program and source evidence.
+     * @param selection Requested capture selection.
+     * @param stdin Guest standard input.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return Captured state for rendering.
+     * @throws Exception On tracing or guest cleanup failure.
+     */
+    public Capture capture(SourcePreparation prepared, Selection selection, String stdin, List<String> args)
+            throws Exception {
         if (selection.chronological()) {
             List<BreakpointSpec> specs = selection.breakpoints() == null
                     ? DebugTraceHelper.getValidBreakpointLines(prepared.compilation()).stream()
                             .map(BreakpointSpec::of).toList()
                     : selection.breakpoints();
-            return new Chronological(this.guest.chronological(prepared, specs, stdin));
+            return new Chronological(this.guest.chronological(prepared, specs, stdin, args));
         } // if
         if (selection.breakpoints() == null) {
-            return new FinalState(this.guest.selected(prepared, List.of(), stdin, true).get(-1).getLast());
+            return new FinalState(this.guest.selected(prepared, List.of(), stdin, args, true).get(-1).getLast());
         } // if
         Map<Integer, List<ExecutionSnapshot>> snapshots = this.guest.selected(prepared, selection.breakpoints(), stdin,
-                selection.accumulate());
+                args, selection.accumulate());
         return new Breakpoints(snapshots, selection.accumulate());
     } // capture
 
@@ -129,12 +144,13 @@ public final class TraceDispatch {
          * @param prepared Prepared program.
          * @param specs Selected locations.
          * @param stdin Guest input.
+         * @param args Ordered program arguments.
          * @param accumulate Whether to retain repeated hits in the projection.
          * @return States grouped by line.
          * @throws Exception On tracing failure.
          */
         Map<Integer, List<ExecutionSnapshot>> selected(SourcePreparation prepared, List<BreakpointSpec> specs,
-                String stdin, boolean accumulate) throws Exception;
+                String stdin, List<String> args, boolean accumulate) throws Exception;
 
         /**
          * Captures locations in execution order, including main exit.
@@ -142,11 +158,12 @@ public final class TraceDispatch {
          * @param prepared Prepared program.
          * @param specs Selected locations.
          * @param stdin Guest input.
+         * @param args Ordered program arguments.
          * @return Chronological states.
          * @throws Exception On tracing failure.
          */
-        List<ExecutionSnapshot> chronological(SourcePreparation prepared, List<BreakpointSpec> specs, String stdin)
-                throws Exception;
+        List<ExecutionSnapshot> chronological(SourcePreparation prepared, List<BreakpointSpec> specs, String stdin,
+                List<String> args) throws Exception;
 
     } // Guest
 
@@ -155,17 +172,18 @@ public final class TraceDispatch {
 
         @Override
         public Map<Integer, List<ExecutionSnapshot>> selected(SourcePreparation prepared, List<BreakpointSpec> specs,
-                String stdin, boolean accumulate) throws Exception {
+                String stdin, List<String> args, boolean accumulate) throws Exception {
             return accumulate
-                    ? DebugTraceHelper.traceWithSpecs(prepared.compilation(), specs, prepared.units(), stdin)
-                    : DebugTraceHelper.traceLatestWithSpecs(prepared.compilation(), specs, prepared.units(), stdin);
+                    ? DebugTraceHelper.traceWithSpecs(prepared.compilation(), specs, prepared.units(), stdin, args)
+                    : DebugTraceHelper.traceLatestWithSpecs(prepared.compilation(), specs, prepared.units(), stdin,
+                            args);
         } // selected
 
         @Override
         public List<ExecutionSnapshot> chronological(SourcePreparation prepared, List<BreakpointSpec> specs,
-                String stdin) throws Exception {
+                String stdin, List<String> args) throws Exception {
             return DebugTraceHelper.traceChronologicalWithSpecs(prepared.compilation(), specs, prepared.units(), true,
-                    stdin);
+                    stdin, args);
         } // chronological
 
     } // DedicatedGuest
@@ -179,16 +197,16 @@ public final class TraceDispatch {
 
         @Override
         public Map<Integer, List<ExecutionSnapshot>> selected(SourcePreparation prepared, List<BreakpointSpec> specs,
-                String stdin, boolean accumulate) throws Exception {
-            return this.session.traceWithSpecs(prepared.compilation(), specs, prepared.units(), stdin,
+                String stdin, List<String> args, boolean accumulate) throws Exception {
+            return this.session.traceWithSpecs(prepared.compilation(), specs, prepared.units(), stdin, args,
                     accumulate);
         } // selected
 
         @Override
         public List<ExecutionSnapshot> chronological(SourcePreparation prepared, List<BreakpointSpec> specs,
-                String stdin) throws Exception {
+                String stdin, List<String> args) throws Exception {
             return this.session.traceChronologicalWithSpecs(prepared.compilation(), specs, prepared.units(), true,
-                    stdin);
+                    stdin, args);
         } // chronological
 
     } // PersistentGuest

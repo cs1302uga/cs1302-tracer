@@ -172,6 +172,30 @@ public class DebugTraceHelper {
             Collection<BreakpointSpec> specs, List<CompilationUnit> parsedSources, String stdin)
             throws IOException, IllegalConnectorArgumentsException, VMStartException, InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
+        return traceWithSpecs(compilationResult, specs, parsedSources, stdin, List.of());
+    } // traceWithSpecs
+
+    /**
+     * Take snapshots of a program's execution state with stdin and program arguments using breakpoint specifications.
+     *
+     * @param compilationResult A properly filled CompilationResult.
+     * @param specs The breakpoint specifications to snapshot at.
+     * @param parsedSources Parsed source codes for the compiled program.
+     * @param stdin The standard input string.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return A mapping from breakpoint line numbers to a list of execution snapshots.
+     * @throws IOException On I/O error.
+     * @throws IllegalConnectorArgumentsException If JDI connector arguments are invalid.
+     * @throws VMStartException If target VM failed to start.
+     * @throws InterruptedException If thread is interrupted.
+     * @throws IncompatibleThreadStateException If thread state is incompatible.
+     * @throws AbsentInformationException If debug info is missing.
+     * @throws ClassNotLoadedException If class is not loaded.
+     */
+    public static Map<Integer, List<ExecutionSnapshot>> traceWithSpecs(CompilationResult compilationResult,
+            Collection<BreakpointSpec> specs, List<CompilationUnit> parsedSources, String stdin, List<String> args)
+            throws IOException, IllegalConnectorArgumentsException, VMStartException, InterruptedException,
+            IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
 
         if (TraceSession.current() != null && TraceSession.current().threadCapture() != null) {
             throw new IllegalArgumentException("Multithread capture requires chronological tracing");
@@ -181,7 +205,7 @@ public class DebugTraceHelper {
         Map<Integer, List<ExecutionSnapshot>> snapshots = new HashMap<>();
 
         SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
-        VirtualMachine vm = startVmWithCprs(compilationResult);
+        VirtualMachine vm = startVmWithCprs(compilationResult, args);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
         InputObservation.registerRequests(vm, new ArrayList<>());
@@ -267,14 +291,31 @@ public class DebugTraceHelper {
      */
     public static Map<Integer, List<ExecutionSnapshot>> traceLatestWithSpecs(CompilationResult compilationResult,
             Collection<BreakpointSpec> specs, List<CompilationUnit> parsedSources, String stdin) throws Exception {
+        return traceLatestWithSpecs(compilationResult, specs, parsedSources, stdin, List.of());
+    } // traceLatestWithSpecs
+
+    /**
+     * Captures only the latest state per selected breakpoint specification with stdin and program arguments.
+     *
+     * @param compilationResult Compiled program.
+     * @param specs Selected breakpoint specifications.
+     * @param parsedSources Parsed sources.
+     * @param stdin Standard input string.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return Latest snapshot mapping in the existing breakpoint shape.
+     * @throws Exception On tracing or cleanup failure.
+     */
+    public static Map<Integer, List<ExecutionSnapshot>> traceLatestWithSpecs(CompilationResult compilationResult,
+            Collection<BreakpointSpec> specs, List<CompilationUnit> parsedSources, String stdin, List<String> args)
+            throws Exception {
         Map<Integer, List<ExecutionSnapshot>> raw;
         if (TraceSession.current() != null) {
-            raw = traceWithSpecs(compilationResult, specs, parsedSources, stdin);
+            raw = traceWithSpecs(compilationResult, specs, parsedSources, stdin, args);
         } else {
             try (TraceSession session = new TraceSession(cs1302.tracer.api.TraceLimits.unlimited(),
                     cs1302.tracer.api.InspectionPolicy.TRUSTED, false, TraceSession.shouldEvalEnumHash())) {
                 session.phase("trace");
-                raw = traceWithSpecs(compilationResult, specs, parsedSources, stdin);
+                raw = traceWithSpecs(compilationResult, specs, parsedSources, stdin, args);
             } // try
         } // if
         return keepLatestOnly(raw);
@@ -926,9 +967,35 @@ public class DebugTraceHelper {
             String stdin)
             throws IOException, IllegalConnectorArgumentsException, VMStartException, InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
+        return traceChronologicalWithSpecs(compilationResult, specs, parsedSources, includeMainExit, stdin, List.of());
+    } // traceChronologicalWithSpecs
+
+    /**
+     * Run a program under JDI and capture snapshots chronologically with BreakpointSpecs and program arguments.
+     *
+     * @param compilationResult A properly filled CompilationResult.
+     * @param specs The collection of BreakpointSpecs where breakpoints should be placed.
+     * @param parsedSources Parsed source codes for the compiled program.
+     * @param includeMainExit If true, includes the snapshot when main exits at the end.
+     * @param stdin Standard input string.
+     * @param args Ordered program arguments forwarded to {@code main}.
+     * @return A list of execution snapshots in chronological order.
+     * @throws IOException On I/O error.
+     * @throws IllegalConnectorArgumentsException If JDI connector arguments are invalid.
+     * @throws VMStartException If target VM failed to start.
+     * @throws InterruptedException If thread is interrupted.
+     * @throws IncompatibleThreadStateException If thread state is incompatible.
+     * @throws AbsentInformationException If debug info is missing.
+     * @throws ClassNotLoadedException If class is not loaded.
+     */
+    public static List<ExecutionSnapshot> traceChronologicalWithSpecs(CompilationResult compilationResult,
+            Collection<BreakpointSpec> specs, List<CompilationUnit> parsedSources, boolean includeMainExit,
+            String stdin, List<String> args)
+            throws IOException, IllegalConnectorArgumentsException, VMStartException, InterruptedException,
+            IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
 
         SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
-        VirtualMachine vm = startVmWithCprs(compilationResult);
+        VirtualMachine vm = startVmWithCprs(compilationResult, args);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
         InputObservation.registerRequests(vm, new ArrayList<>());
@@ -1206,16 +1273,17 @@ public class DebugTraceHelper {
      * Start a JDI VM prepopulated with ClassPrepareRequests.
      *
      * @param compilationResult The CompilationResult.
+     * @param args Ordered program arguments forwarded to {@code main}.
      * @return The VirtualMachine for the launched VM.
      * @throws IOException On I/O error.
      * @throws IllegalConnectorArgumentsException If connector arguments are invalid.
      * @throws VMStartException If VM failed to start.
      */
-    private static VirtualMachine startVmWithCprs(CompilationResult compilationResult)
+    private static VirtualMachine startVmWithCprs(CompilationResult compilationResult, List<String> args)
             throws IOException, IllegalConnectorArgumentsException, VMStartException {
 
         VirtualMachine vm = GuestLauncher.launch(compilationResult.mainClass(), compilationResult.classPath(),
-                compilationResult.dependencies(), compilationResult.previewEnabled());
+                compilationResult.dependencies(), compilationResult.previewEnabled(), args);
         if (TraceSession.current() != null) {
             TraceSession.current().attach(vm);
         } // if

@@ -51,6 +51,9 @@ public final class GuestHarness {
     /** Dispatch parameter: target standard input content set by host debugger. */
     public static volatile String nextStdin = null;
 
+    /** Dispatch parameter: length-prefixed program arguments set by host debugger. */
+    public static volatile String nextArgs = null;
+
     /** Control flag: instructs harness event loop to terminate process. */
     public static volatile boolean shouldTerminate = false;
 
@@ -130,13 +133,61 @@ public final class GuestHarness {
     } // onJobCompleted
 
     /**
+     * Encodes ordered program arguments into a length-prefixed dispatch string.
+     *
+     * @param args Ordered program arguments, or null for none.
+     * @return Length-prefixed encoding, or empty string when no arguments are present.
+     */
+    public static String encodeArgs(List<String> args) {
+        if (args == null || args.isEmpty()) {
+            return "";
+        } // if
+        StringBuilder encoded = new StringBuilder();
+        for (String arg : args) {
+            Objects.requireNonNull(arg, "Program arguments cannot contain null");
+            encoded.append(arg.length()).append(':').append(arg);
+        } // for
+        return encoded.toString();
+    } // encodeArgs
+
+    /**
+     * Decodes a length-prefixed dispatch string into an ordered program-argument array.
+     *
+     * @param encoded Length-prefixed argument encoding, or null/empty for none.
+     * @return Fresh array of decoded program arguments.
+     */
+    static String[] decodeArgs(String encoded) {
+        if (encoded == null || encoded.isEmpty()) {
+            return new String[0];
+        } // if
+        List<String> decoded = new ArrayList<>();
+        int index = 0;
+        int total = encoded.length();
+        while (index < total) {
+            int colon = encoded.indexOf(':', index);
+            if (colon < 0) {
+                throw new IllegalArgumentException("Malformed encoded guest args");
+            } // if
+            int length = Integer.parseInt(encoded.substring(index, colon));
+            int start = colon + 1;
+            if (length < 0 || start + length > total) {
+                throw new IllegalArgumentException("Malformed encoded guest args");
+            } // if
+            decoded.add(encoded.substring(start, start + length));
+            index = start + length;
+        } // while
+        return decoded.toArray(String[]::new);
+    } // decodeArgs
+
+    /**
      * Finds and invokes a main-method candidate, constructing a receiver for an instance method and supplying
-     * an empty argument array when required.
+     * the job's program arguments when {@code main} accepts a {@code String[]} parameter.
      *
      * @param targetClass The loaded class containing the main method.
+     * @param jobArgs Program arguments for the current job.
      * @throws Exception If resolution, instantiation, or invocation fails.
      */
-    private static void invokeMain(Class<?> targetClass) throws Exception {
+    private static void invokeMain(Class<?> targetClass, String[] jobArgs) throws Exception {
         Method mainMethod = findMainMethod(targetClass);
         if (mainMethod == null) {
             throw new NoSuchMethodException("No suitable main method found on " + targetClass.getName());
@@ -151,7 +202,7 @@ public final class GuestHarness {
         if (mainMethod.getParameterCount() == 0) {
             mainMethod.invoke(receiver);
         } else {
-            mainMethod.invoke(receiver, (Object) new String[0]);
+            mainMethod.invoke(receiver, (Object) jobArgs);
         } // if
     } // invokeMain
 
@@ -198,10 +249,12 @@ public final class GuestHarness {
         String cp = nextClassPath;
         String mc = nextMainClass;
         String stdin = nextStdin;
+        String encodedArgs = nextArgs;
 
         VIRTUAL_IN.reset(stdin != null ? stdin : "");
 
         try {
+            String[] jobArgs = decodeArgs(encodedArgs);
             File cpFile = new File(cp);
             URL[] urls = new URL[] { cpFile.toURI().toURL() };
             ThreadGroup jobGroup = new ThreadGroup("student-job-group");
@@ -211,7 +264,7 @@ public final class GuestHarness {
                 Thread jobThread = new Thread(jobGroup, () -> {
                     try {
                         Class<?> mainClass = Class.forName(mc, true, loader);
-                        invokeMain(mainClass);
+                        invokeMain(mainClass, jobArgs);
                     } catch (InvocationTargetException failure) {
                         reportStudentException(failure.getCause());
                     } catch (ReflectiveOperationException reflectiveFailure) {
@@ -386,6 +439,7 @@ public final class GuestHarness {
         nextDependencies = null;
         nextMainClass = null;
         nextStdin = null;
+        nextArgs = null;
         VIRTUAL_IN.reset("");
 
         Locale.setDefault(ORIGINAL_DEFAULT_LOCALE);

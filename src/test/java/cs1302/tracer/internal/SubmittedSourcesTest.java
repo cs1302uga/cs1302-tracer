@@ -108,23 +108,23 @@ class SubmittedSourcesTest {
         ExecutionSnapshot invalid = new ExecutionSnapshot(null, List.of(), Map.of(), new byte[0], new byte[0]);
         ModernTraceSerializer modern = new ModernTraceSerializer(false, false, false);
         PyTutorSerializer pytutor = new PyTutorSerializer(false, false, false);
-        assertThatThrownBy(() -> modern.createTrace(ambiguous, "", invalid))
+        assertThatThrownBy(() -> modern.createTrace(ambiguous, "", List.of(), invalid))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> pytutor.createTrace(ambiguous, "", invalid))
+        assertThatThrownBy(() -> pytutor.createTrace(ambiguous, "", List.of(), invalid))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Duplicate debug source path: Common.java");
-        assertThatThrownBy(() -> modern.createTrace(ambiguous, "", List.of(invalid)))
+        assertThatThrownBy(() -> modern.createTrace(ambiguous, "", List.of(), List.of(invalid)))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> pytutor.createTrace(ambiguous, "", List.of(invalid)))
+        assertThatThrownBy(() -> pytutor.createTrace(ambiguous, "", List.of(), List.of(invalid)))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> modern.createBreakpointsTrace(ambiguous, "", Map.of(1, invalid)))
+        assertThatThrownBy(() -> modern.createBreakpointsTrace(ambiguous, "", List.of(), Map.of(1, invalid)))
                 .isInstanceOf(NullPointerException.class);
         SubmittedSources noMain = CompilationHelper.parseSources("public class Uncompiled extends Missing {}")
                 .submitted();
         assertThat(noMain.metadata().entryFile()).isEqualTo("Uncompiled.java");
-        assertThat(pytutor.createTrace(noMain, null, List.of()).sources())
+        assertThat(pytutor.createTrace(noMain, null, List.of(), List.of()).sources())
                 .containsEntry("Uncompiled.java", noMain.code());
-        assertThat(modern.createTrace(noMain, null, List.of()).sources())
+        assertThat(modern.createTrace(noMain, null, List.of(), List.of()).sources())
                 .containsEntry("Uncompiled.java", noMain.code());
     }
 

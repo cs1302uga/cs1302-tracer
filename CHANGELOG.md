@@ -487,6 +487,35 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Program arguments to `main`**
+  ([#91](https://github.com/cs1302uga/cs1302-tracer/issues/91)): callers can now
+  pass ordered program arguments to the traced program's `main(String[] args)`
+  across all entry points and guest modes:
+  - **CLI `trace`:** accepts optional positional `<arg>...` arguments (place
+    after `--` when any value starts with `-`, e.g.,
+    `trace -i Greet.java -- -v "two words" ""`). `list-breakpoints` is unchanged.
+  - **Batch NDJSON:** `BatchJobRequest` accepts an optional `args` JSON array of
+    strings; omitted or `null` means no arguments. A `null` element fails the
+    job in validation (`validation_error`, retaining `id`), and a non-string
+    element (including JSON numbers or booleans) or non-array value fails
+    parsing (`parse_error`) without coercing to strings.
+  - **Java API:** adds `Tracer.trace(TraceRequest, List<String>)`,
+    `Tracer.trace(TraceRequest, TraceClassPath, List<String>)`, and
+    `Tracer.trace(TraceRequest, TraceClassPath, boolean, List<String>)`
+    (keeping `TraceRequest`'s 4.x record components and constructors unchanged).
+  - **Dedicated and reusable guests:** dedicated guests (CLI `trace` and
+    multithread jobs) forward quoted arguments through JDI's `main` connector
+    argument with Windows `CommandLineToArgvW` quoting on Windows; reusable
+    guests (`batch-trace`, `BatchTracer`, and single-stack `Tracer.trace`) pass
+    length-prefixed arguments via `GuestHarness.nextArgs` on every job (reset on
+    every job so consecutive jobs never leak arguments) and ignore arguments
+    when `main` takes no parameters.
+  - **Additive JSON echo:** both formats (`modern` and `pytutor`) now include
+    `"args": [...]` at the trace root next to `stdin`, and result envelopes also
+    include `"args": [...]` next to `limits` (so `compile_error` envelopes with
+    `"trace": null` still confirm the arguments). `--remove-main-args` continues
+    to hide only the `args` local variable in the `main` frame.
+
 - **Bounded source analysis and compiled-only neighbor parsing**
   ([#89](https://github.com/cs1302uga/cs1302-tracer/issues/89)): source
   preparation now parses only submitted sources plus the extra `.java` files
@@ -645,6 +674,7 @@ None so far.
 
 ### Commits
 
+- [`a02247e`](https://github.com/cs1302uga/cs1302-tracer/commit/a02247e83d1b49dddcc1f9eb8f8b862423ddc4c5) Bound source analysis to compiled sources and tracing deadline (#124).
 - [`91a5de5`](https://github.com/cs1302uga/cs1302-tracer/commit/91a5de574684f9f7b983eacb0281f972fd3bd6cf) Add --source-path option and default-package single-file source discovery (#123).
 - [`83d131c`](https://github.com/cs1302uga/cs1302-tracer/commit/83d131c7300c66b59ea819a7e92bcf5c02c55096) Prefer discovered sources over newer class-path classes (#122).
 - [`64cbc53`](https://github.com/cs1302uga/cs1302-tracer/commit/64cbc53861f08d31ca9ce9f785c6d72d205f67aa) Skip module-info.java during class-path compilation and report a diagnostic.

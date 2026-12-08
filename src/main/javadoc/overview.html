@@ -108,6 +108,9 @@ stdin, choose a format and capture settings, or configure
 The overload {@link cs1302.tracer.api.Tracer#trace(cs1302.tracer.api.TraceRequest, boolean)
 Tracer.trace(request, true)} opts into binary metadata alongside existing literals;
 the overload without that argument omits the metadata.
+Overloads accepting {@code List<String> args} forward ordered program arguments to
+{@code main(String[] args)} on both reusable single-stack and dedicated multithread guests
+and echo them in the envelope and trace root {@code args} arrays.
 Binary metadata describes captured values, not physical guest storage. It expands
 serialized output without changing retained snapshot accounting.
 See the <a href="https://github.com/cs1302uga/cs1302-tracer/blob/main/docs/reference/output.md#encoding-definitions-and-references">encoding definitions and references</a>

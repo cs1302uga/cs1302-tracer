@@ -2,6 +2,7 @@ package cs1302.tracer.internal.batch;
 
 import org.apiguardian.api.API;
 
+import com.google.gson.annotations.JsonAdapter;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceLimits;
 import cs1302.tracer.api.TraceFormat;
@@ -33,13 +34,47 @@ import java.util.List;
  * @param classPath Optional ordered binary dependency selections; omission resolves to no entries.
  * @param copyClassPath Optional dependency copying setting; omission resolves to false.
  * @param followClassPathLinks Optional link-following setting; omission resolves to false.
+ * @param args Optional ordered list of program arguments forwarded to {@code main}; omission or null means none.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
 public record BatchJobRequest(String id, String source, String format, String stdin, List<String> breakpoints,
         Boolean allBreakpoints, Boolean accumulateBreakpoints, Boolean removeMainArgs, Boolean inlineStrings,
         Boolean removeMethodThis, String typeStyle, TraceLimits limits, InspectionPolicy inspection,
         Boolean multithread, Boolean includePrimitiveBits, List<BatchClassPathEntry> classPath,
-        Boolean copyClassPath, Boolean followClassPathLinks) {
+        Boolean copyClassPath, Boolean followClassPathLinks,
+        @JsonAdapter(StrictStringListAdapter.class) List<String> args) {
+
+    /**
+     * Creates a request using the existing contract without program arguments.
+     *
+     * @param id Optional job correlation identifier.
+     * @param source Java source code.
+     * @param format Output format.
+     * @param stdin Optional standard input.
+     * @param breakpoints Optional breakpoint selection.
+     * @param allBreakpoints Chronological capture.
+     * @param accumulateBreakpoints Retain breakpoint hits.
+     * @param removeMainArgs Omit main arguments.
+     * @param inlineStrings Inline strings.
+     * @param removeMethodThis Omit receivers.
+     * @param typeStyle Type styling.
+     * @param limits Optional resource limits.
+     * @param inspection Optional inspection policy.
+     * @param multithread Enable platform-thread capture.
+     * @param includePrimitiveBits Include primitive binary metadata.
+     * @param classPath Optional binary dependency selections.
+     * @param copyClassPath Optional dependency copying setting.
+     * @param followClassPathLinks Optional link-following setting.
+     */
+    public BatchJobRequest(String id, String source, String format, String stdin, List<String> breakpoints,
+            Boolean allBreakpoints, Boolean accumulateBreakpoints, Boolean removeMainArgs, Boolean inlineStrings,
+            Boolean removeMethodThis, String typeStyle, TraceLimits limits, InspectionPolicy inspection,
+            Boolean multithread, Boolean includePrimitiveBits, List<BatchClassPathEntry> classPath,
+            Boolean copyClassPath, Boolean followClassPathLinks) {
+        this(id, source, format, stdin, breakpoints, allBreakpoints, accumulateBreakpoints, removeMainArgs,
+                inlineStrings, removeMethodThis, typeStyle, limits, inspection, multithread, includePrimitiveBits,
+                classPath, copyClassPath, followClassPathLinks, null);
+    } // BatchJobRequest
 
     /**
      * Creates a request using the existing contract without binary dependency configuration.
@@ -186,6 +221,24 @@ public record BatchJobRequest(String id, String source, String format, String st
     } // resolveClassPath
 
     /**
+     * Resolves ordered program arguments, treating omitted or null as empty and rejecting null entries.
+     *
+     * @return Immutable list of program arguments.
+     * @throws IllegalArgumentException If any argument entry is null.
+     */
+    public List<String> resolveArgs() {
+        if (this.args == null) {
+            return List.of();
+        } // if
+        for (String arg : this.args) {
+            if (arg == null) {
+                throw new IllegalArgumentException("args entries cannot be null");
+            } // if
+        } // for
+        return List.copyOf(this.args);
+    } // resolveArgs
+
+    /**
      * Creates a builder with every raw setting omitted.
      *
      * @return A new builder.
@@ -221,7 +274,8 @@ public record BatchJobRequest(String id, String source, String format, String st
                 .includePrimitiveBits(this.includePrimitiveBits)
                 .classPath(this.classPath)
                 .copyClassPath(this.copyClassPath)
-                .followClassPathLinks(this.followClassPathLinks);
+                .followClassPathLinks(this.followClassPathLinks)
+                .args(this.args);
     } // toBuilder
 
     /**
@@ -253,6 +307,7 @@ public record BatchJobRequest(String id, String source, String format, String st
         private List<BatchClassPathEntry> classPath;
         private Boolean copyClassPath;
         private Boolean followClassPathLinks;
+        private List<String> args;
 
         /** Creates default construction settings. */
         private Builder() {} // Builder
@@ -456,6 +511,17 @@ public record BatchJobRequest(String id, String source, String format, String st
         } // followClassPathLinks
 
         /**
+         * Sets optional ordered program arguments, detaching the list while preserving omission and null entries.
+         *
+         * @param args Ordered program arguments, or null for omission.
+         * @return This builder.
+         */
+        public Builder args(List<String> args) {
+            this.args = args == null ? null : Collections.unmodifiableList(new ArrayList<>(args));
+            return this;
+        } // args
+
+        /**
          * Constructs a value without interpreting its supplied settings.
          *
          * @return The constructed value.
@@ -464,7 +530,8 @@ public record BatchJobRequest(String id, String source, String format, String st
             return new BatchJobRequest(this.id, this.source, this.format, this.stdin, this.breakpoints,
                     this.allBreakpoints, this.accumulateBreakpoints, this.removeMainArgs, this.inlineStrings,
                     this.removeMethodThis, this.typeStyle, this.limits, this.inspection, this.multithread,
-                    this.includePrimitiveBits, this.classPath, this.copyClassPath, this.followClassPathLinks);
+                    this.includePrimitiveBits, this.classPath, this.copyClassPath, this.followClassPathLinks,
+                    this.args);
         } // build
 
     } // Builder

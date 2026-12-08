@@ -95,6 +95,9 @@ class ApiExposureTest {
                         dependencies.toBuilder().build().entries();
                         Tracer.trace(request, dependencies);
                         Tracer.trace(request, dependencies, true);
+                        Tracer.trace(request, java.util.List.of("Ada"));
+                        Tracer.trace(request, dependencies, java.util.List.of("Ada"));
+                        Tracer.trace(request, dependencies, true, java.util.List.of("Ada"));
                         Tracer.discoverBreakpoints(source, dependencies);
                         for (BreakpointLocation location : discovery.breakpoints()) {
                             System.out.println(location.sourcePath() + ":" + location.line());

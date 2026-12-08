@@ -19,7 +19,9 @@
  * Inspect reported status, completion, stop reason, diagnostics, and guest stderr; see
  * {@link cs1302.tracer.api.TraceOutcome} for semantics and guest-exception classification limitations.
  * An overload of {@code Tracer.trace} opts into primitive binary metadata in either format; descriptors describe
- * captured values rather than physical guest storage. The current development
+ * captured values rather than physical guest storage. Additional overloads accept ordered program arguments
+ * ({@code List<String> args}) forwarded to {@code main} and echoed in both the envelope and trace root {@code args}
+ * arrays. The current development
  * <a href="https://github.com/cs1302uga/cs1302-tracer/blob/main/docs/reference/output.md">output reference</a> and
  * <a href="https://github.com/cs1302uga/cs1302-tracer/blob/main/docs/BOUNDED_TRACING.md#envelope">
  * envelope reference</a> define serialized consumer contracts independently of Java API compatibility.</p>
