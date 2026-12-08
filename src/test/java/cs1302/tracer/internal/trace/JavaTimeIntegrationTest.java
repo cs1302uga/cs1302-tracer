@@ -47,17 +47,79 @@ class JavaTimeIntegrationTest {
             }
             """;
 
-    // A cold guest spends seconds loading time-zone rules for ZoneId.of, so on slow CI runners the 10 s default
-    // deadline can stop this trace before main exits. Keep every other default budget; guard hangs with JUnit.
     @ParameterizedTest
     @EnumSource(TraceFormat.class)
     @Timeout(180)
     void coreAndAdditionalTypesRetainValuesAndIdentity(TraceFormat format) {
-        var outcome = Tracer.trace(TraceRequest.builder(SOURCE).format(format)
-                .limits(TraceLimits.instructorDefaults().toBuilder().timeoutMillis(0).build()).build());
+        var outcome = Tracer.trace(TraceRequest.builder(SOURCE).format(format).build());
         assertThat(outcome.complete()).as(outcome.diagnostics().toString()).isTrue();
         JsonObject heap = lastHeap(JsonParser.parseString(outcome.traceJson()).getAsJsonObject(), format);
         assertValues(heap, format);
+    }
+
+    @Test
+    @Timeout(180)
+    void coldGuestWithNonEmptyStdinLoadsZoneIdAndObservesReadsWithinDefaultDeadline() throws Exception {
+        String rawSource = """
+                import java.time.*;
+                public class Main {
+                    public static void main(String[] args) throws Exception {
+                        ZonedDateTime zdt = ZonedDateTime.of(2024, 11, 3, 1, 30, 0, 0, ZoneId.of("America/New_York"));
+                        int b1 = System.in.read();
+                        int b2 = System.in.read();
+                        System.out.println(zdt.getZone() + ":" + (char) b1 + (char) b2);
+                    }
+                }
+                """;
+        var outcome = Tracer.trace(TraceRequest.builder(rawSource).format(TraceFormat.MODERN)
+                .stdin("hi").inspection(InspectionPolicy.FIELDS).multithread(true).build());
+        assertThat(outcome.complete()).as(outcome.diagnostics().toString()).isTrue();
+        assertThat(outcome.stdout()).isEqualTo("America/New_York:hi" + System.lineSeparator());
+        var steps = JsonParser.parseString(outcome.traceJson()).getAsJsonObject().getAsJsonArray("steps");
+        assertThat(steps).anySatisfy(step -> {
+            var obj = step.getAsJsonObject();
+            assertThat(obj.get("stdinConsumed").getAsString()).isEqualTo("h");
+            assertThat(obj.get("stdinOffset").getAsInt()).isEqualTo(1);
+        });
+        assertThat(steps.get(steps.size() - 1).getAsJsonObject().get("stdinConsumed").getAsString()).isEqualTo("hi");
+        assertThat(steps.get(steps.size() - 1).getAsJsonObject().get("stdinOffset").getAsInt()).isEqualTo(2);
+
+        String scannerSource = """
+                import java.time.*;
+                import java.util.Scanner;
+                public class Main {
+                    public static void main(String[] args) {
+                        ZonedDateTime zdt = ZonedDateTime.of(2024, 11, 3, 1, 30, 0, 0, ZoneId.of("America/New_York"));
+                        Scanner sc = new Scanner(System.in);
+                        String line = sc.hasNextLine() ? sc.nextLine() : "";
+                        System.out.println(zdt.getZone() + ":" + line);
+                    }
+                }
+                """;
+        StringBuilder batchInput = new StringBuilder();
+        for (String stdin : List.of("alpha\n", "", "beta\n")) {
+            JsonObject job = new JsonObject();
+            job.addProperty("source", scannerSource);
+            job.addProperty("format", "modern");
+            job.addProperty("stdin", stdin);
+            batchInput.append(job).append('\n');
+        }
+        StringWriter batchOutput = new StringWriter();
+        try (BatchTracer batch = new BatchTracer(1, 10, 1, false)) {
+            batch.processStream(
+                    new ByteArrayInputStream(batchInput.toString().getBytes(StandardCharsets.UTF_8)), batchOutput);
+        }
+        var responses = batchOutput.toString().lines().toList();
+        assertThat(responses).hasSize(3);
+        List<String> expectedConsumed = List.of("alpha\n", "", "beta\n");
+        for (int i = 0; i < responses.size(); i++) {
+            var result = JsonParser.parseString(responses.get(i)).getAsJsonObject().getAsJsonObject("result");
+            assertThat(result.get("complete").getAsBoolean()).as(result.toString()).isTrue();
+            var batchSteps = result.getAsJsonObject("trace").getAsJsonArray("steps");
+            var lastStep = batchSteps.get(batchSteps.size() - 1).getAsJsonObject();
+            assertThat(lastStep.get("stdinConsumed").getAsString()).isEqualTo(expectedConsumed.get(i));
+            assertThat(lastStep.get("stdinOffset").getAsInt()).isEqualTo(expectedConsumed.get(i).length());
+        }
     }
 
     private static void assertValues(JsonObject heap, TraceFormat format) {

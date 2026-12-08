@@ -208,7 +208,7 @@ public class DebugTraceHelper {
         VirtualMachine vm = startVmWithCprs(compilationResult, args);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
-        InputObservation.registerRequests(vm, new ArrayList<>());
+        inputObservation.registerRequests(vm, new ArrayList<>());
         try (StreamDrainer vmErrDrainer = new StreamDrainer(vm.process().getErrorStream());
                 StreamDrainer vmOutDrainer = new StreamDrainer(vm.process().getInputStream())) {
 
@@ -358,8 +358,8 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()),
-                GuestInvocation.Pausable.dedicated(vm));
+                breakPoints, sourceAnalysis, loadedClasses, inputObservation),
+                set -> exitsMain(set, compilationResult.mainClass()), GuestInvocation.Pausable.dedicated(vm));
         try {
             processBreakpointEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis, snapshots,
                     loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation);
@@ -449,12 +449,14 @@ public class DebugTraceHelper {
      * @param breakPoints Breakpoint specifications.
      * @param sourceAnalysis Precomputed source analysis.
      * @param loadedClasses Set of loaded reference types.
+     * @param inputObservation Job input observation for lazy standard-input stream request setup.
      * @return Class-prepare handling.
      */
     private static GuestInvocation.ClassPrepareHandler admission(VirtualMachine vm,
             CompilationResult compilationResult, JobLoaderScope jobLoader, Collection<BreakpointSpec> breakPoints,
-            SourceAnalysis sourceAnalysis, Set<ReferenceType> loadedClasses) {
+            SourceAnalysis sourceAnalysis, Set<ReferenceType> loadedClasses, InputObservation inputObservation) {
         return cpe -> {
+            inputObservation.ensureStreamRequests(vm);
             ReferenceType type = cpe.referenceType();
             if (compilationResult.compiledClassNames().contains(type.name()) && jobLoader.admit(type)) {
                 JobClassRegistration.register(vm, type, breakPoints, sourceAnalysis, loadedClasses);
@@ -998,7 +1000,7 @@ public class DebugTraceHelper {
         VirtualMachine vm = startVmWithCprs(compilationResult, args);
         writeGuestStdin(vm, stdin);
         InputObservation inputObservation = new InputObservation(stdin);
-        InputObservation.registerRequests(vm, new ArrayList<>());
+        inputObservation.registerRequests(vm, new ArrayList<>());
         List<ExecutionSnapshot> chronologicalSnapshots = new ArrayList<>();
 
         try (StreamDrainer vmErrDrainer = new StreamDrainer(vm.process().getErrorStream());
@@ -1056,8 +1058,8 @@ public class DebugTraceHelper {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
-                breakPoints, sourceAnalysis, loadedClasses), set -> exitsMain(set, compilationResult.mainClass()),
-                GuestInvocation.Pausable.dedicated(vm));
+                breakPoints, sourceAnalysis, loadedClasses, inputObservation),
+                set -> exitsMain(set, compilationResult.mainClass()), GuestInvocation.Pausable.dedicated(vm));
         try {
             processChronologicalEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis,
                     chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation);
