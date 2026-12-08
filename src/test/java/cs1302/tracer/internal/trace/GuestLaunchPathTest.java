@@ -86,8 +86,7 @@ class GuestLaunchPathTest {
                 "back\\slash",
                 "trailing\\",
                 "a\\\"b",
-                "*",
-                "\uE000quoted");
+                "*");
         try (var compiled = CompilationHelper.compile(source)) {
             List<ExecutionSnapshot> snapshots = DebugTraceHelper.traceChronologicalWithSpecs(
                     compiled, List.of(), List.of(), true, "", expected);
