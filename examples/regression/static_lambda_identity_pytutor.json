@@ -1169,7 +1169,7 @@
             "x": 1
           },
           "file": "StaticLambdaIdentity.java",
-          "frame_id": 1,
+          "frame_id": 2,
           "func_name": "lambda$static$3:7",
           "is_highlighted": true,
           "is_parent": false,
@@ -1184,7 +1184,7 @@
             "x"
           ],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "2"
         }
       ],
       "stderr": "",

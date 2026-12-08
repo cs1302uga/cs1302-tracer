@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 6,
@@ -82,6 +83,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 10,
@@ -171,6 +173,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 11,
@@ -268,6 +271,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": false,
           "line": 11,
@@ -292,6 +296,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 20,
@@ -381,6 +386,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 12,
@@ -484,6 +490,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 13,
@@ -581,6 +588,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 14,
@@ -675,6 +683,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 15,
@@ -763,6 +772,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 16,
@@ -854,6 +864,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": false,
           "line": 16,
@@ -878,6 +889,7 @@
           "methodName": "main"
         },
         {
+          "callId": 2,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 7,
@@ -959,6 +971,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaIdentity.java",
           "isHighlighted": true,
           "line": 17,

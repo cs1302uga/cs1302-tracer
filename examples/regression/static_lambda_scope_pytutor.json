@@ -559,7 +559,7 @@
             "x": 0
           },
           "file": "StaticLambdaScope.java",
-          "frame_id": 1,
+          "frame_id": 2,
           "func_name": "lambda$static$0:11",
           "is_highlighted": true,
           "is_parent": false,
@@ -574,7 +574,7 @@
             "x"
           ],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "2"
         }
       ],
       "stderr": "",
@@ -1037,7 +1037,7 @@
             "x": 0
           },
           "file": "StaticLambdaScope.java",
-          "frame_id": 1,
+          "frame_id": 3,
           "func_name": "lambda$static$0:22",
           "is_highlighted": true,
           "is_parent": false,
@@ -1052,7 +1052,7 @@
             "x"
           ],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "3"
         }
       ],
       "stderr": "",
@@ -1764,7 +1764,7 @@
         {
           "encoded_locals": {},
           "file": "StaticLambdaScope.java",
-          "frame_id": 1,
+          "frame_id": 4,
           "func_name": "touch:29",
           "is_highlighted": false,
           "is_parent": false,
@@ -1772,12 +1772,12 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "4"
         },
         {
           "encoded_locals": {},
           "file": "StaticLambdaScope.java",
-          "frame_id": 2,
+          "frame_id": 5,
           "func_name": "<clinit>:28",
           "is_highlighted": false,
           "is_parent": false,
@@ -1785,7 +1785,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "2"
+          "unique_hash": "5"
         },
         {
           "encoded_locals": {
@@ -1795,7 +1795,7 @@
             ]
           },
           "file": "StaticLambdaScope.java",
-          "frame_id": 3,
+          "frame_id": 6,
           "func_name": "<init>:25",
           "is_highlighted": true,
           "is_parent": false,
@@ -1810,7 +1810,7 @@
             "this"
           ],
           "parent_frame_id_list": [],
-          "unique_hash": "3"
+          "unique_hash": "6"
         }
       ],
       "stderr": "",
@@ -2186,7 +2186,7 @@
         {
           "encoded_locals": {},
           "file": "StaticLambdaScope.java",
-          "frame_id": 1,
+          "frame_id": 4,
           "func_name": "touch:29",
           "is_highlighted": false,
           "is_parent": false,
@@ -2194,7 +2194,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "4"
         },
         {
           "encoded_locals": {
@@ -2205,7 +2205,7 @@
             "x": 1
           },
           "file": "StaticLambdaScope.java",
-          "frame_id": 2,
+          "frame_id": 7,
           "func_name": "applyAsInt:26",
           "is_highlighted": true,
           "is_parent": false,
@@ -2225,7 +2225,7 @@
             "x"
           ],
           "parent_frame_id_list": [],
-          "unique_hash": "2"
+          "unique_hash": "7"
         }
       ],
       "stderr": "",

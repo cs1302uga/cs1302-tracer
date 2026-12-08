@@ -196,10 +196,25 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * @param thisObject A reference to the value of {@code this} for the frame, or empty if the method is native or
      *     static.
      * @param sourcePath Optional relative source file path for this stack frame.
+     * @param callId Monotonic per-trace call identity for this frame, or {@code -1} when unassigned.
      */
     @API(status = API.Status.INTERNAL, since = "4.0.0")
     public record StackSnapshot(String methodName, long methodLine, List<Field> visibleVariables,
-            Optional<ThisObject> thisObject, Optional<String> sourcePath) {
+            Optional<ThisObject> thisObject, Optional<String> sourcePath, int callId) {
+
+        /**
+         * Constructs a stack frame snapshot with an explicit source path and unassigned call identity.
+         *
+         * @param methodName The method name.
+         * @param methodLine The line number.
+         * @param visibleVariables Accessible stack variables.
+         * @param thisObject Optional reference to {@code this}.
+         * @param sourcePath Optional relative source file path.
+         */
+        public StackSnapshot(String methodName, long methodLine, List<Field> visibleVariables,
+                Optional<ThisObject> thisObject, Optional<String> sourcePath) {
+            this(methodName, methodLine, visibleVariables, thisObject, sourcePath, -1);
+        } // StackSnapshot
 
         /**
          * Constructs a stack frame snapshot without an explicit source file path.
@@ -211,7 +226,7 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
          */
         public StackSnapshot(String methodName, long methodLine, List<Field> visibleVariables,
                 Optional<ThisObject> thisObject) {
-            this(methodName, methodLine, visibleVariables, thisObject, Optional.empty());
+            this(methodName, methodLine, visibleVariables, thisObject, Optional.empty(), -1);
         } // StackSnapshot
 
         /**

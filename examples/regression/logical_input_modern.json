@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LogicalInput.java",
           "isHighlighted": true,
           "line": 3,
@@ -49,6 +50,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LogicalInput.java",
           "isHighlighted": true,
           "line": 4,
@@ -101,6 +103,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LogicalInput.java",
           "isHighlighted": true,
           "line": 5,
@@ -167,6 +170,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LogicalInput.java",
           "isHighlighted": true,
           "line": 6,

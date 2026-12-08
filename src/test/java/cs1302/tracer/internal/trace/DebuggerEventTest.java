@@ -41,7 +41,8 @@ class DebuggerEventTest {
 
     private static ThreadReference thread() {
         var frame = mirror(StackFrame.class, Map.of("location", location("C"), "visibleVariables", List.of()));
-        return mirror(ThreadReference.class, Map.of("frames", List.of(frame), "frameCount", 1, "frame", frame));
+        return mirror(ThreadReference.class,
+                Map.of("uniqueID", 1L, "frames", List.of(frame), "frameCount", 1, "frame", frame));
     }
 
     private static VirtualMachine vm(List<Event> events) {

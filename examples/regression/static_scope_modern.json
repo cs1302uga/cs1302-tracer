@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 5,
@@ -49,6 +50,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 6,
@@ -94,6 +96,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 7,
@@ -145,6 +148,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 8,
@@ -214,6 +218,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 8,
@@ -230,6 +235,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 14,
@@ -324,6 +330,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 8,
@@ -340,6 +347,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 15,
@@ -434,6 +442,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 8,
@@ -450,6 +459,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 20,
@@ -553,6 +563,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 8,
@@ -569,6 +580,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 21,
@@ -672,6 +684,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 8,
@@ -688,6 +701,7 @@
           "methodName": "main"
         },
         {
+          "callId": 2,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 17,
@@ -800,6 +814,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 9,
@@ -927,6 +942,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 9,
@@ -949,6 +965,7 @@
           "methodName": "main"
         },
         {
+          "callId": 3,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 22,
@@ -1068,6 +1085,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": false,
           "line": 9,
@@ -1090,6 +1108,7 @@
           "methodName": "main"
         },
         {
+          "callId": 4,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 16,
@@ -1209,6 +1228,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 10,
@@ -1342,6 +1362,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticScope.java",
           "isHighlighted": true,
           "line": 11,

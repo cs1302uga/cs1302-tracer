@@ -8,6 +8,7 @@ import java.util.List;
 /**
  * Represents a stack frame in the modern trace format.
  *
+ * @param callId Monotonic per-trace call identity for this frame.
  * @param methodName The name of the executing method.
  * @param line The current line number in this frame.
  * @param file The relative source file path (if multi-file).
@@ -16,6 +17,7 @@ import java.util.List;
  * @param locals The ordered list of local variables in this frame.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
-public record StackFrame(@SerializedName("methodName") String methodName, @SerializedName("line") long line,
-        @SerializedName("file") String file, @SerializedName("isHighlighted") boolean isHighlighted,
-        @SerializedName("this") Reference thisObject, @SerializedName("locals") List<Variable> locals) {} // StackFrame
+public record StackFrame(@SerializedName("callId") int callId, @SerializedName("methodName") String methodName,
+        @SerializedName("line") long line, @SerializedName("file") String file,
+        @SerializedName("isHighlighted") boolean isHighlighted, @SerializedName("this") Reference thisObject,
+        @SerializedName("locals") List<Variable> locals) {} // StackFrame

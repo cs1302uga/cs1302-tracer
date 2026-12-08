@@ -487,6 +487,31 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Per-call frame identities (`callId`, `frame_id`, `unique_hash`)**
+  ([#100](https://github.com/cs1302uga/cs1302-tracer/issues/100)): every captured
+  stack frame now carries a monotonic non-negative invocation identity unique
+  within the trace, assigned when the frame first appears and kept until that
+  invocation leaves the stack.
+  - **Modern JSON:** adds `"callId"` to every frame in `callStack` and
+    `threads[].callStack` (additive field).
+  - **Python Tutor JSON:** `frame_id` and `unique_hash` now use the frame's
+    per-call `callId` instead of its stack index, matching Python Tutor's
+    semantics so consecutive calls (`dbl(3) + dbl(3)`) and unwound recursive
+    calls (`down(1) + down(2)`) no longer share one frame ID.
+  - **Implementation & performance:** `FrameCallTracker` tracks active bottom-up
+    JDI frame depths per thread and arms one-shot `StepRequest(STEP_MIN, STEP_OUT)`
+    watches after each capture (avoiding `MethodEntryRequest` overhead on deeper
+    callees; in local measurements on macOS arm64 running `FibHelper.fib(18)`
+    twice between two breakpoints, `STEP_OUT` ran in 223 ms on JDK 25 / 807 ms
+    on JDK 21 with 3 events vs ~19 s with 16,725 `MethodEntryEvent`s).
+    `PersistentGuestSession` also now resumes the guest once per suspending
+    event set rather than after each individual event in a multi-event set.
+  - Applies to CLI, Java API, and batch jobs on dedicated and reusable guests,
+    single-stack and multithread capture, and both formats. Committed regression
+    fixtures were regenerated for the new `"callId"` field and updated per-call
+    `frame_id`/`unique_hash` values; consumers comparing exact frame JSON should
+    regenerate cached traces. No Java API or CLI changes.
+
 - **Faster cold-guest I/O and time-zone loading**
   ([#75](https://github.com/cs1302uga/cs1302-tracer/issues/75)):
   `InputObservation` no longer registers reader `MethodExitRequest`s when a job's
@@ -694,6 +719,7 @@ None so far.
 
 ### Commits
 
+- [`f7b8760`](https://github.com/cs1302uga/cs1302-tracer/commit/f7b8760953cda2df73e1541d6816c24d51b0e61f) Scope InputObservation MethodExitRequests to non-empty stdin and System.in (#126).
 - [`2a38151`](https://github.com/cs1302uga/cs1302-tracer/commit/2a381510f4572b83ad212b3b538071f249963002) Forward program arguments to main across CLI, batch, and Java API (#125).
 - [`a02247e`](https://github.com/cs1302uga/cs1302-tracer/commit/a02247e83d1b49dddcc1f9eb8f8b862423ddc4c5) Bound source analysis to compiled sources and tracing deadline (#124).
 - [`91a5de5`](https://github.com/cs1302uga/cs1302-tracer/commit/91a5de574684f9f7b983eacb0281f972fd3bd6cf) Add --source-path option and default-package single-file source discovery (#123).

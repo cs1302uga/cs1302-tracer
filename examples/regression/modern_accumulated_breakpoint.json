@@ -5,6 +5,7 @@
       {
         "callStack": [
           {
+            "callId": 0,
             "file": "Driver.java",
             "isHighlighted": true,
             "line": 6,
@@ -55,6 +56,7 @@
       {
         "callStack": [
           {
+            "callId": 0,
             "file": "Driver.java",
             "isHighlighted": true,
             "line": 6,
@@ -105,6 +107,7 @@
       {
         "callStack": [
           {
+            "callId": 0,
             "file": "Driver.java",
             "isHighlighted": true,
             "line": 6,

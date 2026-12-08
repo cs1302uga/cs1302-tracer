@@ -25,7 +25,7 @@ class StepBuilderTest {
     @Test
     void allFieldsAndSerializedShapeMatchCanonicalConstruction() {
         Variable variable = new Variable("count", "int", 3, false);
-        StackFrame frame = new StackFrame("main", 7, "Main.java", true, null, List.of(variable));
+        StackFrame frame = new StackFrame(0, "main", 7, "Main.java", true, null, List.of(variable));
         HeapObject object = HeapObject.ofString(19, "text");
         Step.ThreadState thread = new Step.ThreadState(8, "worker", "RUNNABLE", List.of(frame));
         Step expected = new Step(2, 7, "Main.java", "step_line", "main", List.of(frame), List.of(variable),
@@ -72,7 +72,7 @@ class StepBuilderTest {
     @Test
     void copyBuilderDetachesConstructorCollectionsButSharesNestedValues() {
         List<Variable> locals = new ArrayList<>();
-        StackFrame frame = new StackFrame("main", 1, null, true, null, locals);
+        StackFrame frame = new StackFrame(0, "main", 1, null, true, null, locals);
         List<StackFrame> stack = new ArrayList<>(List.of(frame));
         List<Variable> statics = new ArrayList<>();
         Map<String, HeapObject> heap = new LinkedHashMap<>();

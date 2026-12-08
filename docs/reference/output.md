@@ -418,6 +418,7 @@ Frames in both `callStack` and `threads[].callStack` use these fields:
 
 | Frame field | JSON value | Meaning |
 | --- | --- | --- |
+| `callId` | Integer | Monotonic non-negative invocation identity unique within the trace. Assigned when a captured call frame first appears and kept until that frame leaves the stack, so consecutive or recursive calls to the same method at the same stack depth receive distinct identities. |
 | `methodName` | String | Method name for that captured invocation. |
 | `line` | Integer | Debug source line for this frame; debug information can be unavailable. |
 | `file` | String, null, or absent | Frame's debug source path, which can lack corresponding submitted text. |
@@ -719,6 +720,7 @@ not included; timeout alone does not prove deadlock.
       "method": "main",
       "callStack": [
         {
+          "callId": 0,
           "methodName": "main",
           "line": 3,
           "file": "Main.java",
@@ -757,6 +759,7 @@ not included; timeout alone does not prove deadlock.
       "method": "main",
       "callStack": [
         {
+          "callId": 0,
           "methodName": "main",
           "line": 4,
           "file": "Main.java",
@@ -801,6 +804,7 @@ not included; timeout alone does not prove deadlock.
       "method": "main",
       "callStack": [
         {
+          "callId": 0,
           "methodName": "main",
           "line": 5,
           "file": "Main.java",
@@ -852,6 +856,10 @@ not included; timeout alone does not prove deadlock.
 the root carries `code`, `stdin`, `args`, `userlog`, `sources`, and `entryFile`.
 References use `["REF", id]`; heap objects use tagged tuple arrays. Additional
 metadata such as `locals_attrs` and `heap_attrs` preserves Java type information.
+Each frame in `stack_to_render` uses the frame's per-trace invocation identity
+(`callId`) as `frame_id` and its string form as `unique_hash`: a frame keeps the
+same `frame_id` while that call stays on the stack, and a subsequent or recursive
+call receives a new `frame_id` even when it reuses the same stack depth.
 
 Static fields use `globals` for values, `globals_attrs` for type and finality
 metadata, and `ordered_globals` for names. All three follow the

@@ -47,6 +47,9 @@ final class SnapshotCapture {
     /** Prevents utility construction. */
     private SnapshotCapture() {} // SnapshotCapture
 
+    /** Captured thread snapshots paired with the live threads that need post-capture step-out watches. */
+    private record CapturedStacks(List<ExecutionSnapshot.ThreadSnapshot> threads, List<ThreadReference> liveThreads) {}
+
     /**
      * Takes an execution snapshot with explicit internal harness class-loader identity.
      *
@@ -57,6 +60,7 @@ final class SnapshotCapture {
      * @param inputObservation Input observation.
      * @param output Per-job output owner.
      * @param harnessClassLoader Internal harness class loader, or null for ordinary tracing.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @return An execution snapshot.
      * @throws IncompatibleThreadStateException If thread state is incompatible.
      * @throws AbsentInformationException If debug info is missing.
@@ -64,9 +68,10 @@ final class SnapshotCapture {
      */
     static ExecutionSnapshot capture(ThreadReference mainThread, Iterable<ReferenceType> loadedClasses,
             SourceAnalysis sourceAnalysis, InputObservation inputObservation,
-            JobOutput output, ClassLoaderReference harnessClassLoader)
+            JobOutput output, ClassLoaderReference harnessClassLoader, FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
 
+        frameCalls.disarm(mainThread.uniqueID());
         TraceSession session = TraceSession.current();
         prepareSessionAndStreams(session, mainThread, output);
 
@@ -75,11 +80,12 @@ final class SnapshotCapture {
         HeapInspection heapInspection = new HeapInspection(mainThread, metadata);
 
         ThreadCapture capture = session == null ? null : session.threadCapture();
-        List<ExecutionSnapshot.ThreadSnapshot> captured = collectThreadStacks(mainThread, sourceAnalysis, metadata,
-                heapInspection, harnessClassLoader);
-        List<StackSnapshot> stackSnapshots = capture == null ? captured.getFirst().stack()
-                : captured.stream().filter(t -> t.id() == mainThread.uniqueID()).findFirst().orElseThrow().stack();
-        List<ExecutionSnapshot.ThreadSnapshot> threads = capture == null ? null : captured;
+        CapturedStacks captured = collectThreadStacks(mainThread, sourceAnalysis, metadata,
+                heapInspection, harnessClassLoader, frameCalls);
+        List<StackSnapshot> stackSnapshots = capture == null ? captured.threads().getFirst().stack()
+                : captured.threads().stream().filter(t -> t.id() == mainThread.uniqueID()).findFirst().orElseThrow()
+                        .stack();
+        List<ExecutionSnapshot.ThreadSnapshot> threads = capture == null ? null : captured.threads();
 
         List<ExecutionSnapshot.Field> statics = collectStatics(loadedClasses, sourceAnalysis, heapInspection);
 
@@ -103,6 +109,9 @@ final class SnapshotCapture {
         if (session != null) {
             session.commit(snapshot);
         } // if
+        for (ThreadReference thread : captured.liveThreads()) {
+            frameCalls.arm(thread);
+        } // for
         return snapshot;
     } // capture
 
@@ -114,14 +123,15 @@ final class SnapshotCapture {
      * @param metadata Inferred object types.
      * @param heapInspection Snapshot-owned reachable-heap inspection.
      * @param harnessClassLoader Harness loader for legacy jobs.
-     * @return Captured application thread states.
+     * @param frameCalls Per-job frame call-identity tracker.
+     * @return Captured application thread states and live threads.
      * @throws IncompatibleThreadStateException If stacks cannot be read.
      * @throws AbsentInformationException If debug information is unavailable.
      * @throws ClassNotLoadedException If a referenced type is unavailable.
      */
-    private static List<ExecutionSnapshot.ThreadSnapshot> collectThreadStacks(ThreadReference mainThread,
+    private static CapturedStacks collectThreadStacks(ThreadReference mainThread,
             SourceAnalysis sourceAnalysis, ReifiedTypeMetadata metadata, HeapInspection heapInspection,
-            ClassLoaderReference harnessClassLoader)
+            ClassLoaderReference harnessClassLoader, FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         TraceSession session = TraceSession.current();
         ThreadCapture capture = session == null ? null : session.threadCapture();
@@ -130,8 +140,9 @@ final class SnapshotCapture {
             prepassObjectTypes(mainThread, astTypeResolver, metadata, harnessClassLoader);
             List<StackSnapshot> stack = collectStackSnapshots(mainThread, astTypeResolver, metadata,
                     sourceAnalysis,
-                    heapInspection, harnessClassLoader);
-            return List.of(new ExecutionSnapshot.ThreadSnapshot(0, "", "", stack));
+                    heapInspection, harnessClassLoader, frameCalls);
+            return new CapturedStacks(List.of(new ExecutionSnapshot.ThreadSnapshot(0, "", "", stack)),
+                    List.of(mainThread));
         } // if
         List<ThreadReference> capturedThreads = capture.threads(mainThread);
         long frameCount = 0;
@@ -146,16 +157,17 @@ final class SnapshotCapture {
         for (ThreadReference thread : capturedThreads) {
             List<StackSnapshot> stack = collectStackSnapshots(thread, astTypeResolver, metadata,
                     sourceAnalysis,
-                    heapInspection, harnessClassLoader);
+                    heapInspection, harnessClassLoader, frameCalls);
             threads.add(new ExecutionSnapshot.ThreadSnapshot(thread.uniqueID(), thread.name(),
                     ThreadCapture.state(thread), stack));
         } // for
         if (capture.isDying(mainThread)) {
+            frameCalls.forget(mainThread.uniqueID());
             threads.add(new ExecutionSnapshot.ThreadSnapshot(mainThread.uniqueID(), mainThread.name(), "TERMINATED",
                     List.of()));
         } // if
 
-        return threads;
+        return new CapturedStacks(threads, capturedThreads);
     } // collectThreadStacks
 
     /**
@@ -459,6 +471,7 @@ final class SnapshotCapture {
      * @param sourceAnalysis Source observations for captured locations.
      * @param heapInspection Snapshot-owned reachable-heap inspection.
      * @param harnessClassLoader Internal harness class loader, or null for ordinary tracing.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @return List of StackSnapshots in call order.
      * @throws IncompatibleThreadStateException On thread state error.
      * @throws AbsentInformationException On absent debug info.
@@ -468,9 +481,11 @@ final class SnapshotCapture {
     private static List<StackSnapshot> collectStackSnapshots(ThreadReference mainThread,
             AstTypeResolver astTypeResolver, ReifiedTypeMetadata metadata,
             SourceAnalysis sourceAnalysis,
-            HeapInspection heapInspection, ClassLoaderReference harnessClassLoader)
+            HeapInspection heapInspection, ClassLoaderReference harnessClassLoader,
+            FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
-        List<StackSnapshot> stackSnapshots = new LinkedList<>();
+        LinkedList<StackSnapshot> rawSnapshots = new LinkedList<>();
+        LinkedList<Integer> emittedDepths = new LinkedList<>();
         List<StackFrame> frames = mainThread.frames();
         ReifiedTypeMetadata.FrameBindings contexts = metadata.frames(frames);
         boolean[] harnessCalled = harnessCalledFrames(frames, harnessClassLoader);
@@ -499,8 +514,16 @@ final class SnapshotCapture {
             Optional<ThisObject> thisObject = resolveThisObject(frame, declaringClassFqn, metadata,
                     heapInspection);
             String frameSourcePath = resolveFrameSourcePath(frame);
-            stackSnapshots.addFirst(new StackSnapshot(frame.location().method().name(), frame.location().lineNumber(),
+            rawSnapshots.addFirst(new StackSnapshot(frame.location().method().name(), frame.location().lineNumber(),
                     stackFrameFields, thisObject, Optional.ofNullable(frameSourcePath)));
+            emittedDepths.addFirst(frames.size() - 1 - i);
+        } // for
+        int[] callIds = frameCalls.assign(mainThread.uniqueID(), frames.size(), emittedDepths);
+        List<StackSnapshot> stackSnapshots = new ArrayList<>(rawSnapshots.size());
+        int index = 0;
+        for (StackSnapshot snapshot : rawSnapshots) {
+            stackSnapshots.add(new StackSnapshot(snapshot.methodName(), snapshot.methodLine(),
+                    snapshot.visibleVariables(), snapshot.thisObject(), snapshot.sourcePath(), callIds[index++]));
         } // for
         return stackSnapshots;
     } // collectStackSnapshots

@@ -12,6 +12,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "cs1302/math/Driver.java",
           "isHighlighted": true,
           "line": 11,
