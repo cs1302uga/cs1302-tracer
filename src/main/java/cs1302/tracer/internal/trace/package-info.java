@@ -8,7 +8,10 @@
  * Source analysis and prepared class-file descriptors and signatures supply evidence for generic type label
  * and lambda reconstruction; source analysis checks the active {@link cs1302.tracer.internal.execution.TraceSession}
  * deadline per unit and declaration and stops promptly with {@code source_analysis_timeout} if the deadline expires
- * before guest tracing proceeds. Binary declaration identities stay separate from canonical display names.
+ * before guest tracing proceeds. Source-derived type, allocation-site, static-lambda, and frame-observation indexes
+ * key top-level and member declarations by JVM binary name (and erased binary parameter names for methods) to match
+ * JDI lookups, skipping local, anonymous, and enum-constant-body types. Binary declaration identities stay separate
+ * from canonical display names.
  * {@link cs1302.tracer.internal.trace.ReifiedTypeMetadata} owns type evidence for one snapshot,
  * {@link cs1302.tracer.internal.trace.InputObservation} owns per-job standard-input tracking (registering no reader
  * method-exit requests when stdin is empty, narrowing raw stream requests to {@code System.in} once initialized, and

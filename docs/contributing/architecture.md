@@ -289,18 +289,23 @@ discovery restrict evidence to submitted sources. These policies are not identic
 see the [internal guide](../guides/java-module-migration.md) for the four choices.
 
 `SourceAnalysis` builds source indexes, final-variable observations, and lambda
-implementation text. Capture requests observations for a declaring class, method,
-argument types, and source line. Method matching and location-sensitive lambda
-selection remain with source analysis, including the first-assignment fallback.
-Static-field lambda text is indexed by the declaring type's binary name and field
-name, the identity JDI reports for a loaded class; local, anonymous, and enum
-constant body types, and types nested inside them, are not indexed. Each entry
+implementation text. Capture requests observations for a declaring class binary
+name, method name, erased binary argument type names, and source line. Method
+matching and location-sensitive lambda selection remain with source analysis,
+including the first-assignment fallback. Both frame-local method observations
+and static-field lambda text are indexed by the declaring type's binary name
+(and, for methods, erased binary parameter names), matching the identities JDI
+reports; local, anonymous, and enum constant body types, and types nested inside
+them, are not indexed so they cannot overwrite an enclosing type's method key.
+Each static-field entry
 keeps its declarator's source lines; a field whose name its type also assigns on
 one of those lines, in code that may run in the static initializer, is not
 indexed. Assignments in lambda bodies, methods, constructors, and other types'
 bodies do not count.
 Lambda rendering uses a call-local parser, so independent workers do not share
-mutable parser state. `AstTypeResolver` holds source-derived type indexes and lazily
+mutable parser state. `AstTypeResolver` keys its source-derived type,
+method-variable, and allocation-site indexes by declaring binary name (skipping
+local and anonymous types) and lazily
 supplements them with immutable class-file descriptors and signatures supplied by
 the prepared job's `BinaryTypeSolver`. That solver reuses its ordered bytecode
 lookup and class pool without loading dependency classes into the host JVM.

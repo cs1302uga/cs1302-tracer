@@ -260,11 +260,13 @@ multithread inspection invoke no guest methods.
 `SourceAnalysis.observations(declaringClass, methodName, argumentTypes, line)` returns
 source observations for a captured location. Use `isFinal(variable)` and
 `lambdaImplementation(variable)` on that result instead of reading the removed
-`finalMethodVariables()` and `lambdaMethodAssignments()` maps. Supply runtime class
-and argument type names. Source analysis owns method matching and lambda selection,
-including the existing first-assignment fallback before any recorded assignment.
-Unmatched methods return empty evidence. Static lambda lookup remains available;
-pass `findStaticLambdaImplementation` the declaring type's binary name, as
+`finalMethodVariables()` and `lambdaMethodAssignments()` maps. Supply the declaring
+type's binary name (`ReferenceType.name()`) and erased binary argument type names
+(`Type.name()`). Local, anonymous, and enum constant body types, and types nested
+inside them, are not indexed. Source analysis owns method matching and lambda
+selection, including the existing first-assignment fallback before any recorded
+assignment. Unmatched methods return empty evidence. Static lambda lookup remains
+available; pass `findStaticLambdaImplementation` the declaring type's binary name, as
 `ReferenceType.name()` reports it, not a simple or dotted name.
 
 `InputObservation` owns one execution's reader recognition, standard-input identity,

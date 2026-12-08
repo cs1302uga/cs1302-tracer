@@ -150,19 +150,19 @@ public class AstTypeResolver {
             if (cu != null) {
                 for (TypeDeclaration<?> typeDecl : cu.findAll(TypeDeclaration.class)) {
                     SourceAnalysis.checkDeadline();
-                    indexTypeDeclaration(typeDecl);
+                    SourceAnalysis.binaryName(typeDecl).ifPresent(owner -> indexTypeDeclaration(typeDecl, owner));
                 } // for
             } // if
         } // for
     } // indexCompilationUnits
 
     /**
-     * Index a single type declaration.
+     * Index a single top-level or member type declaration under its JVM binary name.
      *
      * @param typeDecl The type declaration AST node.
+     * @param classFqn Binary name of {@code typeDecl}, matching JDI's {@code ReferenceType.name()}.
      */
-    private void indexTypeDeclaration(TypeDeclaration<?> typeDecl) {
-        String classFqn = typeDecl.getFullyQualifiedName().orElseGet(typeDecl::getNameAsString);
+    private void indexTypeDeclaration(TypeDeclaration<?> typeDecl, String classFqn) {
 
         List<String> typeParams = new ArrayList<>();
         List<String> implementedTypes = new ArrayList<>();
@@ -962,9 +962,9 @@ public class AstTypeResolver {
     } // resolveObjectCreationType
 
     /**
-     * Get class generic information for a given class FQN.
+     * Get class generic information for a given class name.
      *
-     * @param classFqn Fully qualified class name.
+     * @param classFqn Declaring class binary name (matching JDI's {@code ReferenceType.name()}) or simple name.
      * @return Optional containing {@link ClassGenericInfo} if found.
      */
     public Optional<ClassGenericInfo> getClassGenericInfo(String classFqn) {
@@ -974,7 +974,7 @@ public class AstTypeResolver {
     /**
      * Look up the AST declared type for a variable or parameter in a method at a given line.
      *
-     * @param classFqn Declaring class FQN.
+     * @param classFqn Declaring class binary name, matching JDI's {@code ReferenceType.name()}.
      * @param methodName Method name or {@code <init>}.
      * @param variableName Variable name.
      * @param lineNumber Current line number.
@@ -1052,7 +1052,7 @@ public class AstTypeResolver {
     /**
      * Look up an object allocation type at a specific class and line number.
      *
-     * @param classFqn Declaring class FQN.
+     * @param classFqn Declaring class binary name, matching JDI's {@code ReferenceType.name()}.
      * @param lineNumber Line number where {@code new} occurred.
      * @return Optional containing the resolved target type.
      */

@@ -148,6 +148,48 @@ public class AstTypeResolverTest {
 
             assertThat(resolver.resolveVariableType("UnknownClass", "main", "name", 4)).isEmpty();
         }
+
+        @Test
+        @DisplayName("should index nested types by binary name and skip local types")
+        void shouldIndexNestedTypesByBinaryNameAndSkipLocalTypes() {
+            String source = """
+                    package p;
+                    import java.util.ArrayList;
+                    import java.util.List;
+                    public class Main {
+                        static class Inner<T> {
+                            T item;
+                            void work() {
+                                List<String> names = new ArrayList<>();
+                                class Local {
+                                    int x;
+                                }
+                            }
+                        }
+                    }
+                    """;
+            var config = new com.github.javaparser.ParserConfiguration()
+                    .setLanguageLevel(com.github.javaparser.ParserConfiguration.LanguageLevel.JAVA_21)
+                    .setSymbolResolver(new com.github.javaparser.symbolsolver.JavaSymbolSolver(
+                            new com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver()));
+            CompilationUnit cu = new com.github.javaparser.JavaParser(config).parse(source).getResult().orElseThrow();
+            AstTypeResolver resolver = new AstTypeResolver(List.of(cu));
+
+            assertThat(resolver.getClassGenericInfo("p.Main$Inner")).hasValueSatisfying(info -> {
+                assertThat(info.classFqn()).isEqualTo("p.Main$Inner");
+                assertThat(info.typeParameters()).containsExactly("T");
+                assertThat(info.fieldTypes()).containsEntry("item", "T");
+            });
+            assertThat(resolver.resolveVariableType("p.Main$Inner", "work", "names", 8))
+                    .contains("java.util.List<java.lang.String>");
+            assertThat(resolver.getAllocationType("p.Main$Inner", 8))
+                    .contains("java.util.ArrayList<java.lang.String>");
+
+            // Dotted nested names do not match binary-keyed maps, and local classes are skipped.
+            assertThat(resolver.resolveVariableType("p.Main.Inner", "work", "names", 8)).isEmpty();
+            assertThat(resolver.getAllocationType("p.Main.Inner", 8)).isEmpty();
+            assertThat(resolver.getClassGenericInfo("Local")).isEmpty();
+        }
     }
 
     @Nested
