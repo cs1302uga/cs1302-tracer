@@ -22,6 +22,7 @@ import com.sun.jdi.event.Event;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
 import com.sun.jdi.event.ModificationWatchpointEvent;
+import com.sun.jdi.event.StepEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.BreakpointRequest;
@@ -357,13 +358,15 @@ public class DebugTraceHelper {
 
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
+        FrameCallTracker frameCalls = new FrameCallTracker();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
                 breakPoints, sourceAnalysis, loadedClasses, inputObservation),
                 set -> exitsMain(set, compilationResult.mainClass()), GuestInvocation.Pausable.dedicated(vm));
         try {
             processBreakpointEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis, snapshots,
-                    loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation);
+                    loadedClasses, vmOut, vmErr, snapMainEnd, inputObservation, frameCalls);
         } finally {
+            frameCalls.clear();
             calls.close();
         } // try
     } // processBreakpointsEventLoop
@@ -382,6 +385,7 @@ public class DebugTraceHelper {
      * @param vmErr Drainer for stderr.
      * @param snapMainEnd True if main exit should be captured.
      * @param inputObservation Input observation.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @throws InterruptedException On interrupt.
      * @throws IncompatibleThreadStateException On thread state error.
      * @throws AbsentInformationException If debug info is missing.
@@ -390,7 +394,8 @@ public class DebugTraceHelper {
     private static void processBreakpointEvents(VirtualMachine vm, CompilationResult compilationResult,
             GuestInvocation.Scope calls, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
             Map<Integer, List<ExecutionSnapshot>> snapshots, HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut,
-            StreamDrainer vmErr, boolean snapMainEnd, InputObservation inputObservation) throws InterruptedException,
+            StreamDrainer vmErr, boolean snapMainEnd, InputObservation inputObservation,
+            FrameCallTracker frameCalls) throws InterruptedException,
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         boolean endEventLoop = false;
         while (!endEventLoop) {
@@ -399,13 +404,14 @@ public class DebugTraceHelper {
                 switch (event) {
                 case ClassPrepareEvent cpe -> calls.prepared(cpe);
                 case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
+                case StepEvent se -> frameCalls.onStep(se);
                 case BreakpointEvent bpe -> {
                     Location loc = bpe.location();
                     if (compilationResult.compiledClassNames().contains(loc.declaringType().name())) {
                         int line = loc.lineNumber();
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(bpe.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
-                                JobOutput.fromStart(vmOut, vmErr), null);
+                                JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
                         storeSnapshot(snapshots, line, snapshot);
                     } // if
                 } // case
@@ -414,14 +420,14 @@ public class DebugTraceHelper {
                             && (snapMainEnd || snapshots.isEmpty())) {
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(mee.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
-                                JobOutput.fromStart(vmOut, vmErr), null);
+                                JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
                         snapshots.put(-1, new ArrayList<>(List.of(snapshot)));
                     } else {
                         inputObservation.record(mee);
                     } // if
                 } // case
                 case ExceptionEvent ee -> processBreakpointExceptionEvent(ee, compilationResult, loadedClasses, vmOut,
-                        vmErr, sourceAnalysis, inputObservation, snapshots);
+                        vmErr, sourceAnalysis, inputObservation, snapshots, frameCalls);
                 case VMDeathEvent vde -> endEventLoop = true;
                 case VMDisconnectEvent vde -> endEventLoop = true;
                 default -> {
@@ -475,48 +481,22 @@ public class DebugTraceHelper {
      * @param sourceAnalysis Precomputed source analysis.
      * @param inputObservation Input observation.
      * @param snapshots Target snapshot map.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @throws IncompatibleThreadStateException On thread state error.
      * @throws AbsentInformationException If debug info is missing.
      * @throws ClassNotLoadedException If class is not loaded.
      */
     static void processBreakpointExceptionEvent(ExceptionEvent ee, CompilationResult compilationResult,
             HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut, StreamDrainer vmErr,
-            SourceAnalysis sourceAnalysis,
-            InputObservation inputObservation, Map<Integer, List<ExecutionSnapshot>> snapshots)
-            throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
-        processBreakpointExceptionEvent(ee, compilationResult, loadedClasses, vmOut, vmErr, sourceAnalysis,
-                inputObservation, snapshots, 0, 0);
-    } // processBreakpointExceptionEvent
-
-    /**
-     * Processes an unhandled ExceptionEvent with output offset bounds.
-     *
-     * @param ee The ExceptionEvent.
-     * @param compilationResult The compilation result.
-     * @param loadedClasses Set of loaded classes.
-     * @param vmOut Standard output drainer.
-     * @param vmErr Standard error drainer.
-     * @param sourceAnalysis Precomputed source analysis.
-     * @param inputObservation Input observation.
-     * @param snapshots Target snapshot map.
-     * @param startOutOffset Starting standard output offset.
-     * @param startErrOffset Starting standard error offset.
-     * @throws IncompatibleThreadStateException On thread state error.
-     * @throws AbsentInformationException If debug info is missing.
-     * @throws ClassNotLoadedException If class is not loaded.
-     */
-    static void processBreakpointExceptionEvent(ExceptionEvent ee, CompilationResult compilationResult,
-            HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut, StreamDrainer vmErr,
-            SourceAnalysis sourceAnalysis,
-            InputObservation inputObservation, Map<Integer, List<ExecutionSnapshot>> snapshots,
-            int startOutOffset, int startErrOffset)
+            SourceAnalysis sourceAnalysis, InputObservation inputObservation,
+            Map<Integer, List<ExecutionSnapshot>> snapshots, FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         recordException(ee);
         Location loc = ee.location();
         if (loc != null && compilationResult.compiledClassNames().contains(loc.declaringType().name())) {
             int line = loc.lineNumber();
             ExecutionSnapshot snapshot = SnapshotCapture.capture(ee.thread(), loadedClasses, sourceAnalysis,
-                    inputObservation, new JobOutput(vmOut, vmErr, startOutOffset, startErrOffset), null);
+                    inputObservation, JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
             storeSnapshot(snapshots, line, snapshot);
             if (!snapshots.containsKey(-1)) {
                 snapshots.put(-1, new ArrayList<>(List.of(snapshot)));
@@ -1057,13 +1037,16 @@ public class DebugTraceHelper {
             IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         inputObservation.start(vm);
         JobLoaderScope jobLoader = new JobLoaderScope();
+        FrameCallTracker frameCalls = new FrameCallTracker();
         GuestInvocation.Scope calls = GuestInvocation.open(vm, admission(vm, compilationResult, jobLoader,
                 breakPoints, sourceAnalysis, loadedClasses, inputObservation),
                 set -> exitsMain(set, compilationResult.mainClass()), GuestInvocation.Pausable.dedicated(vm));
         try {
             processChronologicalEvents(vm, compilationResult, calls, jobLoader, sourceAnalysis,
-                    chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation);
+                    chronologicalSnapshots, loadedClasses, vmOut, vmErr, includeMainExit, inputObservation,
+                    frameCalls);
         } finally {
+            frameCalls.clear();
             calls.close();
         } // try
     } // processChronologicalEventLoop
@@ -1082,6 +1065,7 @@ public class DebugTraceHelper {
      * @param vmErr Drainer for stderr.
      * @param includeMainExit True to include main exit.
      * @param inputObservation Input observation.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @throws InterruptedException On interrupt.
      * @throws IncompatibleThreadStateException On thread error.
      * @throws AbsentInformationException On absent debug info.
@@ -1090,7 +1074,8 @@ public class DebugTraceHelper {
     private static void processChronologicalEvents(VirtualMachine vm, CompilationResult compilationResult,
             GuestInvocation.Scope calls, JobLoaderScope jobLoader, SourceAnalysis sourceAnalysis,
             List<ExecutionSnapshot> chronologicalSnapshots, HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut,
-            StreamDrainer vmErr, boolean includeMainExit, InputObservation inputObservation)
+            StreamDrainer vmErr, boolean includeMainExit, InputObservation inputObservation,
+            FrameCallTracker frameCalls)
             throws InterruptedException, IncompatibleThreadStateException, AbsentInformationException,
             ClassNotLoadedException {
         boolean endEventLoop = false;
@@ -1098,16 +1083,17 @@ public class DebugTraceHelper {
             Iterable<Event> events = nextEvents(vm);
             for (Event event : events) {
                 captureLifecycle(event, loadedClasses, vmOut, vmErr, sourceAnalysis, inputObservation,
-                        chronologicalSnapshots);
+                        chronologicalSnapshots, frameCalls);
                 switch (event) {
                 case ClassPrepareEvent cpe -> calls.prepared(cpe);
                 case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
+                case StepEvent se -> frameCalls.onStep(se);
                 case BreakpointEvent bpe -> {
                     Location breakLocation = bpe.location();
                     if (compilationResult.compiledClassNames().contains(breakLocation.declaringType().name())) {
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(bpe.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
-                                JobOutput.fromStart(vmOut, vmErr), null);
+                                JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
                         chronologicalSnapshots.add(snapshot);
                     } // if
                 } // case
@@ -1116,7 +1102,7 @@ public class DebugTraceHelper {
                             && jobLoader.owns(mee.method().declaringType().classLoader())) {
                         ExecutionSnapshot snapshot = SnapshotCapture.capture(mee.thread(), loadedClasses,
                                 sourceAnalysis, inputObservation,
-                                JobOutput.fromStart(vmOut, vmErr), null);
+                                JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
                         if (chronologicalSnapshots.isEmpty()
                                 || !isRedundantSnapshot(chronologicalSnapshots.getLast(), snapshot)) {
                             chronologicalSnapshots.add(snapshot);
@@ -1126,7 +1112,7 @@ public class DebugTraceHelper {
                     } // if
                 } // case
                 case ExceptionEvent ee -> processChronologicalExceptionEvent(ee, compilationResult, loadedClasses,
-                        vmOut, vmErr, sourceAnalysis, inputObservation, chronologicalSnapshots);
+                        vmOut, vmErr, sourceAnalysis, inputObservation, chronologicalSnapshots, frameCalls);
                 case VMDeathEvent vde -> endEventLoop = true;
                 case VMDisconnectEvent vde -> endEventLoop = true;
                 default -> {
@@ -1155,19 +1141,21 @@ public class DebugTraceHelper {
      * @param analysis Source analysis.
      * @param input Input tracking.
      * @param snapshots Chronological states.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @throws IncompatibleThreadStateException If stacks cannot be read.
      * @throws AbsentInformationException If debug information is unavailable.
      * @throws ClassNotLoadedException If a referenced type is unavailable.
      */
     private static void captureLifecycle(Event event, HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut,
-            StreamDrainer vmErr, SourceAnalysis analysis, InputObservation input, List<ExecutionSnapshot> snapshots)
+            StreamDrainer vmErr, SourceAnalysis analysis, InputObservation input, List<ExecutionSnapshot> snapshots,
+            FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         TraceSession active = TraceSession.current();
         if (active != null && active.threadCapture() != null) {
             ThreadReference lifecycle = active.threadCapture().observe(event);
             if (lifecycle != null) {
                 snapshots.add(SnapshotCapture.capture(lifecycle, loadedClasses, analysis, input,
-                                JobOutput.fromStart(vmOut, vmErr), null));
+                        JobOutput.fromStart(vmOut, vmErr), null, frameCalls));
             } // if
         } // if
     } // captureLifecycle
@@ -1183,48 +1171,22 @@ public class DebugTraceHelper {
      * @param sourceAnalysis Precomputed source analysis.
      * @param inputObservation Input observation.
      * @param chronologicalSnapshots List to accumulate snapshots.
+     * @param frameCalls Per-job frame call-identity tracker.
      * @throws IncompatibleThreadStateException On thread state error.
      * @throws AbsentInformationException If debug info is missing.
      * @throws ClassNotLoadedException If class is not loaded.
      */
     static void processChronologicalExceptionEvent(ExceptionEvent ee, CompilationResult compilationResult,
             HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut, StreamDrainer vmErr,
-            SourceAnalysis sourceAnalysis,
-            InputObservation inputObservation, List<ExecutionSnapshot> chronologicalSnapshots)
-            throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
-        processChronologicalExceptionEvent(ee, compilationResult, loadedClasses, vmOut, vmErr, sourceAnalysis,
-                inputObservation, chronologicalSnapshots, 0, 0);
-    } // processChronologicalExceptionEvent
-
-    /**
-     * Processes an unhandled ExceptionEvent in chronological mode with output offset bounds.
-     *
-     * @param ee The ExceptionEvent.
-     * @param compilationResult The compilation result.
-     * @param loadedClasses Set of loaded classes.
-     * @param vmOut Standard output drainer.
-     * @param vmErr Standard error drainer.
-     * @param sourceAnalysis Precomputed source analysis.
-     * @param inputObservation Input observation.
-     * @param chronologicalSnapshots List to accumulate snapshots.
-     * @param startOutOffset Starting standard output offset.
-     * @param startErrOffset Starting standard error offset.
-     * @throws IncompatibleThreadStateException On thread state error.
-     * @throws AbsentInformationException If debug info is missing.
-     * @throws ClassNotLoadedException If class is not loaded.
-     */
-    static void processChronologicalExceptionEvent(ExceptionEvent ee, CompilationResult compilationResult,
-            HashSet<ReferenceType> loadedClasses, StreamDrainer vmOut, StreamDrainer vmErr,
-            SourceAnalysis sourceAnalysis,
-            InputObservation inputObservation, List<ExecutionSnapshot> chronologicalSnapshots,
-            int startOutOffset, int startErrOffset)
+            SourceAnalysis sourceAnalysis, InputObservation inputObservation,
+            List<ExecutionSnapshot> chronologicalSnapshots, FrameCallTracker frameCalls)
             throws IncompatibleThreadStateException, AbsentInformationException, ClassNotLoadedException {
         recordException(ee);
         Location loc = ee.location();
         if ((TraceSession.current() != null && TraceSession.current().threadCapture() != null)
                 || (loc != null && compilationResult.compiledClassNames().contains(loc.declaringType().name()))) {
             ExecutionSnapshot snapshot = SnapshotCapture.capture(ee.thread(), loadedClasses, sourceAnalysis,
-                    inputObservation, new JobOutput(vmOut, vmErr, startOutOffset, startErrOffset), null);
+                    inputObservation, JobOutput.fromStart(vmOut, vmErr), null, frameCalls);
             if (snapshot.threads() != null || chronologicalSnapshots.isEmpty()
                     || !isSameTopFrame(chronologicalSnapshots.getLast(), snapshot)) {
                 chronologicalSnapshots.add(snapshot);

@@ -301,7 +301,7 @@ public class ModernTraceSerializer {
         for (int i = 0; i < stackSize; i++) {
             boolean isCurrent = (i == stackSize - 1);
             boolean isMain = (i == 0);
-            callStack.add(serializeStackFrame(snapshot.stack().get(i), isCurrent, isMain, isMultiFile));
+            callStack.add(serializeStackFrame(snapshot.stack().get(i), i, isCurrent, isMain, isMultiFile));
         } // for
 
         Map<String, HeapObject> heap = new LinkedHashMap<>();
@@ -347,7 +347,7 @@ public class ModernTraceSerializer {
             for (ExecutionSnapshot.ThreadSnapshot thread : snapshot.threads()) {
                 List<StackFrame> frames = new ArrayList<>();
                 for (int i = 0; i < thread.stack().size(); i++) {
-                    frames.add(serializeStackFrame(thread.stack().get(i), i == thread.stack().size() - 1, i == 0,
+                    frames.add(serializeStackFrame(thread.stack().get(i), i, i == thread.stack().size() - 1, i == 0,
                             isMultiFile));
                 } // for
                 threads.add(new Step.ThreadState(thread.id(), thread.name(), thread.state(), frames));
@@ -374,12 +374,13 @@ public class ModernTraceSerializer {
      * Serializes a single stack frame snapshot into a modern {@link StackFrame}.
      *
      * @param frame The stack frame snapshot.
+     * @param fallbackCallId Fallback call ID when the snapshot has an unassigned call ID.
      * @param isCurrent True if this is the active topmost frame.
      * @param isMain True if this is the entry-point main frame.
      * @param isMultiFile True if relative file paths should be included.
      * @return The serialized modern StackFrame.
      */
-    private StackFrame serializeStackFrame(StackSnapshot frame, boolean isCurrent, boolean isMain,
+    private StackFrame serializeStackFrame(StackSnapshot frame, int fallbackCallId, boolean isCurrent, boolean isMain,
             boolean isMultiFile) {
         Reference thisRef = null;
         if (!removeMethodThis && frame.thisObject().isPresent()) {
@@ -398,8 +399,9 @@ public class ModernTraceSerializer {
         } // for
 
         String frameFile = isMultiFile ? frame.sourcePath().orElse(null) : null;
+        int callId = frame.callId() >= 0 ? frame.callId() : fallbackCallId;
 
-        return new StackFrame(frame.methodName(), frame.methodLine(), frameFile, isCurrent, thisRef, locals);
+        return new StackFrame(callId, frame.methodName(), frame.methodLine(), frameFile, isCurrent, thisRef, locals);
     } // serializeStackFrame
 
     /**

@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 2,
@@ -40,6 +41,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 4,
@@ -85,6 +87,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 5,
@@ -142,6 +145,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 6,
@@ -205,6 +209,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 7,
@@ -274,6 +279,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 8,
@@ -349,6 +355,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticOrder.java",
           "isHighlighted": true,
           "line": 9,

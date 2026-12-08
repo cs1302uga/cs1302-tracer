@@ -19,6 +19,7 @@ import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
 import com.sun.jdi.event.ModificationWatchpointEvent;
+import com.sun.jdi.event.StepEvent;
 import com.sun.jdi.event.VMDeathEvent;
 import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.request.BreakpointRequest;
@@ -529,11 +530,12 @@ public final class PersistentGuestSession implements AutoCloseable {
      * @param output Per-job output owner.
      * @param snapMainEnd Whether to capture main exit.
      * @param isChronological True if running chronological trace.
+     * @param frameCalls Per-job frame call-identity tracker.
      */
     record JobContext(CompilationResult cr, Collection<BreakpointSpec> safeSpecs, SourceAnalysis sourceAnalysis,
             InputObservation inputObservation, SnapshotSink sink, List<EventRequest> jobRequests,
             HashSet<ReferenceType> loadedClasses, AtomicReference<ClassLoaderReference> jobLoader, JobOutput output,
-            boolean snapMainEnd, boolean isChronological) {} // JobContext
+            boolean snapMainEnd, boolean isChronological, FrameCallTracker frameCalls) {} // JobContext
 
     /**
      * Internal execution loop coordinating guest harness dispatch and JDI events.
@@ -586,6 +588,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         JobOutput output = JobOutput.begin(vmOut, vmErr);
         JobOutput.Finished finished = null;
         List<EventRequest> jobRequests = new ArrayList<>();
+        FrameCallTracker frameCalls = new FrameCallTracker();
         Throwable tracingFailure = null;
         try {
             harnessType.setValue(nextClassPathField, vm.mirrorOf(cr.classPath().toString()));
@@ -603,7 +606,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                     inputObservation,
                     sink, jobRequests, new LinkedHashSet<>(), new AtomicReference<>(), output,
                     includeMainExit || safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1),
-                    isChronological);
+                    isChronological, frameCalls);
 
             vm.resume();
             executeJobEventLoop(ctx);
@@ -613,6 +616,7 @@ public final class PersistentGuestSession implements AutoCloseable {
             tracingFailure = t;
             throw t;
         } finally {
+            frameCalls.clear();
             try {
                 finished = cleanupJobRun(currentSession, output, jobRequests, sink);
             } catch (Throwable cleanupFailure) {
@@ -837,16 +841,20 @@ public final class PersistentGuestSession implements AutoCloseable {
                 new GuestInvocation.Pausable(ctx::jobRequests, thread -> !thread.equals(harness)));
         try {
             while (!jobComplete) {
+                boolean shouldResume = false;
                 for (Event event : DebugTraceHelper.nextEvents(vm)) {
+                    if (suspendsGuest(event)) {
+                        shouldResume = true;
+                    } // if
                     jobComplete = dispatchJobEvent(event, ctx, recorded);
                     if (jobComplete) {
                         break;
                     } // if
-                    if (suspendsGuest(event)) {
-                        calls.settle();
-                        vm.resume();
-                    } // if
                 } // for
+                if (!jobComplete && shouldResume) {
+                    calls.settle();
+                    vm.resume();
+                } // if
             } // while
         } finally {
             calls.close();
@@ -883,6 +891,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         switch (event) {
         case ClassPrepareEvent cpe -> admitJobClass(cpe, ctx);
         case ModificationWatchpointEvent mwe -> StaticLambdaOrigins.record(mwe);
+        case StepEvent se -> ctx.frameCalls().onStep(se);
         case BreakpointEvent bpe -> {
             if (handleBreakpointEvent(bpe, ctx, recorded)) {
                 return true;
@@ -970,7 +979,7 @@ public final class PersistentGuestSession implements AutoCloseable {
         if (ctx.cr().compiledClassNames().contains(loc.declaringType().name())) {
             ExecutionSnapshot snap = SnapshotCapture.capture(bpe.thread(), ctx.loadedClasses(),
                     ctx.sourceAnalysis(), ctx.inputObservation(), ctx.output(),
-                    harnessType.classLoader());
+                    harnessType.classLoader(), ctx.frameCalls());
             ctx.sink().accept(loc.lineNumber(), snap);
             recorded[0] = true;
         } // if
@@ -996,7 +1005,7 @@ public final class PersistentGuestSession implements AutoCloseable {
             if (ctx.snapMainEnd()) {
                 ExecutionSnapshot snap = SnapshotCapture.capture(mee.thread(), ctx.loadedClasses(),
                         ctx.sourceAnalysis(), ctx.inputObservation(), ctx.output(),
-                        harnessType.classLoader());
+                        harnessType.classLoader(), ctx.frameCalls());
                 ctx.sink().accept(-1, snap);
                 recorded[0] = true;
             } // if
@@ -1030,7 +1039,7 @@ public final class PersistentGuestSession implements AutoCloseable {
                 } // if
                 ExecutionSnapshot snap = SnapshotCapture.capture(ee.thread(), ctx.loadedClasses(),
                         ctx.sourceAnalysis(), ctx.inputObservation(), ctx.output(),
-                        harnessType.classLoader());
+                        harnessType.classLoader(), ctx.frameCalls());
                 ctx.sink().accept(loc.lineNumber(), snap);
                 if (!ctx.isChronological()) {
                     ctx.sink().accept(-1, snap);

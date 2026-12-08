@@ -438,7 +438,7 @@
         {
           "encoded_locals": {},
           "file": "LoaderScope.java",
-          "frame_id": 1,
+          "frame_id": 2,
           "func_name": "foreign:17",
           "is_highlighted": true,
           "is_parent": false,
@@ -446,7 +446,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "2"
         }
       ],
       "stderr": "",
@@ -510,7 +510,7 @@
         {
           "encoded_locals": {},
           "file": "LoaderScope.java",
-          "frame_id": 1,
+          "frame_id": 2,
           "func_name": "foreign:18",
           "is_highlighted": true,
           "is_parent": false,
@@ -518,7 +518,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "2"
         }
       ],
       "stderr": "",
@@ -641,7 +641,7 @@
         {
           "encoded_locals": {},
           "file": "LoaderScope.java",
-          "frame_id": 1,
+          "frame_id": 3,
           "func_name": "foreign:17",
           "is_highlighted": true,
           "is_parent": false,
@@ -649,7 +649,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "3"
         }
       ],
       "stderr": "",
@@ -713,7 +713,7 @@
         {
           "encoded_locals": {},
           "file": "LoaderScope.java",
-          "frame_id": 1,
+          "frame_id": 3,
           "func_name": "foreign:18",
           "is_highlighted": true,
           "is_parent": false,
@@ -721,7 +721,7 @@
           "locals_attrs": {},
           "ordered_varnames": [],
           "parent_frame_id_list": [],
-          "unique_hash": "1"
+          "unique_hash": "3"
         }
       ],
       "stderr": "",

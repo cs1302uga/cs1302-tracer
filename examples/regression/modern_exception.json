@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "cs1302/exceptions/uncaught/Driver.java",
           "isHighlighted": false,
           "line": 15,
@@ -27,6 +28,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "cs1302/exceptions/uncaught/Driver.java",
           "isHighlighted": true,
           "line": 28,

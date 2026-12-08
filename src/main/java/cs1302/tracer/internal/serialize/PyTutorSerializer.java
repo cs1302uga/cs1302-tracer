@@ -243,7 +243,9 @@ public record PyTutorSerializer(boolean removeMainArgs, boolean inlineStrings, b
         for (int frameId = 0; frameId < stackSize; frameId++) {
             boolean isCurrent = (frameId == stackSize - 1);
             boolean isMain = (frameId == 0);
-            serializedStack.add(serializeStackSnapshot(snapshot.stack().get(frameId), frameId, isCurrent, isMain,
+            StackSnapshot frame = snapshot.stack().get(frameId);
+            int resolvedCallId = frame.callId() >= 0 ? frame.callId() : frameId;
+            serializedStack.add(serializeStackSnapshot(frame, resolvedCallId, isCurrent, isMain,
                     snapshot.heap(), isMultiFile));
         } // for
 

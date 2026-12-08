@@ -138,9 +138,10 @@ class DebuggerTypeMetadataTest {
                 var err = new StreamDrainer(java.io.InputStream.nullInputStream())) {
             out.waitForEof(1000);
             err.waitForEof(1000);
-            var thread = mirror(ThreadReference.class, Map.of("frames", frames, "frame", frames.getFirst()));
+            var thread = mirror(ThreadReference.class,
+                    Map.of("uniqueID", 1L, "frames", frames, "frame", frames.getFirst()));
             var snapshot = SnapshotCapture.capture(thread, List.of(), source, new InputObservation(""),
-                JobOutput.fromStart(out, err), null);
+                JobOutput.fromStart(out, err), null, new FrameCallTracker());
             assertThat(session.snapshots()).containsExactly(snapshot);
             return snapshot;
         }

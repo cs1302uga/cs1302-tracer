@@ -347,9 +347,22 @@ event before that thread's next breakpoint, method-exit, or exception event, so
 the loop records the object before it next captures the thread. JDI watchpoint
 requests have no location filter that could limit events to the initializer's
 store. Dedicated loops resume once per event set, which is a no-op for a
-non-suspending set; the persistent job loop resumes after each event and skips
-events whose request suspends no thread, so a watchpoint event never releases
-threads that a later queued event suspended.
+non-suspending set; the persistent job loop also resumes once per event set when
+at least one event in the set suspends threads, so neither a non-suspending
+watchpoint nor a co-delivered step event releases threads prematurely.
+
+`FrameCallTracker` owns per-job frame invocation identities (`callId`, serialized
+as `callId` in modern `callStack` and `threads[].callStack` frames and as
+`frame_id` / `unique_hash` in Python Tutor `stack_to_render` frames). Each
+thread's active frames are tracked by bottom-up raw JDI frame depth, receiving a
+fresh monotonic non-negative ID on first emission and keeping that ID while the
+frame stays on the stack. After each snapshot capture, the tracker arms a
+one-shot `StepRequest(STEP_MIN, STEP_OUT)` per captured thread that holds
+tracked IDs (disarming the event thread before capture so `GuestInvocation`
+calls never see a pending step request on it) and pops unwound frames when that
+step completes; deeper callees raise no step events. Each job starts with a
+fresh tracker starting at `0`, and `clear()` deletes any remaining step requests
+in job teardown.
 
 ### Guest calls and their events
 

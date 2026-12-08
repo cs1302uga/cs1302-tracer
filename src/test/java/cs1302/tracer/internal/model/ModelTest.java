@@ -136,8 +136,9 @@ public class ModelTest {
         assertThat(col.type()).isEqualTo("java.awt.Color");
         assertThat(col.value()).isEqualTo("#FF0000");
 
-        cs1302.tracer.internal.model.modern.StackFrame frame = new cs1302.tracer.internal.model.modern.StackFrame("main", 10,
-                "Driver.java", true, ref, List.of(var));
+        cs1302.tracer.internal.model.modern.StackFrame frame = new cs1302.tracer.internal.model.modern.StackFrame(0,
+                "main", 10, "Driver.java", true, ref, List.of(var));
+        assertThat(frame.callId()).isZero();
         assertThat(frame.methodName()).isEqualTo("main");
         assertThat(frame.line()).isEqualTo(10);
         assertThat(frame.file()).isEqualTo("Driver.java");

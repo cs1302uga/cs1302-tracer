@@ -126,7 +126,8 @@ class PersistentGuestSessionEventTest {
 
     private static ThreadReference thread(Location topLoc) {
         var frame = mirror(StackFrame.class, Map.of("location", topLoc, "visibleVariables", Collections.emptyList()));
-        return mirror(ThreadReference.class, Map.of("frameCount", 1, "frames", List.of(frame), "frame", frame));
+        return mirror(ThreadReference.class,
+                Map.of("uniqueID", 1L, "frameCount", 1, "frames", List.of(frame), "frame", frame));
     } // thread
 
     private static PersistentGuestSession createMockSession(VirtualMachine vm, Location readyLoc, Location completedLoc,
@@ -155,7 +156,7 @@ class PersistentGuestSessionEventTest {
 
         var ctx = new PersistentGuestSession.JobContext(cr, List.of(BreakpointSpec.of(10)), SourceAnalysis.empty(),
                 new InputObservation(""), sink, new ArrayList<>(), new HashSet<>(), new AtomicReference<>(),
-                jobOutput(session), true, false);
+                jobOutput(session), true, false, new FrameCallTracker());
 
         boolean[] recorded = new boolean[] { false };
 
@@ -200,7 +201,7 @@ class PersistentGuestSessionEventTest {
         // 7. MethodExitEvent main with snapMainEnd = false and recorded = true
         var ctxNoMain = new PersistentGuestSession.JobContext(cr, List.of(BreakpointSpec.of(10)),
                 SourceAnalysis.empty(), new InputObservation(""), sink, new ArrayList<>(), new HashSet<>(),
-                new AtomicReference<>(), jobOutput(session), false, false);
+                new AtomicReference<>(), jobOutput(session), false, false, new FrameCallTracker());
         var mainMethod = method("Student", "main", "([Ljava/lang/String;)V");
         var meeMain = mirror(MethodExitEvent.class,
                 Map.of("method", mainMethod, "thread", thread(location("Student", 20))));
@@ -244,7 +245,7 @@ class PersistentGuestSessionEventTest {
 
             var ctxChron = new PersistentGuestSession.JobContext(cr, List.of(BreakpointSpec.of(10)),
                     SourceAnalysis.empty(), new InputObservation(""), sink, new ArrayList<>(), new HashSet<>(),
-                    new AtomicReference<>(), jobOutput(session), true, true);
+                    new AtomicReference<>(), jobOutput(session), true, true, new FrameCallTracker());
             session.dispatchJobEvent(eeUncaught, ctxChron, recorded);
 
             var eeUncaughtNullCatch = mirror(ExceptionEvent.class, Map.of("location", location("Student", 15),
@@ -313,7 +314,7 @@ class PersistentGuestSessionEventTest {
         CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Student"), "Student");
         var ctx = new PersistentGuestSession.JobContext(cr, List.of(), SourceAnalysis.from(List.of(unit)),
                 new InputObservation(""), (line, snap) -> { }, new ArrayList<>(), new HashSet<>(),
-                new AtomicReference<>(), jobOutput(session), true, false);
+                new AtomicReference<>(), jobOutput(session), true, false, new FrameCallTracker());
 
         var studentRef = mirror(ReferenceType.class, Map.of("name", "Student", "fieldByName",
                 mirror(Field.class, Map.of())));
@@ -419,7 +420,7 @@ class PersistentGuestSessionEventTest {
         CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Student"), "Student");
         var ctx = new PersistentGuestSession.JobContext(cr, List.of(BreakpointSpec.of(10)), SourceAnalysis.empty(),
                 new InputObservation(""), (line, snap) -> {}, new ArrayList<>(), new HashSet<>(),
-                new AtomicReference<>(), jobOutput(session), true, false);
+                new AtomicReference<>(), jobOutput(session), true, false, new FrameCallTracker());
 
         session.executeJobEventLoop(ctx);
 
@@ -505,7 +506,7 @@ class PersistentGuestSessionEventTest {
         CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Student"), "Student");
         var ctx = new PersistentGuestSession.JobContext(cr, List.of(), SourceAnalysis.empty(),
                 new InputObservation(""), (line, snap) -> { }, new ArrayList<>(), new HashSet<>(),
-                new AtomicReference<>(), jobOutput(session), true, false);
+                new AtomicReference<>(), jobOutput(session), true, false, new FrameCallTracker());
 
         session.executeJobEventLoop(ctx);
 
@@ -850,7 +851,7 @@ class PersistentGuestSessionEventTest {
                     SourceAnalysis.empty(), new InputObservation(""), (line, snap) -> captured.add(snap),
                     new ArrayList<>(), new HashSet<>(),
                     new AtomicReference<>(mirror(com.sun.jdi.ClassLoaderReference.class, Map.of())),
-                    jobOutput(session), true, false);
+                    jobOutput(session), true, false, new FrameCallTracker());
             var bootstrapLocation = mirror(Location.class,
                     Map.of("declaringType", mirror(ReferenceType.class, Map.of("name", "java.lang.Object"))));
             session.handleExceptionEvent(mirror(ExceptionEvent.class, Map.of("location", bootstrapLocation)), ctx,

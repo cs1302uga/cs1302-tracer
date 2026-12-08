@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 6,
@@ -49,6 +50,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 9,
@@ -87,6 +89,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 9,
@@ -103,6 +106,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 23,
@@ -139,6 +143,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 9,
@@ -155,6 +160,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 25,
@@ -191,6 +197,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 9,
@@ -207,6 +214,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 26,
@@ -243,6 +251,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 10,
@@ -288,6 +297,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 10,
@@ -304,6 +314,7 @@
           "methodName": "main"
         },
         {
+          "callId": 2,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 17,
@@ -340,6 +351,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 10,
@@ -356,6 +368,7 @@
           "methodName": "main"
         },
         {
+          "callId": 2,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 18,
@@ -392,6 +405,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 11,
@@ -437,6 +451,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 11,
@@ -453,6 +468,7 @@
           "methodName": "main"
         },
         {
+          "callId": 3,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 17,
@@ -489,6 +505,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": false,
           "line": 11,
@@ -505,6 +522,7 @@
           "methodName": "main"
         },
         {
+          "callId": 3,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 18,
@@ -541,6 +559,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 12,
@@ -586,6 +605,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 13,
@@ -631,6 +651,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "LoaderScope.java",
           "isHighlighted": true,
           "line": 14,

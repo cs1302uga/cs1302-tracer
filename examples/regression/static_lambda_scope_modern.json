@@ -11,6 +11,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 15,
@@ -49,6 +50,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 15,
@@ -65,6 +67,7 @@
           "methodName": "main"
         },
         {
+          "callId": 1,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 6,
@@ -130,6 +133,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 16,
@@ -284,6 +288,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 16,
@@ -300,6 +305,7 @@
           "methodName": "main"
         },
         {
+          "callId": 2,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 11,
@@ -480,6 +486,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 17,
@@ -668,6 +675,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 17,
@@ -690,6 +698,7 @@
           "methodName": "main"
         },
         {
+          "callId": 3,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 22,
@@ -884,6 +893,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 18,
@@ -1179,6 +1189,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 18,
@@ -1207,6 +1218,7 @@
           "methodName": "main"
         },
         {
+          "callId": 4,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 29,
@@ -1214,6 +1226,7 @@
           "methodName": "touch"
         },
         {
+          "callId": 5,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 28,
@@ -1221,6 +1234,7 @@
           "methodName": "<clinit>"
         },
         {
+          "callId": 6,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 25,
@@ -1523,6 +1537,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 18,
@@ -1551,6 +1566,7 @@
           "methodName": "main"
         },
         {
+          "callId": 4,
           "file": "StaticLambdaScope.java",
           "isHighlighted": false,
           "line": 29,
@@ -1558,6 +1574,7 @@
           "methodName": "touch"
         },
         {
+          "callId": 7,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 26,
@@ -1870,6 +1887,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 19,
@@ -2199,6 +2217,7 @@
     {
       "callStack": [
         {
+          "callId": 0,
           "file": "StaticLambdaScope.java",
           "isHighlighted": true,
           "line": 20,

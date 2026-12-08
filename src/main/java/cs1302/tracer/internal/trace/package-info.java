@@ -13,6 +13,9 @@
  * {@link cs1302.tracer.internal.trace.InputObservation} owns per-job standard-input tracking (registering no reader
  * method-exit requests when stdin is empty, narrowing raw stream requests to {@code System.in} once initialized, and
  * disabling requests once input is exhausted),
+ * package-private {@code FrameCallTracker} owns per-job frame invocation identities ({@code callId}) using one-shot
+ * {@code STEP_OUT} requests so consecutive or recursive calls receive distinct identities without intercepting deeper
+ * callees,
  * while {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
  * Hidden binary lambda objects have separate functional-interface views. Heap inspection finalizes their
  * interface-based {@code λ} headings after traversal without changing semantic generic bindings or source
