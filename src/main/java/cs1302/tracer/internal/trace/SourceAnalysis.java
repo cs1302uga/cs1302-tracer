@@ -190,10 +190,10 @@ public final class SourceAnalysis {
     } // from
 
     /**
-     * Indexes the reconstructable lambda initializers of one type's static fields. Annotation interface fields are
-     * implicitly static, but JavaParser reports them as static only through an explicit modifier. A compiled job
-     * cannot declare two types with one binary name, so keys never collide. A field that the type also assigns on one
-     * of its declarator's lines, in code that may run in its static initializer, is skipped:
+     * Indexes the reconstructable lambda and method-reference initializers of one type's static fields. Annotation
+     * interface fields are implicitly static, but JavaParser reports them as static only through an explicit modifier.
+     * A compiled job cannot declare two types with one binary name, so keys never collide. A field that the type also
+     * assigns on one of its declarator's lines, in code that may run in its static initializer, is skipped:
      * {@link StaticLambdaOrigins} identifies the initializer's store by line, and another static initializer store on
      * those lines would make it ambiguous.
      *
@@ -209,14 +209,19 @@ public final class SourceAnalysis {
                 continue;
             } // if
             for (VariableDeclarator vd : fieldDecl.getVariables()) {
-                vd.getInitializer().filter(Expression::isLambdaExpr).map(Expression::asLambdaExpr).flatMap(lambda -> {
+                vd.getInitializer().flatMap(init -> {
                     try {
                         Range lines = vd.getRange().orElseThrow();
                         if (assignedWithin(decl, vd.getNameAsString(), lines)) {
                             return Optional.empty();
                         } // if
-                        return tryImplementLambdaSam(lambda)
-                                .map(impl -> new StaticLambda(impl, lines.begin.line, lines.end.line));
+                        Optional<String> impl = init.isLambdaExpr()
+                                ? tryImplementLambdaSam(init.asLambdaExpr())
+                                : init.isMethodReferenceExpr()
+                                        ? MethodReferenceReconstruction.tryImplementSam(init.asMethodReferenceExpr(),
+                                                vd)
+                                        : Optional.empty();
+                        return impl.map(text -> new StaticLambda(text, lines.begin.line, lines.end.line));
                     } catch (RuntimeException e) {
                         return Optional.empty();
                     } // try
@@ -363,17 +368,17 @@ public final class SourceAnalysis {
     } // Observations
 
     /**
-     * Finds the cached static lambda implementation text for a static field. Fields of top-level and member classes,
-     * interfaces, enums, records, and annotation interfaces are indexed; local and anonymous types, enum constant
-     * bodies, and types nested inside any of them are not. A field is also not indexed when its declaring type
-     * assigns that name on one of the field's declarator lines in code that may run in the type's static initializer,
-     * such as a one-line {@code static} block after the declaration; assignments inside lambda bodies, methods,
-     * constructors, and other types' bodies do not count. The runtime identity of the initializer's object, which
-     * decides whether capture shows this text, belongs to {@code StaticLambdaOrigins}.
+     * Finds the cached static lambda or pass-through method-reference implementation text for a static field. Fields of
+     * top-level and member classes, interfaces, enums, records, and annotation interfaces are indexed; local and
+     * anonymous types, enum constant bodies, and types nested inside any of them are not. A field is also not indexed
+     * when its declaring type assigns that name on one of the field's declarator lines in code that may run in the
+     * type's static initializer, such as a one-line {@code static} block after the declaration; assignments inside
+     * lambda bodies, methods, constructors, and other types' bodies do not count. The runtime identity of the
+     * initializer's object, which decides whether capture shows this text, belongs to {@code StaticLambdaOrigins}.
      *
      * @param className Binary name of the declaring type, as JDI's {@code ReferenceType.name()} reports it.
      * @param fieldName Field name.
-     * @return Optional containing lambda implementation text if present.
+     * @return Optional containing reconstructed implementation text if present.
      */
     public Optional<String> findStaticLambdaImplementation(String className, String fieldName) {
         if (className == null || fieldName == null) {

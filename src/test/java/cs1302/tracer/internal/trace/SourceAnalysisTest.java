@@ -283,6 +283,231 @@ class SourceAnalysisTest {
         assertThat(SourceAnalysis.from(List.of(unit)).staticLambdas("Main")).isEmpty();
     } // staticLambdaWithoutSourceRangeIsSkipped
 
+    @Test
+    @DisplayName("static method-reference initializers reconstruct as pass-through SAM methods")
+    void staticMethodReferencesReconstructAllSupportedForms() {
+        String code = """
+                import java.util.*;
+                import java.util.function.*;
+                class Box<T> {
+                    T value;
+                    <U> Box(U ignored, T value) { this.value = value; }
+                    Box(T value) { this.value = value; }
+                    T get() { return value; }
+                }
+                class Plain {
+                    <U> Plain(U value) {}
+                }
+                class Dual {
+                    static String show(int a, int b) { return a + ":" + b; }
+                    String show(int b) { return "inst:" + b; }
+                    String fmt(String prefix, Object... rest) { return prefix + rest.length; }
+                }
+                class Outer {
+                    static class Nested {
+                        Nested() {}
+                    }
+                    static class GenNested<T> {
+                        T val;
+                        GenNested(T val) { this.val = val; }
+                    }
+                }
+                interface Host {
+                    class Member {
+                        Member() {}
+                    }
+                }
+                record Point(int x, int y) {}
+                interface StringOp extends UnaryOperator<String> {}
+                class Main {
+                    @FunctionalInterface interface PairOp { int combine(int a, int b); }
+                    @FunctionalInterface interface NamedStr { String run(String a); }
+                    static String STR = "hello";
+                    static String arg0 = "hi ";
+                    static String makeStr() { return "abc"; }
+                    static String makeStr(String s) { return s; }
+                    static String join(String sep, String... parts) { return sep + String.join(sep, parts); }
+
+                    static IntUnaryOperator ABS = Math::abs;
+                    static PairOp SUM = Integer::sum;
+                    static Supplier<List<String>> EMPTY = Collections::<String>emptyList;
+                    static Comparator<Integer> CMP = Integer::compareTo;
+                    static ToIntFunction<String> UNBOUND_LEN = String::length;
+                    static BiFunction<String, Integer, String> UNBOUND_OVERLOAD = String::substring;
+                    static BiConsumer<List<String>, String> UNBOUND_VOID = List::add;
+                    static Function<Box<String>, String> GEN_UNBOUND = Box<String>::get;
+                    static IntFunction<String> STATIC_TO_STR = Integer::toString;
+                    static BiFunction<Integer, Integer, String> DUAL_STATIC = Dual::show;
+                    static BiFunction<Dual, Integer, String> DUAL_INST = Dual::show;
+                    static Function<Object, String> OBJ_TO_STR = Object::toString;
+                    static Function<List<String>, String> IFACE_OBJ = List::toString;
+                    static UnaryOperator<int[]> ARR_CLONE = int[]::clone;
+                    static IntSupplier BOUND_LEN = STR::length;
+                    static Consumer<String> BOUND_VOID = System.out::println;
+                    static UnaryOperator<String> BOUND_LIT = "hi "::concat;
+                    static StringOp INHERITED_SAM = "hi "::concat;
+                    static IntSupplier BOUND_CALL = makeStr()::length;
+                    static UnaryOperator<String> BOUND_COLLIDE = arg0::concat;
+                    static NamedStr BOUND_NAME_COLLIDE = makeStr(STR)::concat;
+                    static Supplier<List<String>> CTOR_DIAMOND = ArrayList::new;
+                    static IntFunction<ArrayList<String>> CTOR_ARG = ArrayList::new;
+                    static Supplier<ArrayList<String>> CTOR_EXPLICIT = ArrayList<String>::new;
+                    static Supplier<StringBuilder> CTOR_NONGEN = StringBuilder::new;
+                    static BiFunction<Integer, Integer, Point> CTOR_RECORD = Point::new;
+                    static BiFunction<Integer, String, Box<String>> CTOR_TYPE_ARGS = Box<String>::<Integer>new;
+                    static Function<Integer, Plain> CTOR_PLAIN_TYPE_ARGS = Plain::<Integer>new;
+                    static Supplier<Outer.Nested> CTOR_STATIC_NESTED = Outer.Nested::new;
+                    static Function<String, Outer.GenNested<String>> CTOR_GEN_NESTED = Outer.GenNested::new;
+                    static Supplier<Host.Member> CTOR_IFACE_MEMBER = Host.Member::new;
+                    static IntFunction<int[]> ARR_1D = int[]::new;
+                    static IntFunction<int[][]> ARR_2D = int[][]::new;
+                    static BiFunction<String, String, String> VARARGS_ELEM = Main::join;
+                    static BiFunction<String, String[], String> VARARGS_ARR = Main::join;
+                    static UnaryOperator<String> VARARGS_ZERO = Main::join;
+                    static BiFunction<Dual, String, String> VARARGS_INST = Dual::fmt;
+                    static Comparator<? super Integer> WILD_SUPER = Integer::compareTo;
+                    static Supplier<? extends List<String>> WILD_EXT = ArrayList::new;
+                    static Supplier<?> WILD_UNBOUNDED = StringBuilder::new;
+                    @SuppressWarnings("rawtypes")
+                    static Supplier RAW_SUP = ArrayList::new;
+                    static IntUnaryOperator AMBIG = Math::abs; static { AMBIG = null; }
+                }
+                """;
+        var analysis = SourceAnalysis.from(List.of(parse(code)));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "ABS")).hasValueSatisfying(
+                s -> assertThat(s).contains("int applyAsInt(int ").contains("return Math.abs("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "SUM")).hasValueSatisfying(
+                s -> assertThat(s).contains("int combine(int a, int b)").contains("return Integer.sum(a, b);"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "EMPTY")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.util.List<java.lang.String> get()")
+                        .contains("return Collections.<String>emptyList();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CMP")).hasValueSatisfying(
+                s -> assertThat(s).contains("int compare(java.lang.Integer ").contains(".compareTo("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "UNBOUND_LEN")).hasValueSatisfying(
+                s -> assertThat(s).contains("int applyAsInt(java.lang.String ").contains(".length();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "UNBOUND_OVERLOAD")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(java.lang.String ").contains(".substring("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "UNBOUND_VOID")).hasValueSatisfying(
+                s -> assertThat(s).contains("void accept(java.util.List<java.lang.String> ")
+                        .contains(".add(").doesNotContain("return "));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "GEN_UNBOUND")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(Box<java.lang.String> ").contains(".get();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "STATIC_TO_STR")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(int ").contains("return Integer.toString("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "DUAL_STATIC")).hasValueSatisfying(
+                s -> assertThat(s).contains("return Dual.show("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "DUAL_INST")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(Dual ").contains(".show(")
+                        .doesNotContain("Dual.show("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "OBJ_TO_STR")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(java.lang.Object ").contains(".toString();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "IFACE_OBJ")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(java.util.List<java.lang.String> ")
+                        .contains(".toString();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "ARR_CLONE")).hasValueSatisfying(
+                s -> assertThat(s).contains("int[] apply(int[] ").contains(".clone();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_LEN")).hasValueSatisfying(
+                s -> assertThat(s).contains("int getAsInt()").contains("return STR.length();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_VOID")).hasValueSatisfying(
+                s -> assertThat(s).contains("void accept(java.lang.String ")
+                        .contains("System.out.println(").doesNotContain("return "));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_LIT")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(java.lang.String ")
+                        .contains("return \"hi \".concat("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "INHERITED_SAM")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.String apply(java.lang.String ")
+                        .contains("return \"hi \".concat("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_CALL")).hasValueSatisfying(
+                s -> assertThat(s).contains("return makeStr().length();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_COLLIDE")).hasValueSatisfying(
+                s -> assertThat(s).contains("return arg0.concat(p0);").contains("(java.lang.String p0)"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BOUND_NAME_COLLIDE")).hasValueSatisfying(
+                s -> assertThat(s).contains("return makeStr(STR).concat(a);"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_DIAMOND")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.util.List<java.lang.String> get()")
+                        .contains("return new ArrayList<>();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_ARG")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new ArrayList<>(").doesNotContain("new ArrayList<>()"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_EXPLICIT")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new ArrayList<String>();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_NONGEN")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new StringBuilder();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_RECORD")).hasValueSatisfying(
+                s -> assertThat(s).contains("Point apply(java.lang.Integer ").contains("return new Point("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_TYPE_ARGS")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new <Integer> Box<String>("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_PLAIN_TYPE_ARGS")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new <Integer> Plain("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_STATIC_NESTED")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new Outer.Nested();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_GEN_NESTED")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new Outer.GenNested<>("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "CTOR_IFACE_MEMBER")).hasValueSatisfying(
+                s -> assertThat(s).contains("return new Host.Member();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "ARR_1D")).hasValueSatisfying(
+                s -> assertThat(s).contains("int[] apply(int ").contains("return new int["));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "ARR_2D")).hasValueSatisfying(
+                s -> assertThat(s).contains("int[][] apply(int ").contains("][];"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_ELEM")).hasValueSatisfying(
+                s -> assertThat(s).contains("return Main.join("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_ARR")).hasValueSatisfying(
+                s -> assertThat(s).contains("return Main.join("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_ZERO")).hasValueSatisfying(
+                s -> assertThat(s).contains("return Main.join("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_INST")).hasValueSatisfying(
+                s -> assertThat(s).contains(".fmt(").doesNotContain("Dual.fmt("));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "WILD_SUPER")).hasValueSatisfying(
+                s -> assertThat(s).contains("int compare(java.lang.Integer "));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "WILD_EXT")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.util.List<java.lang.String> get()"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "WILD_UNBOUNDED")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.Object get()"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "RAW_SUP")).hasValueSatisfying(
+                s -> assertThat(s).contains("java.lang.Object get()").contains("return new ArrayList<>();"));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "AMBIG")).isEmpty();
+    } // staticMethodReferencesReconstructAllSupportedForms
+
+    @Test
+    @DisplayName("unsupported or ambiguous static method references are skipped gracefully")
+    void unsupportedOrAmbiguousStaticMethodReferencesAreSkipped() {
+        String code = """
+                import java.util.*;
+                import java.util.function.*;
+                class Helper {
+                    static String needTwo(String a, String b, int... rest) { return a + b; }
+                }
+                class Main {
+                    static Object NOT_SAM = Math::abs;
+                    static int PRIM_TARGET = Math::abs;
+                    static Supplier<int[]> BAD_ARR_CTOR = int[]::new;
+                    static Supplier<int[]> BAD_ARR_METH = int[]::clone;
+                    static Function<Integer, String> AMBIG_TO_STR = Integer::toString;
+                    static Function<String, String> MISSING_METHOD = String::doesNotExist;
+                    static Function<List<String>, String> MISSING_IFACE_METHOD = List::doesNotExist;
+                    static Function<String, String> VARARGS_TOO_FEW = Helper::needTwo;
+                    static BiFunction<Integer, String, String> VARARGS_BAD_FIXED = Helper::needTwo;
+                    static BiFunction<String, String, String> VARARGS_OK = Helper::needTwo;
+                    static Function<String[], String> VARARGS_BAD_ONE = Helper::needTwo;
+                    static IntFunction<String> PRIM_SCOPE = int::toString;
+                    @FunctionalInterface interface TriStr { String apply(String a, String b, String c); }
+                    static TriStr VARARGS_BAD_TAIL = Helper::needTwo;
+                }
+                """;
+        var analysis = SourceAnalysis.from(List.of(parse(code)));
+        assertThat(analysis.findStaticLambdaImplementation("Main", "NOT_SAM")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "PRIM_TARGET")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BAD_ARR_CTOR")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "BAD_ARR_METH")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "AMBIG_TO_STR")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "MISSING_METHOD")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "MISSING_IFACE_METHOD")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_TOO_FEW")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_BAD_FIXED")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_OK")).isPresent();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_BAD_ONE")).isEmpty();
+        assertThat(analysis.findStaticLambdaImplementation("Main", "VARARGS_BAD_TAIL")).isEmpty();
+    } // unsupportedOrAmbiguousStaticMethodReferencesAreSkipped
+
     /**
      * Parses Java 21 source with reflection-based symbol resolution.
      *

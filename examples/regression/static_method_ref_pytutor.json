@@ -1,0 +1,2728 @@
+{
+  "args": [],
+  "code": "import java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.function.Consumer;\nimport java.util.function.IntFunction;\nimport java.util.function.IntSupplier;\nimport java.util.function.IntUnaryOperator;\nimport java.util.function.Supplier;\n\npublic class StaticMethodRef {\n    static String STR = \"abc\";\n    static IntUnaryOperator ABS = Math::abs;\n    static Comparator<Integer> CMP = Integer::compareTo;\n    static Supplier<ArrayList<String>> LIST = ArrayList::new;\n    static IntFunction<int[]> ARR = int[]::new;\n    static IntSupplier LEN = STR::length;\n    static Consumer<String> OUT = System.out::println;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = ABS;\n        ABS = new Neg();\n        int neg = ABS.applyAsInt(3);\n        ABS = null;\n        ABS = original;\n        STR = \"longer\";\n        OUT.accept(neg + \" \" + ABS.applyAsInt(-4) + \" \" + CMP.compare(1, 2) + \" \"\n                + LIST.get().size() + \" \" + LEN.getAsInt());\n    }\n}\n\nclass Neg implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return -x;\n    }\n}\n",
+  "entryFile": "StaticMethodRef.java",
+  "sources": {
+    "StaticMethodRef.java": "import java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.function.Consumer;\nimport java.util.function.IntFunction;\nimport java.util.function.IntSupplier;\nimport java.util.function.IntUnaryOperator;\nimport java.util.function.Supplier;\n\npublic class StaticMethodRef {\n    static String STR = \"abc\";\n    static IntUnaryOperator ABS = Math::abs;\n    static Comparator<Integer> CMP = Integer::compareTo;\n    static Supplier<ArrayList<String>> LIST = ArrayList::new;\n    static IntFunction<int[]> ARR = int[]::new;\n    static IntSupplier LEN = STR::length;\n    static Consumer<String> OUT = System.out::println;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = ABS;\n        ABS = new Neg();\n        int neg = ABS.applyAsInt(3);\n        ABS = null;\n        ABS = original;\n        STR = \"longer\";\n        OUT.accept(neg + \" \" + ABS.applyAsInt(-4) + \" \" + CMP.compare(1, 2) + \" \"\n                + LIST.get().size() + \" \" + LEN.getAsInt());\n    }\n}\n\nclass Neg implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return -x;\n    }\n}\n"
+  },
+  "stdin": "",
+  "trace": [
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": null,
+        "StaticMethodRef.ARR": null,
+        "StaticMethodRef.CMP": null,
+        "StaticMethodRef.LEN": null,
+        "StaticMethodRef.LIST": null,
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": null
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {},
+      "heap_attrs": {},
+      "line": 10,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:10",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": null,
+        "StaticMethodRef.ARR": null,
+        "StaticMethodRef.CMP": null,
+        "StaticMethodRef.LEN": null,
+        "StaticMethodRef.LIST": null,
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        }
+      },
+      "line": 11,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:11",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": null,
+        "StaticMethodRef.CMP": null,
+        "StaticMethodRef.LEN": null,
+        "StaticMethodRef.LIST": null,
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        }
+      },
+      "line": 12,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:12",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": null,
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": null,
+        "StaticMethodRef.LIST": null,
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        }
+      },
+      "line": 13,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:13",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": null,
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        }
+      },
+      "line": 15,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:15",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<clinit>",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": null,
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        }
+      },
+      "line": 16,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {},
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "<clinit>:16",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {},
+          "ordered_varnames": [],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 19,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:19",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            }
+          },
+          "ordered_varnames": [
+            "args"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 20,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:20",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "<init>",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ],
+        "9": [
+          "INSTANCE",
+          "Neg"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        },
+        "9": {
+          "type": []
+        }
+      },
+      "line": 30,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:20",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "this": [
+              "REF",
+              9
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 1,
+          "func_name": "<init>:30",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "this": {
+              "final": true,
+              "type": "Neg"
+            }
+          },
+          "ordered_varnames": [
+            "this"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "1"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          9
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ],
+        "9": [
+          "INSTANCE",
+          "Neg"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": []
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        },
+        "9": {
+          "type": []
+        }
+      },
+      "line": 21,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:21",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "applyAsInt",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          9
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ],
+        "9": [
+          "INSTANCE",
+          "Neg"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": []
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        },
+        "9": {
+          "type": []
+        }
+      },
+      "line": 32,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:21",
+          "is_highlighted": false,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        },
+        {
+          "encoded_locals": {
+            "this": [
+              "REF",
+              9
+            ],
+            "x": 3
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 2,
+          "func_name": "applyAsInt:32",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "this": {
+              "final": true,
+              "type": "Neg"
+            },
+            "x": {
+              "final": false,
+              "type": "int"
+            }
+          },
+          "ordered_varnames": [
+            "this",
+            "x"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "2"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          9
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ],
+        "9": [
+          "INSTANCE",
+          "Neg"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": []
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        },
+        "9": {
+          "type": []
+        }
+      },
+      "line": 22,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:22",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": null,
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "INSTANCE",
+          "java.util.function.IntUnaryOperatorλ"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": []
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 23,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:23",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          1
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "1": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "abc"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "1": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 24,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:24",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          10
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "10": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "longer"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "10": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 25,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:25",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          10
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "10": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "longer"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "10": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 26,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:26",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": ""
+    },
+    {
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "func_name": "main",
+      "globals": {
+        "StaticMethodRef.ABS": [
+          "REF",
+          2
+        ],
+        "StaticMethodRef.ARR": [
+          "REF",
+          4
+        ],
+        "StaticMethodRef.CMP": [
+          "REF",
+          3
+        ],
+        "StaticMethodRef.LEN": [
+          "REF",
+          6
+        ],
+        "StaticMethodRef.LIST": [
+          "REF",
+          5
+        ],
+        "StaticMethodRef.OUT": [
+          "REF",
+          7
+        ],
+        "StaticMethodRef.STR": [
+          "REF",
+          10
+        ]
+      },
+      "globals_attrs": {
+        "StaticMethodRef.ABS": {
+          "final": false,
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        "StaticMethodRef.ARR": {
+          "final": false,
+          "type": "java.util.function.IntFunction"
+        },
+        "StaticMethodRef.CMP": {
+          "final": false,
+          "type": "java.util.Comparator"
+        },
+        "StaticMethodRef.LEN": {
+          "final": false,
+          "type": "java.util.function.IntSupplier"
+        },
+        "StaticMethodRef.LIST": {
+          "final": false,
+          "type": "java.util.function.Supplier"
+        },
+        "StaticMethodRef.OUT": {
+          "final": false,
+          "type": "java.util.function.Consumer"
+        },
+        "StaticMethodRef.STR": {
+          "final": false,
+          "type": "java.lang.String"
+        }
+      },
+      "heap": {
+        "10": [
+          "INSTANCE",
+          "String",
+          [
+            "___NO_LABEL!___",
+            "longer"
+          ]
+        ],
+        "2": [
+          "JAVA_LAMBDA",
+          "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}"
+        ],
+        "3": [
+          "JAVA_LAMBDA",
+          "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}"
+        ],
+        "4": [
+          "JAVA_LAMBDA",
+          "int[] apply(int arg0) {\n    return new int[arg0];\n}"
+        ],
+        "5": [
+          "JAVA_LAMBDA",
+          "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}"
+        ],
+        "6": [
+          "JAVA_LAMBDA",
+          "int getAsInt() {\n    return STR.length();\n}"
+        ],
+        "7": [
+          "JAVA_LAMBDA",
+          "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}"
+        ],
+        "8": [
+          "LIST"
+        ]
+      },
+      "heap_attrs": {
+        "10": {
+          "type": "java.lang.String"
+        },
+        "2": {
+          "type": "lambda"
+        },
+        "3": {
+          "type": "lambda"
+        },
+        "4": {
+          "type": "lambda"
+        },
+        "5": {
+          "type": "lambda"
+        },
+        "6": {
+          "type": "lambda"
+        },
+        "7": {
+          "type": "lambda"
+        },
+        "8": {
+          "type": "java.lang.String[]"
+        }
+      },
+      "line": 27,
+      "ordered_globals": [
+        "StaticMethodRef.STR",
+        "StaticMethodRef.ABS",
+        "StaticMethodRef.CMP",
+        "StaticMethodRef.LIST",
+        "StaticMethodRef.ARR",
+        "StaticMethodRef.LEN",
+        "StaticMethodRef.OUT"
+      ],
+      "stack_to_render": [
+        {
+          "encoded_locals": {
+            "args": [
+              "REF",
+              8
+            ],
+            "neg": -3,
+            "original": [
+              "REF",
+              2
+            ]
+          },
+          "file": "StaticMethodRef.java",
+          "frame_id": 0,
+          "func_name": "main:27",
+          "is_highlighted": true,
+          "is_parent": false,
+          "is_zombie": false,
+          "locals_attrs": {
+            "args": {
+              "final": false,
+              "type": "java.lang.String[]"
+            },
+            "neg": {
+              "final": false,
+              "type": "int"
+            },
+            "original": {
+              "final": false,
+              "type": "java.util.function.IntUnaryOperator"
+            }
+          },
+          "ordered_varnames": [
+            "args",
+            "original",
+            "neg"
+          ],
+          "parent_frame_id_list": [],
+          "unique_hash": "0"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "-3 4 -1 0 3\n"
+    }
+  ],
+  "userlog": ""
+}

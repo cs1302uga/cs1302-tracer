@@ -49,7 +49,7 @@ import java.util.Map;
  * so the ID stays assigned to the initializer's object for the job even after the guest collects that object, and a
  * collected initializer object never matches a later value. Without field-modification watchpoints nothing is
  * recorded, and no static lambda text is installed: showing the initializer text on an unverified object is the
- * defect this class prevents. Method-reference initializers are not reconstructed, so they are never watched.
+ * defect this class prevents. Reconstructed method-reference initializers are watched in the same way.
  */
 final class StaticLambdaOrigins {
 

@@ -333,8 +333,9 @@ execution and `ThreadCapture`; it observes application threads and invokes no gu
 methods during inspection.
 
 When an event loop admits a submitted class, `StaticLambdaOrigins` gives each of
-its fields with reconstructed static lambda text a field-modification watchpoint,
-before the class's static initializer runs. The store from that initializer at
+its fields with reconstructed static lambda or method-reference text (the latter
+built by `MethodReferenceReconstruction` as pass-through SAM declarations) a
+field-modification watchpoint, before the class's static initializer runs. The store from that initializer at
 the field's declarator lines identifies the initializer's object, which the
 request keeps as a property before it is disabled. The request is the job's: a
 dedicated guest discards it with the VM, and a persistent guest deletes it with
