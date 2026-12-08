@@ -487,6 +487,22 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Static method-reference reconstruction**
+  ([#97](https://github.com/cs1302uga/cs1302-tracer/issues/97)): static fields
+  initialized with method or constructor references (such as `Math::abs`,
+  `Integer::compareTo`, `ArrayList::new`, `int[]::new`, `STR::length`, or
+  `System.out::println`) are now reconstructed as pass-through SAM method
+  declarations matching the format produced for static lambda initializers,
+  including `--type-style simple` and `fqn` signature formatting and
+  watchpoint-backed runtime identity tracking via `StaticLambdaOrigins`.
+  Previously, static method-reference initializers fell back to ordinary heap
+  objects with JVM-generated hidden lambda class labels. Bound-receiver
+  references display the written receiver expression (with the output reference
+  documenting Java's creation-time receiver evaluation semantics). Applies to
+  CLI, Java API, and batch jobs on dedicated and reusable guests, single-stack
+  and multithread capture, both inspection policies, and both formats. No Java
+  API, CLI, or JSON schema changes.
+
 - **Per-call frame identities (`callId`, `frame_id`, `unique_hash`)**
   ([#100](https://github.com/cs1302uga/cs1302-tracer/issues/100)): every captured
   stack frame now carries a monotonic non-negative invocation identity unique
@@ -719,6 +735,7 @@ None so far.
 
 ### Commits
 
+- [`d340bd3`](https://github.com/cs1302uga/cs1302-tracer/commit/d340bd39a1741a09bb8db71f102daeae1499cda2) Add per-call frame identities (callId, frame_id, unique_hash) (#127).
 - [`f7b8760`](https://github.com/cs1302uga/cs1302-tracer/commit/f7b8760953cda2df73e1541d6816c24d51b0e61f) Scope InputObservation MethodExitRequests to non-empty stdin and System.in (#126).
 - [`2a38151`](https://github.com/cs1302uga/cs1302-tracer/commit/2a381510f4572b83ad212b3b538071f249963002) Forward program arguments to main across CLI, batch, and Java API (#125).
 - [`a02247e`](https://github.com/cs1302uga/cs1302-tracer/commit/a02247e83d1b49dddcc1f9eb8f8b862423ddc4c5) Bound source analysis to compiled sources and tracing deadline (#124).

@@ -213,12 +213,39 @@ updated signature formatting.
 
 ## Static lambda fields
 
-A static field initialized with a lambda shows the reconstructed implementation
-when its declaring type is a class, interface, enum, record, or annotation
+A static field initialized with a lambda or method reference shows the reconstructed
+implementation when its declaring type is a class, interface, enum, record, or annotation
 interface that is top-level or nested only in other such named member types, at
 any depth. Interface and
 annotation-interface fields are implicitly static. The text comes from the field
 declaration's initializer.
+
+For a method-reference initializer, source analysis reconstructs a pass-through
+method declaration matching the target functional interface's single abstract
+method (SAM), using the same signature formatting (including `--type-style simple`
+vs. `fqn`) as lambda initializers:
+
+- Static method references (`Math::abs`, `Collections::<String>emptyList`) pass
+  all SAM parameters to `Type.method(...)`.
+- Unbound instance method references (`Integer::compareTo`, `String::length`,
+  `List::add`, `int[]::clone`) invoke the method on the first SAM parameter and
+  pass any remaining parameters as arguments.
+- Constructor and array-constructor references (`ArrayList::new`,
+  `StringBuilder::new`, `int[]::new`, `int[][]::new`) return `new Type<>(...)`,
+  `new Type(...)`, or `new component[arg0][]...`.
+- Bound instance method references (`STR::length`, `System.out::println`,
+  `"hi "::concat`) invoke the method on the written receiver expression with all
+  SAM parameters. Note that the pass-through body reads as if the receiver
+  expression were evaluated on each call, whereas Java evaluates a bound receiver
+  once when the method reference is created (throwing `NullPointerException` at
+  creation time if it is `null`, and ignoring later reassignments of fields such
+  as `STR`).
+- For `void` SAM methods (such as `Consumer<String>` or `BiConsumer`), the body
+  emits a plain statement without `return`, even when the referenced method
+  returns a value.
+- If the target type is not a resolvable functional interface or a method
+  reference cannot be disambiguated, no static text is reconstructed and the
+  field falls back to an ordinary heap object.
 
 Source evidence is matched by the declaring type's binary name, such as
 `Outer$Inner`, and the field name. A top-level class therefore never receives the
@@ -264,8 +291,8 @@ static initializer, is therefore not reconstructed, as in
 The check is by name, so an assignment there to a same-named local variable or to
 another object's field also counts. Assignments inside lambda bodies, methods,
 constructors, and nested, local, or anonymous class bodies do not count, because
-they run in other methods. Method-reference initializers, such as
-`Integer::compareTo`, are not reconstructed either.
+they run in other methods. Reconstructed method-reference initializers use the
+same watchpoint-backed identity verification as lambda initializers.
 
 The watchpoints do not suspend guest threads. Under
 [trusted inspection](../explanation/inspection-policies.md), capturing a step can

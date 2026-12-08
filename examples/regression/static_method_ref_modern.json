@@ -1,0 +1,2208 @@
+{
+  "args": [],
+  "code": "import java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.function.Consumer;\nimport java.util.function.IntFunction;\nimport java.util.function.IntSupplier;\nimport java.util.function.IntUnaryOperator;\nimport java.util.function.Supplier;\n\npublic class StaticMethodRef {\n    static String STR = \"abc\";\n    static IntUnaryOperator ABS = Math::abs;\n    static Comparator<Integer> CMP = Integer::compareTo;\n    static Supplier<ArrayList<String>> LIST = ArrayList::new;\n    static IntFunction<int[]> ARR = int[]::new;\n    static IntSupplier LEN = STR::length;\n    static Consumer<String> OUT = System.out::println;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = ABS;\n        ABS = new Neg();\n        int neg = ABS.applyAsInt(3);\n        ABS = null;\n        ABS = original;\n        STR = \"longer\";\n        OUT.accept(neg + \" \" + ABS.applyAsInt(-4) + \" \" + CMP.compare(1, 2) + \" \"\n                + LIST.get().size() + \" \" + LEN.getAsInt());\n    }\n}\n\nclass Neg implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return -x;\n    }\n}\n",
+  "entryFile": "StaticMethodRef.java",
+  "format": "modern",
+  "sources": {
+    "StaticMethodRef.java": "import java.util.ArrayList;\nimport java.util.Comparator;\nimport java.util.function.Consumer;\nimport java.util.function.IntFunction;\nimport java.util.function.IntSupplier;\nimport java.util.function.IntUnaryOperator;\nimport java.util.function.Supplier;\n\npublic class StaticMethodRef {\n    static String STR = \"abc\";\n    static IntUnaryOperator ABS = Math::abs;\n    static Comparator<Integer> CMP = Integer::compareTo;\n    static Supplier<ArrayList<String>> LIST = ArrayList::new;\n    static IntFunction<int[]> ARR = int[]::new;\n    static IntSupplier LEN = STR::length;\n    static Consumer<String> OUT = System.out::println;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = ABS;\n        ABS = new Neg();\n        int neg = ABS.applyAsInt(3);\n        ABS = null;\n        ABS = original;\n        STR = \"longer\";\n        OUT.accept(neg + \" \" + ABS.applyAsInt(-4) + \" \" + CMP.compare(1, 2) + \" \"\n                + LIST.get().size() + \" \" + LEN.getAsInt());\n    }\n}\n\nclass Neg implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return -x;\n    }\n}\n"
+  },
+  "stdin": "",
+  "steps": [
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 10,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {},
+      "line": 10,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 1
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 11,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        }
+      },
+      "line": 11,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 2
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 12,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 12,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 3
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 13,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 13,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 4
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 15,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 15,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 5
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 16,
+          "locals": [],
+          "methodName": "<clinit>"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 16,
+      "method": "<clinit>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer"
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 6
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 19,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 19,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 7
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 20,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 20,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 8
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": false,
+          "line": 20,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            }
+          ],
+          "methodName": "main"
+        },
+        {
+          "callId": 1,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 30,
+          "locals": [],
+          "methodName": "<init>",
+          "this": {
+            "ref": 9
+          }
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        },
+        "9": {
+          "fields": [],
+          "id": 9,
+          "kind": "object",
+          "type": "Neg"
+        }
+      },
+      "line": 30,
+      "method": "<init>",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 9
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 21,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "fields": [],
+          "id": 2,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        },
+        "9": {
+          "fields": [],
+          "id": 9,
+          "kind": "object",
+          "type": "Neg"
+        }
+      },
+      "line": 21,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 9
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 10
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": false,
+          "line": 21,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            }
+          ],
+          "methodName": "main"
+        },
+        {
+          "callId": 2,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 32,
+          "locals": [
+            {
+              "final": false,
+              "name": "x",
+              "type": "int",
+              "value": 3
+            }
+          ],
+          "methodName": "applyAsInt",
+          "this": {
+            "ref": 9
+          }
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "fields": [],
+          "id": 2,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        },
+        "9": {
+          "fields": [],
+          "id": 9,
+          "kind": "object",
+          "type": "Neg"
+        }
+      },
+      "line": 32,
+      "method": "applyAsInt",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 9
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 11
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 22,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "fields": [],
+          "id": 2,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        },
+        "9": {
+          "fields": [],
+          "id": 9,
+          "kind": "object",
+          "type": "Neg"
+        }
+      },
+      "line": 22,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 9
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 12
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 23,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "fields": [],
+          "id": 2,
+          "kind": "object",
+          "type": "java.util.function.IntUnaryOperatorλ"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 23,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator"
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 13
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 24,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "1": {
+          "id": 1,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "abc"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 24,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 1
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 14
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 25,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "10": {
+          "id": 10,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "longer"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 25,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 10
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 15
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 26,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "10": {
+          "id": 10,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "longer"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 26,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 10
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "",
+      "step": 16
+    },
+    {
+      "callStack": [
+        {
+          "callId": 0,
+          "file": "StaticMethodRef.java",
+          "isHighlighted": true,
+          "line": 27,
+          "locals": [
+            {
+              "final": false,
+              "name": "args",
+              "type": "java.lang.String[]",
+              "value": {
+                "ref": 7
+              }
+            },
+            {
+              "final": false,
+              "name": "original",
+              "type": "java.util.function.IntUnaryOperator",
+              "value": {
+                "ref": 2
+              }
+            },
+            {
+              "final": false,
+              "name": "neg",
+              "type": "int",
+              "value": -3
+            }
+          ],
+          "methodName": "main"
+        }
+      ],
+      "event": "step_line",
+      "file": "StaticMethodRef.java",
+      "heap": {
+        "10": {
+          "id": 10,
+          "kind": "string",
+          "type": "java.lang.String",
+          "value": "longer"
+        },
+        "2": {
+          "id": 2,
+          "kind": "lambda",
+          "sam": "int applyAsInt(int arg0) {\n    return Math.abs(arg0);\n}",
+          "type": "lambda"
+        },
+        "3": {
+          "id": 3,
+          "kind": "lambda",
+          "sam": "int compare(java.lang.Integer arg0, java.lang.Integer arg1) {\n    return arg0.compareTo(arg1);\n}",
+          "type": "lambda"
+        },
+        "4": {
+          "id": 4,
+          "kind": "lambda",
+          "sam": "java.util.ArrayList<java.lang.String> get() {\n    return new ArrayList<>();\n}",
+          "type": "lambda"
+        },
+        "5": {
+          "id": 5,
+          "kind": "lambda",
+          "sam": "int[] apply(int arg0) {\n    return new int[arg0];\n}",
+          "type": "lambda"
+        },
+        "6": {
+          "id": 6,
+          "kind": "lambda",
+          "sam": "int getAsInt() {\n    return STR.length();\n}",
+          "type": "lambda"
+        },
+        "7": {
+          "elements": [],
+          "id": 7,
+          "kind": "array",
+          "type": "java.lang.String[]"
+        },
+        "8": {
+          "id": 8,
+          "kind": "lambda",
+          "sam": "void accept(java.lang.String arg0) {\n    System.out.println(arg0);\n}",
+          "type": "lambda"
+        }
+      },
+      "line": 27,
+      "method": "main",
+      "statics": [
+        {
+          "final": false,
+          "name": "StaticMethodRef.STR",
+          "type": "java.lang.String",
+          "value": {
+            "ref": 10
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ABS",
+          "type": "java.util.function.IntUnaryOperator",
+          "value": {
+            "ref": 2
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.CMP",
+          "type": "java.util.Comparator",
+          "value": {
+            "ref": 3
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LIST",
+          "type": "java.util.function.Supplier",
+          "value": {
+            "ref": 4
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.ARR",
+          "type": "java.util.function.IntFunction",
+          "value": {
+            "ref": 5
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.LEN",
+          "type": "java.util.function.IntSupplier",
+          "value": {
+            "ref": 6
+          }
+        },
+        {
+          "final": false,
+          "name": "StaticMethodRef.OUT",
+          "type": "java.util.function.Consumer",
+          "value": {
+            "ref": 8
+          }
+        }
+      ],
+      "stderr": "",
+      "stdinConsumed": "",
+      "stdinOffset": 0,
+      "stdout": "-3 4 -1 0 3\n",
+      "step": 17
+    }
+  ]
+}
