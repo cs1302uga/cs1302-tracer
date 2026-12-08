@@ -487,6 +487,18 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Discovered sources win over newer class files on `--class-path`**
+  ([#82](https://github.com/cs1302uga/cs1302-tracer/issues/82)): guest
+  compilation now passes `-Xprefer:source` to `javac`. Previously `javac`'s
+  default `-Xprefer:newer` picked freshly compiled `.class` files on
+  `--class-path` (such as `bin/` right after `javac -d bin ...`) over matching
+  `.java` files under the input's discovered source root, so those helper
+  classes were loaded from the class path without source-line breakpoints and
+  did not appear in traces until edited. Discovered sources under the source
+  root now always compile and take precedence over class-path entries for the
+  same type regardless of file timestamps. No Java API, CLI, or JSON schema
+  changes.
+
 - **Skipping `module-info.java` during class-path compilation**
   ([#103](https://github.com/cs1302uga/cs1302-tracer/issues/103)): because the
   tracer compiles and runs programs on the class path (never on a module path),
@@ -592,6 +604,7 @@ None so far.
 
 ### Commits
 
+- [`64cbc53`](https://github.com/cs1302uga/cs1302-tracer/commit/64cbc53861f08d31ca9ce9f785c6d72d205f67aa) Skip module-info.java during class-path compilation and report a diagnostic.
 - [`22f949e`](https://github.com/cs1302uga/cs1302-tracer/commit/22f949ec393af903f9c81522bf791c5e6d8b844a) Run isolated quiet trusted-inspection calls single-threaded.
 - [`1e85aad`](https://github.com/cs1302uga/cs1302-tracer/commit/1e85aad8ca7653c1f8c8c42d26784cecf883fd75) Replace reusable batch guests that retain leftover cleanup work.
 - [`28718df`](https://github.com/cs1302uga/cs1302-tracer/commit/28718dfecc183587542381c0bfd44c4f56c8205c) Link #114 and #117 in the Unreleased changelog.

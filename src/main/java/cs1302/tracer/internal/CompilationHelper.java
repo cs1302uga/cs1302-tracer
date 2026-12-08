@@ -553,6 +553,7 @@ public class CompilationHelper {
         List<String> compilerOptions = new ArrayList<>();
         compilerOptions.add("-g");
         compilerOptions.add("-proc:none");
+        compilerOptions.add("-Xprefer:source");
         if (previewEnabled) {
             compilerOptions.add("--enable-preview");
             compilerOptions.add("-source");

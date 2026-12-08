@@ -8,8 +8,12 @@ import cs1302.tracer.internal.SourcePreparation;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -149,6 +153,113 @@ class GuestDependencyIntegrationTest {
                 process.destroyForcibly();
             }
         }
+    }
+
+    @Test
+    void discoveredSourceWinsOverNewerClassFileOnClassPath() throws Exception {
+        Path src = directory.resolve("src");
+        Path bin = directory.resolve("bin");
+        Path binSrc = directory.resolve("bin-src");
+        Files.createDirectories(src.resolve("cs1302/app"));
+        Files.createDirectories(src.resolve("cs1302/util"));
+        Files.createDirectories(bin);
+        Files.createDirectories(binSrc.resolve("cs1302/util"));
+
+        String driverSource = """
+            package cs1302.app;
+
+            import cs1302.util.Helper;
+
+            public class Driver {
+                public static void main(String[] args) {
+                    String m = Helper.msg();
+                    System.out.println(m);
+                }
+            }
+            """;
+        String helperSource = """
+            package cs1302.util;
+
+            public class Helper {
+                public static String msg() {
+                    return "from-src";
+                }
+            }
+            """;
+        String binHelperSource = """
+            package cs1302.util;
+
+            public class Helper {
+                public static String msg() {
+                    return "from-bin";
+                }
+            }
+            """;
+
+        Path driverFile = src.resolve("cs1302/app/Driver.java");
+        Path helperFile = src.resolve("cs1302/util/Helper.java");
+        Files.writeString(driverFile, driverSource);
+        Files.writeString(helperFile, helperSource);
+
+        Path binHelperFile = binSrc.resolve("cs1302/util/Helper.java");
+        Files.writeString(binHelperFile, binHelperSource);
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null,
+            "--release", "21", "-d", bin.toString(), binHelperFile.toString())).isZero();
+
+        // Make the class file strictly newer than src/cs1302/util/Helper.java so javac's default -Xprefer:newer
+        // would pick bin/cs1302/util/Helper.class and skip compiling/tracing Helper.java.
+        FileTime older = FileTime.from(Instant.now().minusSeconds(60));
+        FileTime newer = FileTime.from(Instant.now().plusSeconds(60));
+        Files.setLastModifiedTime(helperFile, older);
+        Path helperClass = bin.resolve("cs1302/util/Helper.class");
+        Files.setLastModifiedTime(helperClass, newer);
+
+        Path jar = directory.resolve("newer-helper.jar");
+        try (JarOutputStream stream = new JarOutputStream(Files.newOutputStream(jar))) {
+            JarEntry entry = new JarEntry("cs1302/util/Helper.class");
+            entry.setLastModifiedTime(newer);
+            stream.putNextEntry(entry);
+            Files.copy(helperClass, stream);
+            stream.closeEntry();
+        }
+        Files.setLastModifiedTime(jar, newer);
+
+        TraceDispatch.Selection allBreakpoints = TraceDispatch.Selection.select(true, false, null);
+        for (Path dep : List.of(bin, jar)) {
+            TraceClassPath classPath = TraceClassPath.builder().addPath(dep).build();
+            try (SourcePreparation preparation = SourcePreparation.prepare(driverSource, Optional.of(driverFile),
+                    SourcePreparation.Discovery.NEIGHBORS, classPath);
+                    PersistentGuestSession persistent = PersistentGuestSession.create()) {
+                assertThat(preparation.compilation().compiledClassNames())
+                    .as("dependency=%s", dep.getFileName())
+                    .contains("cs1302.app.Driver", "cs1302.util.Helper");
+
+                List<ExecutionSnapshot> dedicated = ((TraceDispatch.Chronological) TraceDispatch.dedicated()
+                    .capture(preparation, allBreakpoints, "")).snapshots();
+                assertThat(dedicated.getLast().stdoutSlice().asUtf8String())
+                    .as("dedicated stdout for %s", dep.getFileName())
+                    .isEqualTo("from-src" + System.lineSeparator());
+                assertThat(frameFiles(dedicated))
+                    .as("dedicated frame files for %s", dep.getFileName())
+                    .contains("cs1302/app/Driver.java", "cs1302/util/Helper.java");
+
+                List<ExecutionSnapshot> reusable = ((TraceDispatch.Chronological) TraceDispatch.persistent(persistent)
+                    .capture(preparation, allBreakpoints, "")).snapshots();
+                assertThat(reusable.getLast().stdoutSlice().asUtf8String())
+                    .as("persistent stdout for %s", dep.getFileName())
+                    .isEqualTo("from-src" + System.lineSeparator());
+                assertThat(frameFiles(reusable))
+                    .as("persistent frame files for %s", dep.getFileName())
+                    .contains("cs1302/app/Driver.java", "cs1302/util/Helper.java");
+            }
+        }
+    }
+
+    private static Set<String> frameFiles(List<ExecutionSnapshot> snapshots) {
+        return snapshots.stream()
+            .flatMap(snapshot -> snapshot.stack().stream())
+            .flatMap(frame -> frame.sourcePath().stream())
+            .collect(Collectors.toSet());
     }
 
     private Path library(String jarName, int initial) throws Exception {
