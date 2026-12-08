@@ -53,8 +53,8 @@ public class AppTest {
             CommandLine cmd = new CommandLine(app);
 
             ArrayList<String> args = new ArrayList<>();
-            args.addAll(Arrays.asList(options));
             args.add("--input=" + tempFile.getCanonicalPath());
+            args.addAll(Arrays.asList(options));
 
             PrintStream originalOut = System.out;
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -1242,5 +1242,63 @@ public class AppTest {
         // Disabled keeps hash as 0
         assertThat(outputNoEval).contains("\"Main$Fruit.APPLE\"");
         assertThat(outputNoEval).contains("[\"hash\",0]");
+    }
+
+    @Test
+    @DisplayName("should forward program arguments after -- and echo them in ordinary and envelope output")
+    void shouldForwardProgramArgumentsAfterDashDash() {
+        String greet = """
+                public class Greet {
+                    public static void main(String[] args) {
+                        if (args.length != 1) {
+                            throw new IllegalArgumentException("expected 1 argument, got " + args.length);
+                        }
+                        String name = args[0];
+                        System.out.println("Hello, " + name);
+                    }
+                }
+                """;
+        String modernOut = executeCommand(App.Trace::new, greet, "-f=modern", "--", "Ada").orElseThrow();
+        var modernJson = com.google.gson.JsonParser.parseString(modernOut).getAsJsonObject();
+        assertThat(modernJson.getAsJsonArray("args")).hasSize(1);
+        assertThat(modernJson.getAsJsonArray("args").get(0).getAsString()).isEqualTo("Ada");
+        assertThat(modernJson.getAsJsonArray("steps").get(0).getAsJsonObject().get("stdout").getAsString())
+                .isEqualTo("Hello, Ada" + System.lineSeparator());
+
+        String pytutorOut = executeCommand(App.Trace::new, greet, "-f=pytutor", "--remove-main-args", "--", "Ada")
+                .orElseThrow();
+        var pytutorJson = com.google.gson.JsonParser.parseString(pytutorOut).getAsJsonObject();
+        assertThat(pytutorJson.getAsJsonArray("args").get(0).getAsString()).isEqualTo("Ada");
+        var mainFrame = pytutorJson.getAsJsonArray("trace").get(0).getAsJsonObject()
+                .getAsJsonArray("stack_to_render").get(0).getAsJsonObject();
+        assertThat(mainFrame.getAsJsonObject("encoded_locals").has("args")).isFalse();
+        assertThat(pytutorJson.getAsJsonArray("trace").get(0).getAsJsonObject().get("stdout").getAsString())
+                .isEqualTo("Hello, Ada" + System.lineSeparator());
+
+        String multiArgs = """
+                public class Echo {
+                    public static void main(String[] args) {
+                        System.out.print(String.join("|", args));
+                    }
+                }
+                """;
+        String envelopeOut = executeCommand(App.Trace::new, multiArgs, "-f=modern", "--result-envelope",
+                "--", "-v", "two words", "").orElseThrow();
+        var envelopeJson = com.google.gson.JsonParser.parseString(envelopeOut).getAsJsonObject();
+        assertThat(envelopeJson.get("status").getAsString()).isEqualTo("completed");
+        assertThat(envelopeJson.get("stdout").getAsString()).isEqualTo("-v|two words|");
+        assertThat(envelopeJson.getAsJsonArray("args")).extracting(com.google.gson.JsonElement::getAsString)
+                .containsExactly("-v", "two words", "");
+        assertThat(envelopeJson.getAsJsonObject("trace").getAsJsonArray("args"))
+                .isEqualTo(envelopeJson.getAsJsonArray("args"));
+
+        // Envelope on compile error has trace: null but still echoes args
+        String compileErrOut = executeCommand(App.Trace::new, "public class Broken { !!! }", "-f=modern",
+                "--result-envelope", "--", "Ada").orElseThrow();
+        var compileErrJson = com.google.gson.JsonParser.parseString(compileErrOut).getAsJsonObject();
+        assertThat(compileErrJson.get("stopReason").getAsString()).isEqualTo("compile_error");
+        assertThat(compileErrJson.get("trace").isJsonNull()).isTrue();
+        assertThat(compileErrJson.getAsJsonArray("args")).extracting(com.google.gson.JsonElement::getAsString)
+                .containsExactly("Ada");
     }
 }

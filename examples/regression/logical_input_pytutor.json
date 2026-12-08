@@ -1,4 +1,5 @@
 {
+  "args": [],
   "code": "public class LogicalInput {\n    public static void main(String[] args) {\n        String unrelated = new java.util.Scanner(\"same\").nextLine();\n        String first = new java.util.Scanner(System.in).nextLine();\n        System.out.println(first);\n    }\n}\n",
   "entryFile": "LogicalInput.java",
   "sources": {

@@ -35,15 +35,15 @@ class TraceRenderingTest {
     void ordinaryRootsAndWhitespaceRemainModeSpecific(TraceFormat format) {
         TraceJob job = job(format, false);
         for (boolean pretty : List.of(false, true)) {
-            String finalJson = TraceRendering.ordinary(SOURCE, "", job,
+            String finalJson = TraceRendering.ordinary(SOURCE, "", List.of(), job,
                 new TraceDispatch.FinalState(SNAPSHOT), pretty);
-            JsonObject chronological = parse(TraceRendering.ordinary(SOURCE, "", job,
+            JsonObject chronological = parse(TraceRendering.ordinary(SOURCE, "", List.of(), job,
                 new TraceDispatch.Chronological(List.of(SNAPSHOT)), pretty));
             assertThat(parse(finalJson)).isEqualTo(chronological);
             assertThat(finalJson.contains("\n")).isEqualTo(pretty || format == TraceFormat.MODERN);
             assertThat(finalJson).doesNotContain("\"binary\"", "elementBinary");
             for (boolean accumulate : List.of(false, true)) {
-                JsonObject root = parse(TraceRendering.ordinary(SOURCE, "", job,
+                JsonObject root = parse(TraceRendering.ordinary(SOURCE, "", List.of(), job,
                     new TraceDispatch.Breakpoints(Map.of(1, List.of(SNAPSHOT), 2, List.of(SNAPSHOT, SNAPSHOT),
                         3, List.of()), accumulate), pretty));
                 JsonObject selected = format == TraceFormat.MODERN ? root.getAsJsonObject("breakpoints") : root;
@@ -60,7 +60,7 @@ class TraceRenderingTest {
     void envelopesAndBatchRetainNullsAndMetadataPolicy(TraceFormat format) {
         for (boolean enabled : List.of(false, true)) {
             TraceJob job = job(format, enabled);
-            Object payload = TraceRendering.sequence(SOURCE, "", job, List.of(SNAPSHOT));
+            Object payload = TraceRendering.sequence(SOURCE, "", List.of(), job, List.of(SNAPSHOT));
             TraceResult result = new TraceResult(1, format.name().toLowerCase(java.util.Locale.ROOT),
                 "completed", null, "serialize", true, payload, TraceLimits.unlimited(), Map.of(), List.of(), "", "");
             for (boolean pretty : List.of(false, true)) {

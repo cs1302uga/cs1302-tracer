@@ -67,8 +67,8 @@ class SourceIdentityContractTest {
     void ordinaryPythonTutorBreakpointsProjectSourcesBeforeConvertingSteps(boolean accumulate) {
         TraceJob job = TraceJob.resolve(TraceJob.Profile.CLI, TraceFormat.PYTUTOR, TypeStyle.FQN,
                 null, null, List.of("1"), false, accumulate, false, false, false, false, true, false);
-        assertThatThrownBy(() -> TraceRendering.ordinary(CompilationHelper.parseSources(AMBIGUOUS).submitted(), "", job,
-                new TraceDispatch.Breakpoints(Map.of(1, List.of(INVALID)), accumulate), false))
+        assertThatThrownBy(() -> TraceRendering.ordinary(CompilationHelper.parseSources(AMBIGUOUS).submitted(), "",
+                List.of(), job, new TraceDispatch.Breakpoints(Map.of(1, List.of(INVALID)), accumulate), false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Duplicate debug source path: Common.java");
     }

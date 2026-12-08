@@ -21,14 +21,17 @@ class SourceMetadataTest {
         String code = "public class Main {}";
         SourceMetadata metadata = SourceMetadata.from(code);
         ExecutionSnapshot snapshot = new ExecutionSnapshot(List.of(), List.of(), Map.of(), new byte[0], new byte[0]);
-        var first = pytutor.createTrace(code, "input", snapshot, metadata);
-        var second = pytutor.createTrace(code, null, snapshot, metadata);
+        var first = pytutor.createTrace(code, "input", List.of(), snapshot, metadata);
+        var second = pytutor.createTrace(code, null, List.of(), snapshot, metadata);
         assertThat(first.sources()).isSameAs(metadata.sources());
         assertThat(second.sources()).isSameAs(first.sources());
         assertThat(first.entryFile()).isEqualTo(metadata.entryFile());
         assertThat(second.entryFile()).isEqualTo(first.entryFile());
         assertThat(first).isEqualTo(pytutor.createTrace(code, "input", snapshot));
         assertThat(second).isEqualTo(pytutor.createTrace(code, "", snapshot));
+        assertThat(pytutor.createTrace(code, "input", null, snapshot, metadata).args()).isEmpty();
+        assertThat(new cs1302.tracer.internal.model.modern.Trace(code, "modern", "", null, List.of(), null,
+                metadata).args()).isEmpty();
     }
 
     @Test

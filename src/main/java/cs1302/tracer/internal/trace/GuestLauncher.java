@@ -48,7 +48,7 @@ final class GuestLauncher {
      */
     static VirtualMachine launch(String mainClass, Path classPath, boolean preview)
             throws IOException, IllegalConnectorArgumentsException, VMStartException {
-        return launch(mainClass, classPath, preview, null);
+        return launch(mainClass, classPath, preview, null, List.of());
     } // launch
 
     /**
@@ -65,13 +65,32 @@ final class GuestLauncher {
      */
     static VirtualMachine launch(String mainClass, Path output, List<Path> dependencies, boolean preview)
             throws IOException, IllegalConnectorArgumentsException, VMStartException {
+        return launch(mainClass, output, dependencies, preview, List.of());
+    } // launch
+
+    /**
+     * Launches a dedicated guest using its native main invocation, prepared dependency order, and program arguments.
+     *
+     * @param mainClass Guest entry point.
+     * @param output Compiled job output.
+     * @param dependencies Resolved dependencies; manifests must not be expanded again.
+     * @param preview Whether preview bytecode is enabled.
+     * @param programArgs Ordered arguments forwarded to {@code main}.
+     * @return Suspended guest VM.
+     * @throws IOException On descriptor or process creation failure.
+     * @throws IllegalConnectorArgumentsException On invalid JDI arguments.
+     * @throws VMStartException On guest startup failure.
+     */
+    static VirtualMachine launch(String mainClass, Path output, List<Path> dependencies, boolean preview,
+            List<String> programArgs) throws IOException, IllegalConnectorArgumentsException, VMStartException {
+        List<String> safeArgs = programArgs == null ? List.of() : programArgs;
         if (dependencies.isEmpty()) {
-            return launch(mainClass, output, preview);
+            return launch(mainClass, output, preview, null, safeArgs);
         } // if
         Path descriptor = GuestClassPath.write(output, dependencies);
         Path implementation = loaderLocation(GuestSystemClassLoader.class.getProtectionDomain().getCodeSource()
             .getLocation());
-        return launch(mainClass, implementation, preview, descriptor);
+        return launch(mainClass, implementation, preview, descriptor, safeArgs);
     } // launch
 
     /**
@@ -95,25 +114,31 @@ final class GuestLauncher {
      * @param classPath Initial JVM class path.
      * @param preview Whether preview bytecode is enabled.
      * @param descriptor Prepared-path descriptor, or null for the existing JVM loader.
+     * @param programArgs Ordered arguments forwarded to {@code main}.
      * @return Suspended guest VM.
      * @throws IOException On process creation failure.
      * @throws IllegalConnectorArgumentsException On invalid JDI arguments.
      * @throws VMStartException On guest startup failure.
      */
-    private static VirtualMachine launch(String mainClass, Path classPath, boolean preview, Path descriptor)
-            throws IOException, IllegalConnectorArgumentsException, VMStartException {
+    private static VirtualMachine launch(String mainClass, Path classPath, boolean preview, Path descriptor,
+            List<String> programArgs) throws IOException, IllegalConnectorArgumentsException, VMStartException {
         LaunchingConnector connector = Bootstrap.virtualMachineManager().defaultConnector();
         Map<String, Connector.Argument> arguments = connector.defaultArguments();
         String path = classPath.toAbsolutePath().toString();
         // JDI removes its quote delimiters before passing the argument to the JVM.
         // Private-use characters cannot collide with JDI's generated ASCII options.
         char quote = '\uE000';
-        String literals = path + mainClass + System.getProperty("java.home") + descriptor;
-        while (literals.indexOf(quote) >= 0) {
+        StringBuilder literals = new StringBuilder(path).append(mainClass)
+                .append(System.getProperty("java.home")).append(descriptor);
+        for (String arg : programArgs) {
+            literals.append(arg);
+        } // for
+        while (literals.indexOf(String.valueOf(quote)) >= 0) {
             quote++;
         } // while
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
         arguments.get("quote").setValue(String.valueOf(quote));
-        arguments.get("main").setValue(mainClass);
+        arguments.get("main").setValue(formatMainArgument(mainClass, programArgs, quote, windows));
         String options = "-Djava.awt.headless=true -classpath " + quote + path + quote;
         if (descriptor != null) {
             options += " -Xshare:off -Djava.system.class.loader=" + GuestSystemClassLoader.class.getName()
@@ -132,6 +157,62 @@ final class GuestLauncher {
             throw startFailure(failure, START_DIAGNOSTIC_WAIT);
         } // try
     } // launch
+
+    /**
+     * Formats the JDI {@code main} connector argument from the entry class and ordered program arguments.
+     *
+     * <p>Each argument is wrapped in the private-use {@code quote} character so JDI's command tokenizer passes it
+     * as one array element without splitting on whitespace or dropping empty strings. On Windows, OpenJDK's
+     * {@code ProcessImpl} passes elements that begin and end with {@code "} verbatim to {@code CreateProcessW}, so
+     * quoting each argument under Windows {@code CommandLineToArgvW} rules preserves spaces, empty strings, embedded
+     * double quotes, trailing backslashes, and wildcard characters through Windows process creation.</p>
+     *
+     * @param mainClass Guest entry point.
+     * @param programArgs Ordered arguments forwarded to {@code main}.
+     * @param quote Quote character not present in any literal.
+     * @param windows Whether the host JVM uses Windows process creation.
+     * @return Formatted JDI {@code main} value.
+     */
+    static String formatMainArgument(String mainClass, List<String> programArgs, char quote, boolean windows) {
+        StringBuilder mainCommand = new StringBuilder(mainClass);
+        for (String arg : programArgs) {
+            String encoded = windows ? windowsQuote(arg) : arg;
+            mainCommand.append(' ').append(quote).append(encoded).append(quote);
+        } // for
+        return mainCommand.toString();
+    } // formatMainArgument
+
+    /**
+     * Encodes one argument as a double-quoted Windows command-line token following {@code CommandLineToArgvW} rules.
+     *
+     * @param arg Raw argument value.
+     * @return Double-quoted token safe to pass verbatim to Windows process creation.
+     */
+    static String windowsQuote(String arg) {
+        StringBuilder quoted = new StringBuilder(arg.length() + 2).append('"');
+        int backslashes = 0;
+        for (int i = 0; i < arg.length(); i++) {
+            char ch = arg.charAt(i);
+            if (ch == '\\') {
+                backslashes++;
+                continue;
+            } // if
+            if (ch == '"') {
+                quoted.append("\\".repeat(backslashes * 2 + 1)).append('"');
+                backslashes = 0;
+                continue;
+            } // if
+            if (backslashes > 0) {
+                quoted.append("\\".repeat(backslashes));
+                backslashes = 0;
+            } // if
+            quoted.append(ch);
+        } // for
+        if (backslashes > 0) {
+            quoted.append("\\".repeat(backslashes * 2));
+        } // if
+        return quoted.append('"').toString();
+    } // windowsQuote
 
     /**
      * Adds the failed guest's exit status and bounded output prefixes to a JDI startup failure.

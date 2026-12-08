@@ -1,4 +1,5 @@
 {
+  "args": [],
   "code": "import java.util.function.IntUnaryOperator;\n\npublic class StaticLambdaIdentity {\n    static IntUnaryOperator K = x -> x * 5, H = x -> x - 1;\n    static IntUnaryOperator T = x -> x + 10;\n    static { T = K; }\n    static IntUnaryOperator F = x -> x + 1;\n\n    public static void main(String[] args) {\n        IntUnaryOperator original = F;\n        F = new Twice();\n        F = H;\n        F = null;\n        H = K;\n        F = original;\n        System.out.println(F.applyAsInt(1) + \" \" + H.applyAsInt(1) + \" \" + T.applyAsInt(1));\n    }\n}\n\nclass Twice implements IntUnaryOperator {\n    public int applyAsInt(int x) {\n        return 2 * x;\n    }\n}\n",
   "entryFile": "StaticLambdaIdentity.java",
   "sources": {

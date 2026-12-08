@@ -1,6 +1,7 @@
 {
   "25": [
     {
+      "args": [],
       "code": "import java.net.URL;\nimport java.net.URLClassLoader;\n\npublic class LoaderScope {\n    public static void main(String[] args) throws Exception {\n        if (args.length > 0) {\n            return;\n        }\n        Counter.value = 7;\n        Class.forName(\"Counter\", true, foreign());\n        Class.forName(\"LoaderScope\", true, foreign()).getMethod(\"main\", String[].class)\n                .invoke(null, (Object) new String[] {\"again\"});\n        System.out.println(Counter.value);\n    }\n\n    static URLClassLoader foreign() {\n        return new URLClassLoader(new URL[] {LoaderScope.class.getProtectionDomain().getCodeSource().getLocation()},\n                ClassLoader.getPlatformClassLoader());\n    }\n}\n\nclass Counter {\n    static int value = 1;\n    static {\n        System.out.println(\"init \" + value);\n    }\n}\n",
       "entryFile": "LoaderScope.java",
       "sources": {

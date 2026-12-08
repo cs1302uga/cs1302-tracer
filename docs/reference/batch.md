@@ -41,6 +41,7 @@ stream processing does not mean every job completed successfully.
 | `source` | Required, nonblank Java source text, optionally a [delimited source bundle](source-format.md). |
 | `format` | Case-insensitive `pytutor` (default) or `modern`; omitted, null, or blank selects the default. |
 | `stdin` | Guest standard input string; omitted or null means empty input. |
+| `args` | Optional JSON array of strings forwarded to `main`; omitted or null means no arguments. A `null` element fails validation (`validation_error`, retaining `id`); a non-string element (including numbers or booleans) or non-array value fails parsing (`parse_error`). Echoed in both the envelope `args` and trace root `args` arrays. |
 | `breakpoints` | Array of line or file-qualified breakpoint strings, such as `["12", "Helper.java:5"]`; `"-1"` selects main exit. |
 | `allBreakpoints`, `accumulateBreakpoints` | Boolean capture options, false when omitted or null. |
 | `inlineStrings`, `removeMainArgs`, `removeMethodThis` | Boolean presentation options, false when omitted or null. `inlineStrings` affects Python Tutor output only; modern output ignores it. |

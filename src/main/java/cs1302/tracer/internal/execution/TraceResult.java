@@ -18,6 +18,7 @@ import java.util.Map;
  * @param complete Whether execution and capture completed normally.
  * @param trace Payload; null when unavailable, empty steps when capture ran without snapshots.
  * @param limits Effective trace policy.
+ * @param args Ordered program arguments supplied for the job.
  * @param counters Resource accounting and snapshot counters.
  * @param diagnostics Human-readable diagnostics; never an isolation attestation.
  * @param stdout Bounded guest standard output, decoded as UTF-8.
@@ -25,8 +26,38 @@ import java.util.Map;
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
 public record TraceResult(int schemaVersion, String format, String status, String stopReason, String phase,
-        boolean complete, Object trace, TraceLimits limits, Map<String, Long> counters, List<String> diagnostics,
-        String stdout, String stderr) {
+        boolean complete, Object trace, TraceLimits limits, List<String> args, Map<String, Long> counters,
+        List<String> diagnostics, String stdout, String stderr) {
+
+    /**
+     * Normalizes program arguments to an immutable list.
+     */
+    public TraceResult {
+        args = args == null ? List.of() : List.copyOf(args);
+    } // TraceResult
+
+    /**
+     * Constructs a TraceResult without program arguments.
+     *
+     * @param schemaVersion Envelope schema version.
+     * @param format Payload format name.
+     * @param status completed, stopped, or failed.
+     * @param stopReason Machine-readable reason, or null on normal completion.
+     * @param phase Phase at completion or failure.
+     * @param complete Whether execution and capture completed normally.
+     * @param trace Payload; null when unavailable, empty steps when capture ran without snapshots.
+     * @param limits Effective trace policy.
+     * @param counters Resource accounting and snapshot counters.
+     * @param diagnostics Human-readable diagnostics.
+     * @param stdout Bounded guest standard output.
+     * @param stderr Bounded guest standard error.
+     */
+    public TraceResult(int schemaVersion, String format, String status, String stopReason, String phase,
+            boolean complete, Object trace, TraceLimits limits, Map<String, Long> counters, List<String> diagnostics,
+            String stdout, String stderr) {
+        this(schemaVersion, format, status, stopReason, phase, complete, trace, limits, List.of(), counters,
+                diagnostics, stdout, stderr);
+    } // TraceResult
 
     /**
      * Creates a failed TraceResult with default unlimited limits.
@@ -50,8 +81,24 @@ public record TraceResult(int schemaVersion, String format, String status, Strin
      * @return New failed TraceResult instance.
      */
     public static TraceResult failed(String format, String phase, String diagnostic, TraceLimits limits) {
+        return failed(format, phase, diagnostic, limits, List.of());
+    } // failed
+
+    /**
+     * Creates a failed TraceResult with specified effective limits and program arguments.
+     *
+     * @param format Output format.
+     * @param phase Failure phase.
+     * @param diagnostic Human-readable diagnostic.
+     * @param limits Effective trace limits.
+     * @param args Ordered program arguments supplied for the job.
+     * @return New failed TraceResult instance.
+     */
+    public static TraceResult failed(String format, String phase, String diagnostic, TraceLimits limits,
+            List<String> args) {
         return new TraceResult(1, format, "failed", phase + "_error", phase, false, null,
-                limits != null ? limits : TraceLimits.unlimited(), Collections.emptyMap(), List.of(diagnostic), "", "");
+                limits != null ? limits : TraceLimits.unlimited(), args, Collections.emptyMap(), List.of(diagnostic),
+                "", "");
     } // failed
 
     /**
@@ -77,7 +124,8 @@ public record TraceResult(int schemaVersion, String format, String status, Strin
      */
     public static TraceResult stopped(String format, String reason, String diagnostic, TraceLimits limits) {
         return new TraceResult(1, format, "stopped", reason, "trace", false, null,
-                limits != null ? limits : TraceLimits.unlimited(), Collections.emptyMap(), List.of(diagnostic), "", "");
+                limits != null ? limits : TraceLimits.unlimited(), List.of(), Collections.emptyMap(),
+                List.of(diagnostic), "", "");
     } // stopped
 
 } // TraceResult

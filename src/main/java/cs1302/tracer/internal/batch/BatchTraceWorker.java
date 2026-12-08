@@ -15,6 +15,7 @@ import cs1302.tracer.api.TypeStyle;
 import cs1302.tracer.internal.trace.TraceDispatch;
 import cs1302.tracer.internal.trace.PersistentGuestSession;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -136,36 +137,40 @@ public final class BatchTraceWorker implements AutoCloseable {
 
         TraceLimits limits = req.resolveLimits();
         TraceFormat format = TraceFormat.PYTUTOR;
+        List<String> args = List.of();
         try {
             format = req.resolveFormat();
             TypeStyle typeStyle = req.resolveTypeStyle();
+            args = req.resolveArgs();
             TraceJob job = TraceJob.resolve(TraceJob.Profile.NDJSON, format, typeStyle, limits, req.inspection(),
                     req.breakpoints(), Boolean.TRUE.equals(req.allBreakpoints()),
                     Boolean.TRUE.equals(req.accumulateBreakpoints()), Boolean.TRUE.equals(req.multithread()),
                     Boolean.TRUE.equals(req.removeMainArgs()), Boolean.TRUE.equals(req.inlineStrings()),
                     Boolean.TRUE.equals(req.removeMethodThis()), true, Boolean.TRUE.equals(req.includePrimitiveBits()),
                     req.resolveClassPath());
-            return new BatchJobResponse(req.id(), execute(req.source(), req.stdin(), job));
+            return new BatchJobResponse(req.id(), execute(req.source(), req.stdin(), args, job));
         } catch (IllegalArgumentException invalid) {
             return new BatchJobResponse(req.id(), TraceResult.failed(format.toString(), "validation",
-                    invalid.getMessage(), limits));
+                    invalid.getMessage(), limits, args));
         } // try
     } // execute
 
     /**
-     * Executes resolved choices without interpreting a wire request.
+     * Executes resolved choices with program arguments without interpreting a wire request.
      * @param source Submitted source.
      * @param stdin Guest input, or null for empty input.
+     * @param args Ordered program arguments, or null for no arguments.
      * @param job Effective tracing choices.
      * @return Detached execution result model.
      */
-    public synchronized TraceResult execute(String source, String stdin, TraceJob job) {
+    public synchronized TraceResult execute(String source, String stdin, List<String> args, TraceJob job) {
         TraceLimits limits = job.limits();
         TraceFormat format = job.format();
+        List<String> programArgs = args == null ? List.of() : List.copyOf(args);
         try {
             job.validateThreadFormat(false);
         } catch (IllegalArgumentException invalid) {
-            return TraceResult.failed(format.toString(), "validation", invalid.getMessage(), limits);
+            return TraceResult.failed(format.toString(), "validation", invalid.getMessage(), limits, programArgs);
         } // try
         String input = stdin == null ? "" : stdin;
         try {
@@ -173,7 +178,7 @@ public final class BatchTraceWorker implements AutoCloseable {
         } catch (Throwable launchErr) {
             restoreInterruptIfInterrupted(launchErr);
             TraceResult errResult = TraceResult.failed(format.name().toLowerCase(Locale.ROOT), "tracer",
-                    "Failed to launch persistent guest session: " + launchErr.getMessage(), limits);
+                    "Failed to launch persistent guest session: " + launchErr.getMessage(), limits, programArgs);
             return errResult;
         } // try
 
@@ -187,17 +192,20 @@ public final class BatchTraceWorker implements AutoCloseable {
                 Object payload;
                 try (SourcePreparation prepared = prepareSource(source, job, traceSession)) {
                     submitted = prepared.submitted();
-                    payload = performTrace(prepared, input, job, traceSession);
+                    payload = performTrace(prepared, input, programArgs, job, traceSession);
                 } // try
                 if (session != null && !session.isAlive() && traceSession.stopReason() == null) {
                     traceSession.stop("guest_exit");
                 } // if
-                TraceResult result = traceSession.result(format.name().toLowerCase(Locale.ROOT), payload, null);
+                TraceResult result = traceSession.result(format.name().toLowerCase(Locale.ROOT), payload, null,
+                        programArgs);
                 return result;
             } catch (Throwable caught) {
                 restoreInterruptIfInterrupted(caught);
-                Object payload = TraceCompletion.workerRecovery(submitted, input, job, traceSession, caught);
-                TraceResult result = traceSession.result(format.name().toLowerCase(Locale.ROOT), payload, caught);
+                Object payload = TraceCompletion.workerRecovery(submitted, input, programArgs, job, traceSession,
+                        caught);
+                TraceResult result = traceSession.result(format.name().toLowerCase(Locale.ROOT), payload, caught,
+                        programArgs);
                 return result;
             } // try
         } // try
@@ -256,21 +264,22 @@ public final class BatchTraceWorker implements AutoCloseable {
      * Captures and renders while the caller retains preparation ownership and detached recovery identity.
      * @param prepared Owned compilation and source evidence.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective job choices.
      * @param traceSession Active tracing session.
      * @return Serialized payload.
      * @throws Exception On capture or rendering error.
      */
-    private Object performTrace(SourcePreparation prepared, String stdin, TraceJob job, TraceSession traceSession)
-            throws Exception {
+    private Object performTrace(SourcePreparation prepared, String stdin, List<String> args, TraceJob job,
+            TraceSession traceSession) throws Exception {
         traceSession.phase("trace");
         if (session != null) {
             traceSession.attach(session.process(), false);
         } // if
         TraceDispatch dispatcher = job.multithread() ? TraceDispatch.dedicated()
                 : TraceDispatch.persistent(legacyGuest());
-        TraceDispatch.Capture captured = dispatcher.capture(prepared, job.capture().selection(), stdin);
-        return TraceCompletion.workerSuccess(prepared.submitted(), stdin, job, traceSession, captured);
+        TraceDispatch.Capture captured = dispatcher.capture(prepared, job.capture().selection(), stdin, args);
+        return TraceCompletion.workerSuccess(prepared.submitted(), stdin, args, job, traceSession, captured);
     } // performTrace
 
     /**

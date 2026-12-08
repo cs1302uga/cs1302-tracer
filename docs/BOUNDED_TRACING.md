@@ -172,6 +172,8 @@ lifetimes remain [caller-specific](#guest-modes). The result contains:
   available. Modern envelope payloads preserve optional null properties that
   ordinary modern CLI output omits; see the [serialization rules](reference/output.md#null-properties-in-modern-output).
 - `limits`: effective budgets, using the camelCase names from `TraceLimits`.
+- `args`: ordered program arguments supplied for the job (empty array when
+  omitted), present even when `trace` is `null`.
 - `counters`: available accounting, including captured/retained snapshots,
   accounted bytes, dropped unfinished snapshots, elapsed tracing milliseconds,
   retained stream byte counts, and the guest exit code when available.

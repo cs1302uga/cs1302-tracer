@@ -42,12 +42,14 @@ public class GuestHarnessTest {
         GuestHarness.nextClassPath = null;
         GuestHarness.nextMainClass = null;
         GuestHarness.nextStdin = null;
+        GuestHarness.nextArgs = null;
         GuestHarness.shouldTerminate = false;
         GuestHarness.cleanState();
         DummyTarget.MARKER.delete();
         InstanceNoArgsTarget.MARKER.delete();
         InstanceArgsTarget.MARKER.delete();
         StaticNoArgsTarget.MARKER.delete();
+        ArgsRecordingTarget.RECORDED.delete();
     } // resetHarnessState
 
     @Test
@@ -117,15 +119,71 @@ public class GuestHarnessTest {
 
     @Test
     void testCleanStateAndRunJobWithMissingParams() {
+        GuestHarness.nextArgs = "3:Ada";
         GuestHarness.cleanState();
         assertThat(GuestHarness.nextClassPath).isNull();
         assertThat(GuestHarness.nextMainClass).isNull();
         assertThat(GuestHarness.nextStdin).isNull();
+        assertThat(GuestHarness.nextArgs).isNull();
 
         // Calling runJob when nextClassPath is null handles gracefully
         GuestHarness.runJob();
         assertThat(GuestHarness.nextClassPath).isNull();
     } // testCleanStateAndRunJobWithMissingParams
+
+    @Test
+    void encodeAndDecodeArgsRoundTripAndRejectMalformedInput() {
+        assertThat(GuestHarness.encodeArgs(null)).isEmpty();
+        assertThat(GuestHarness.encodeArgs(java.util.List.of())).isEmpty();
+        assertThat(GuestHarness.decodeArgs(null)).isEmpty();
+        assertThat(GuestHarness.decodeArgs("")).isEmpty();
+
+        java.util.List<String> expected = java.util.List.of(
+                "two words", "", "plain", "tab\there", "say \"hi\"", "-v", "back\\slash", "12:34");
+        String encoded = GuestHarness.encodeArgs(expected);
+        assertThat(GuestHarness.decodeArgs(encoded)).containsExactlyElementsOf(expected);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> GuestHarness.encodeArgs(java.util.Arrays.asList("ok", null)))
+                .isInstanceOf(NullPointerException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> GuestHarness.decodeArgs("missing-colon"))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> GuestHarness.decodeArgs("-1:a"))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> GuestHarness.decodeArgs("5:ab"))
+                .isInstanceOf(IllegalArgumentException.class);
+    } // encodeAndDecodeArgsRoundTripAndRejectMalformedInput
+
+    @Test
+    void runJobForwardsArgsAndClearsBetweenJobsAndDropsForNoArgMain() throws Exception {
+        File targetDir = new File("target/test-classes");
+        java.util.List<String> expected = java.util.List.of(
+                "two words", "", "plain", "tab\there", "say \"hi\"", "-v", "back\\slash");
+        GuestHarness.nextClassPath = targetDir.getAbsolutePath();
+        GuestHarness.nextMainClass = ArgsRecordingTarget.class.getName();
+        GuestHarness.nextArgs = GuestHarness.encodeArgs(expected);
+        GuestHarness.runJob();
+        assertThat(GuestHarness.nextArgs).isNull();
+        assertThat(java.nio.file.Files.readString(ArgsRecordingTarget.RECORDED.toPath(), StandardCharsets.UTF_8))
+                .isEqualTo(GuestHarness.encodeArgs(expected));
+
+        // Second job without args must observe an empty array
+        ArgsRecordingTarget.RECORDED.delete();
+        GuestHarness.nextClassPath = targetDir.getAbsolutePath();
+        GuestHarness.nextMainClass = ArgsRecordingTarget.class.getName();
+        GuestHarness.nextArgs = "";
+        GuestHarness.runJob();
+        assertThat(java.nio.file.Files.readString(ArgsRecordingTarget.RECORDED.toPath(), StandardCharsets.UTF_8))
+                .isEmpty();
+
+        // Zero-parameter main ignores supplied args
+        GuestHarness.nextClassPath = targetDir.getAbsolutePath();
+        GuestHarness.nextMainClass = StaticNoArgsTarget.class.getName();
+        GuestHarness.nextArgs = GuestHarness.encodeArgs(java.util.List.of("ignored"));
+        StaticNoArgsTarget.MARKER.delete();
+        GuestHarness.runJob();
+        assertThat(StaticNoArgsTarget.MARKER.exists()).isTrue();
+    } // runJobForwardsArgsAndClearsBetweenJobsAndDropsForNoArgMain
 
     @Test
     void testRunJobExecution() throws Exception {
@@ -664,6 +722,18 @@ public class GuestHarnessTest {
         }
 
         public static void main(String[] args) {}
+    }
+
+    public static class ArgsRecordingTarget {
+        public static final File RECORDED = new File("target/args-recorded.txt");
+
+        public static void main(String[] args) throws Exception {
+            StringBuilder out = new StringBuilder();
+            for (String arg : args) {
+                out.append(arg.length()).append(':').append(arg);
+            }
+            java.nio.file.Files.writeString(RECORDED.toPath(), out.toString(), StandardCharsets.UTF_8);
+        }
     }
 
 } // GuestHarnessTest

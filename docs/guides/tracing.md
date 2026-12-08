@@ -50,10 +50,16 @@ inside `cs1302.demo.Outer`, runs as `cs1302.demo.Outer$Inner`. A candidate in a
 local or anonymous class, including an enum constant's body, fails compilation
 with a diagnostic saying that `main` must be declared in a top-level or member type.
 
-The traced `String[] args` is empty. There is no tracer option for passing program
-arguments, and arguments after `--` are not forwarded to the guest. Adapt an
-argument-driven example to read [guest standard input](#supply-program-input), or
-supply its demonstration values in the source.
+To pass command-line arguments to `main(String[] args)`, place them after `--`
+on `trace`, for example `java -jar code-tracer.jar trace -i Greet.java -- Ada`
+or `... -- -v "two words" ""`. Arguments starting with `-` must follow `--` so
+the tracer does not parse them as its own options. The traced program receives
+the exact ordered strings, and both JSON formats echo them in the root `args`
+array (envelopes also echo `args` at the envelope root). `--remove-main-args`
+hides only the `args` local variable in the `main` stack frame; it does not
+clear the passed arguments or the root `args` echo. When `main` declares no
+parameters (`void main()`), supplied arguments are ignored at invocation just
+as `java` ignores them.
 
 ## Choose snapshots
 

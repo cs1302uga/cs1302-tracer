@@ -32,8 +32,10 @@ Usage: code-tracer trace [-ahpsvV] [--accumulate-breakpoints] [--copy-class-path
                          [--max-trace-bytes=<traceBytes>] [--stdin=<stdin>]
                          [--stdin-file=<stdinFile>] [--timeout-ms=<timeoutMillis>]
                          [--type-style=<typeStyle>] [-b=<spec>[,<spec>...]]... [-cp=<paths>]...
-                         [--source-path=<dirs>]...
+                         [--source-path=<dirs>]... [<arg>...]
 Generate an execution trace for a Java program.
+      [<arg>...]             Program arguments forwarded to the traced main method (place after
+                               '--' when an argument starts with '-').
   -a, --all-breakpoints      Include all encountered breakpoint instances in chronological order.
       --accumulate-breakpoints
                              Output an array of snapshots containing each reached breakpoint.
@@ -190,6 +192,7 @@ both the retained snapshots and the JSON root shape.
 | --- | --- | --- |
 | Source | Read source text from the tracer's standard input until end-of-input. | `--input Main.java` (alias `-i`); see [source discovery](#source-input-and-discovery) and [program requirements](../guides/tracing.md#program-requirements). |
 | Guest input | Empty input. | `--stdin TEXT` or `--stdin-file FILE`; choose one. A file must be UTF-8; see [guest input files](#guest-input-files). |
+| Program arguments | Empty `String[] args`. | Positional `<arg>...` after `--`, e.g., `trace -i Main.java -- -v "two words" ""`. Place arguments after `--` whenever any argument starts with `-`. Echoed in root `args` (and envelope `args`). |
 | Capture | Final main-exit state when main returns normally; [termination limitations](#capture-when-main-does-not-return) apply. | `--all-breakpoints` (`-a`) for chronological capture, or `--breakpoints` (`-b`) for selected locations. `--multithread` also implies chronological capture. |
 | Repeated selected hits | Retain the latest hit at each location. | `--accumulate-breakpoints` to retain hits grouped by location. |
 | JSON format | `pytutor`. | `--format modern` (`-f modern`). |

@@ -31,9 +31,10 @@ states as its class contract:
 - `Tracer.discoverBreakpoints` compiles and inspects submitted classes without
   launching a guest.
 
-These contracts apply to the `4.3.x` release line. Features marked 4.1.0 include
+These contracts apply to the `4.x` release line. Features marked 4.1.0 include
 `SourceBundle`, `TraceClassPath`, the builders, and the primitive binary metadata
-overload.
+overload. Features marked 4.5.0 add `Tracer.trace` overloads accepting ordered
+program arguments (`List<String> args`).
 
 Public signatures use project-owned types and ordinary Java types. API Guardian's
 `@API` annotation is the sole third-party metadata exception. Callers do
@@ -148,6 +149,22 @@ existing record patterns, reflective consumers, and compiled callers remain vali
 The additional option affects rendering only, not capture or inspection policy.
 See [encoding definitions and references](output.md#encoding-definitions-and-references)
 for the binary formats' normative specifications and informative explanations.
+
+Since 4.5.0, pass ordered program arguments to `main(String[] args)` using the
+`Tracer.trace` overloads that accept `List<String> args`:
+
+```java
+TraceOutcome outcome = Tracer.trace(request, List.of("Ada"));
+TraceOutcome withDeps = Tracer.trace(request, dependencies, List.of("oracle"));
+TraceOutcome withBits = Tracer.trace(request, dependencies, true, List.of("oracle"));
+```
+
+`args` and every element must be non-null (`NullPointerException` otherwise);
+use `List.of()` for no arguments. As with `includePrimitiveBits` and
+`TraceClassPath`, `TraceRequest`'s 4.x record components and constructors stay
+unchanged. Supplied arguments are forwarded to both reusable single-stack guests
+and dedicated multithread guests (and ignored when `main` takes no parameters),
+and echoed in the `args` array of both `outcome.json()` and `outcome.traceJson()`.
 
 Source input is submitted text, including the existing delimited multi-file
 syntax. Use [`SourceBundle`](#bundle-source-files) to assemble text or capture files

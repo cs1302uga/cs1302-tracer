@@ -15,14 +15,23 @@ import java.util.Map;
  * @param entryFile The selected entry point source path.
  * @param format The trace format identifier ("modern").
  * @param stdin The standard input provided to the program.
+ * @param args The ordered program arguments provided to the program.
  * @param steps The sequential list of trace steps.
  * @param breakpoints Optional mapping of breakpoint line numbers to steps when tracing specific breakpoints.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
 public record Trace(@SerializedName("code") String code, @SerializedName("format") String format,
-        @SerializedName("stdin") String stdin, @SerializedName("steps") List<Step> steps,
+        @SerializedName("stdin") String stdin, @SerializedName("args") List<String> args,
+        @SerializedName("steps") List<Step> steps,
         @SerializedName("breakpoints") Map<Integer, Object> breakpoints,
         @SerializedName("sources") Map<String, String> sources, @SerializedName("entryFile") String entryFile) {
+
+    /**
+     * Normalizes program arguments to an immutable list.
+     */
+    public Trace {
+        args = args == null ? List.of() : List.copyOf(args);
+    } // Trace
 
     /**
      * Constructs a trace and derives its source metadata from the original input.
@@ -34,22 +43,23 @@ public record Trace(@SerializedName("code") String code, @SerializedName("format
      * @param breakpoints Breakpoint output, or null for sequential output.
      */
     public Trace(String code, String format, String stdin, List<Step> steps, Map<Integer, Object> breakpoints) {
-        this(code, format, stdin, steps, breakpoints, SourceMetadata.from(code));
+        this(code, format, stdin, List.of(), steps, breakpoints, SourceMetadata.from(code));
     } // Trace
 
     /**
-     * Constructs a trace using source metadata parsed once.
+     * Constructs a trace with program arguments using source metadata parsed once.
      *
      * @param code Original source input.
      * @param format Format identifier.
      * @param stdin Standard input.
+     * @param args Ordered program arguments.
      * @param steps Sequential steps.
      * @param breakpoints Breakpoint output.
      * @param metadata Parsed source metadata.
      */
-    public Trace(String code, String format, String stdin, List<Step> steps, Map<Integer, Object> breakpoints,
-            SourceMetadata metadata) {
-        this(code, format, stdin, steps, breakpoints, metadata.sources(), metadata.entryFile());
+    public Trace(String code, String format, String stdin, List<String> args, List<Step> steps,
+            Map<Integer, Object> breakpoints, SourceMetadata metadata) {
+        this(code, format, stdin, args, steps, breakpoints, metadata.sources(), metadata.entryFile());
     } // Trace
 
     /**

@@ -513,6 +513,19 @@ public final class TraceSession implements AutoCloseable {
      * @return Versioned result.
      */
     public TraceResult result(String format, Object payload, Throwable failure) {
+        return result(format, payload, failure, List.of());
+    } // result
+
+    /**
+     * Builds a result after tracing or a recoverable failure, echoing the job's program arguments.
+     *
+     * @param format Payload format name.
+     * @param payload Trace or null when unavailable.
+     * @param failure Optional caught failure.
+     * @param args Ordered program arguments supplied for the job.
+     * @return Versioned result.
+     */
+    public TraceResult result(String format, Object payload, Throwable failure, List<String> args) {
         finished = true;
         droppedSnapshot = extracting;
         String stopped = reason.get();
@@ -566,7 +579,7 @@ public final class TraceSession implements AutoCloseable {
                 : stopped.endsWith("error") || stopped.equals("guest_exception") || stopped.equals("guest_exit")
                         ? "failed"
                         : "stopped";
-        return new TraceResult(1, format, status, stopped, phase, stopped == null, payload, limits, counts,
+        return new TraceResult(1, format, status, stopped, phase, stopped == null, payload, limits, args, counts,
                 List.copyOf(diagnostics), output(1), output(0));
     } // result
 

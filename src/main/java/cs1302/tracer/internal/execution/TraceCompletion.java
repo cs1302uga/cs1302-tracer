@@ -33,15 +33,16 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param supplied Returned snapshots, or null to recover available raw retained history.
      * @param failure Caught execution failure, or null.
      * @return Coherent payload and failure for result classification.
      */
-    public static Envelope envelope(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            List<ExecutionSnapshot> supplied, Throwable failure) {
-        return envelope(source, stdin, job, session, supplied, failure, TraceRendering::sequence);
+    public static Envelope envelope(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, List<ExecutionSnapshot> supplied, Throwable failure) {
+        return envelope(source, stdin, args, job, session, supplied, failure, TraceRendering::sequence);
     } // envelope
 
     /**
@@ -50,14 +51,15 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param captured Completed capture.
      * @return Rendered sequence payload.
      */
-    public static Object workerSuccess(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            TraceDispatch.Capture captured) {
-        return workerSuccess(source, stdin, job, session, captured, TraceRendering::sequence);
+    public static Object workerSuccess(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, TraceDispatch.Capture captured) {
+        return workerSuccess(source, stdin, args, job, session, captured, TraceRendering::sequence);
     } // workerSuccess
 
     /**
@@ -66,14 +68,15 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param failure Original failure, retained for result classification.
      * @return Partial sequence payload, or null when unavailable or rendering failed.
      */
-    public static Object workerRecovery(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            Throwable failure) {
-        return workerRecovery(source, stdin, job, session, failure, TraceRendering::sequence);
+    public static Object workerRecovery(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, Throwable failure) {
+        return workerRecovery(source, stdin, args, job, session, failure, TraceRendering::sequence);
     } // workerRecovery
 
     /**
@@ -81,6 +84,7 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param supplied Returned snapshots, or null for available raw history.
@@ -88,14 +92,15 @@ public final class TraceCompletion {
      * @param renderer Sequence renderer.
      * @return Coherent payload and failure.
      */
-    static Envelope envelope(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            List<ExecutionSnapshot> supplied, Throwable failure, SequenceRenderer renderer) {
+    static Envelope envelope(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, List<ExecutionSnapshot> supplied, Throwable failure, SequenceRenderer renderer) {
         List<ExecutionSnapshot> snapshots = supplied;
         if (snapshots == null && session.traceAvailable()) {
             snapshots = session.snapshots();
         } // if
         try {
-            return new Envelope(snapshots == null ? null : renderer.render(source, stdin, job, snapshots), failure);
+            return new Envelope(snapshots == null ? null : renderer.render(source, stdin, args, job, snapshots),
+                    failure);
         } catch (RuntimeException serializationFailure) {
             session.phase("serialize");
             return new Envelope(null, serializationFailure);
@@ -107,14 +112,15 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param captured Completed capture.
      * @param renderer Sequence renderer.
      * @return Rendered sequence payload.
      */
-    static Object workerSuccess(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            TraceDispatch.Capture captured, SequenceRenderer renderer) {
+    static Object workerSuccess(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, TraceDispatch.Capture captured, SequenceRenderer renderer) {
         if (job.capture().chronological()) {
             List<ExecutionSnapshot> snapshots = ((TraceDispatch.Chronological) captured).snapshots();
             if (job.multithread()) {
@@ -122,10 +128,10 @@ public final class TraceCompletion {
                 snapshots = session.snapshots();
             } // if
             session.phase("serialize");
-            return renderer.render(source, stdin, job, snapshots);
+            return renderer.render(source, stdin, args, job, snapshots);
         } // if
         session.phase("serialize");
-        return renderer.render(source, stdin, job, retainedSnapshots(job, session));
+        return renderer.render(source, stdin, args, job, retainedSnapshots(job, session));
     } // workerSuccess
 
     /**
@@ -133,19 +139,20 @@ public final class TraceCompletion {
      *
      * @param source Submitted source.
      * @param stdin Guest input.
+     * @param args Ordered program arguments.
      * @param job Effective tracing choices.
      * @param session Active job session.
      * @param failure Original failure.
      * @param renderer Sequence renderer.
      * @return Partial sequence payload, or null.
      */
-    static Object workerRecovery(SubmittedSources source, String stdin, TraceJob job, TraceSession session,
-            Throwable failure, SequenceRenderer renderer) {
+    static Object workerRecovery(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+            TraceSession session, Throwable failure, SequenceRenderer renderer) {
         if (!session.traceAvailable() || session.snapshots().isEmpty()) {
             return null;
         } // if
         try {
-            return renderer.render(source, stdin, job, retainedSnapshots(job, session));
+            return renderer.render(source, stdin, args, job, retainedSnapshots(job, session));
         } catch (RuntimeException serializationFailure) {
             failure.addSuppressed(serializationFailure);
             return null;
@@ -172,11 +179,13 @@ public final class TraceCompletion {
          *
          * @param source Submitted source.
          * @param stdin Guest input.
+         * @param args Ordered program arguments.
          * @param job Effective tracing choices.
          * @param snapshots Completed states.
          * @return Sequence payload.
          */
-        Object render(SubmittedSources source, String stdin, TraceJob job, List<ExecutionSnapshot> snapshots);
+        Object render(SubmittedSources source, String stdin, List<String> args, TraceJob job,
+                List<ExecutionSnapshot> snapshots);
 
     } // SequenceRenderer
 

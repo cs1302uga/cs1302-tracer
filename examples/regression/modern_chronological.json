@@ -1,4 +1,5 @@
 {
+  "args": [],
   "code": "public class Driver {\n\n    public static void main(String[] args) {\n        int sum = 0;\n        for (int i = 1; i <= 3; i++) {\n            sum += i;\n        } // for\n        System.out.println(\"sum = \" + sum);\n    } // main\n\n} // Driver\n",
   "entryFile": "Driver.java",
   "format": "modern",
