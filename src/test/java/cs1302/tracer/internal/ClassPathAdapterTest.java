@@ -58,6 +58,19 @@ class ClassPathAdapterTest {
         assertThat(threaded.complete()).as(threaded.diagnostics().toString()).isTrue();
         assertThat(threaded.stdout()).isEqualTo("11");
         assertThat(TraceRequest.class.getRecordComponents()).hasSize(13);
+        assertThat(TraceOutcome.class.getRecordComponents()).hasSize(11);
+        Path missingJar = root.resolve("missing.jar");
+        TraceOutcome missingOutcome = Tracer.trace(TraceRequest.builder(SOURCE).format(TraceFormat.MODERN).build(),
+                TraceClassPath.builder().addPath(missingJar).build());
+        assertThat(missingOutcome.status()).isEqualTo("failed");
+        assertThat(missingOutcome.stopReason()).isEqualTo("class_path_error");
+        assertThat(missingOutcome.phase()).isEqualTo("compile");
+        assertThat(missingOutcome.complete()).isFalse();
+        JsonObject missingEnvelope = JsonParser.parseString(missingOutcome.json()).getAsJsonObject();
+        assertThat(missingEnvelope.getAsJsonObject("classPathError").get("reason").getAsString())
+                .isEqualTo("not_found");
+        assertThat(missingEnvelope.getAsJsonObject("classPathError").get("entry").getAsString())
+                .isEqualTo(missingJar.toString());
         assertThat(Files.exists(classes.resolve("dependency/Helper.class"))).isTrue();
         assertThat(Files.exists(archive)).isTrue();
     }
@@ -132,7 +145,10 @@ class ClassPathAdapterTest {
             assertThat(result.get("complete").getAsBoolean()).as(result.toString()).isTrue();
             assertThat(result.get("stdout").getAsString()).isEqualTo(index == 3 ? "22" : "11");
         }
-        assertThat(responses.get(1).getAsJsonObject("result").get("phase").getAsString()).isEqualTo("compile");
+        JsonObject missingResult = responses.get(1).getAsJsonObject("result");
+        assertThat(missingResult.get("phase").getAsString()).isEqualTo("compile");
+        assertThat(missingResult.get("stopReason").getAsString()).isEqualTo("class_path_error");
+        assertThat(missingResult.getAsJsonObject("classPathError").get("reason").getAsString()).isEqualTo("not_found");
         assertThat(responses.get(2).getAsJsonObject("result").get("phase").getAsString()).isEqualTo("validation");
     }
 

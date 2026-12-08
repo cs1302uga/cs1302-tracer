@@ -347,8 +347,11 @@ By default discovered symbolic links are skipped during glob selection, while
 links encountered inside a directory being copied are rejected.
 `followClassPathLinks: true` permits following and capturing outside targets, and
 fails on broken links or directory cycles. Explicit paths and roots retain normal
-filesystem resolution. Missing explicit paths, invalid/unreadable archives, and
-patterns with no matches fail during `phase: "compile"`; a later job can still run.
+filesystem resolution. Missing explicit paths, invalid/unreadable archives, and patterns with no matches
+fail during `phase: "compile"` with `status: "failed"`,
+`stopReason: "class_path_error"`, and a structured `classPathError` object
+(`entry`, `path`, `reason`), distinct from source `compile_error` failures; a
+later job can still run.
 Missing manifest targets follow Java's ignore behavior, and manifest references
 use URL syntax rather than glob patterns. Manifest directory URLs require a
 trailing `/`; directories named without it and archives named with it are ignored.

@@ -5,6 +5,8 @@ import org.apiguardian.api.API;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceLimits;
 import com.sun.jdi.VirtualMachine;
+import cs1302.tracer.internal.classpath.ClassPathError;
+import cs1302.tracer.internal.classpath.ClassPathException;
 import cs1302.tracer.internal.trace.ExecutionSnapshot;
 import cs1302.tracer.internal.trace.OutputSlice;
 import cs1302.tracer.internal.trace.JobOutput;
@@ -529,9 +531,12 @@ public final class TraceSession implements AutoCloseable {
         finished = true;
         droppedSnapshot = extracting;
         String stopped = reason.get();
+        ClassPathError classPathError = null;
         if (failure != null && stopped == null) {
-            stopped = failure instanceof NestingException ? failure.getMessage()
-                    : phase.equals("compile") || phase.equals("source") ? "compile_error" : "tracer_error";
+            stopped = failureReason(failure);
+            if (failure instanceof ClassPathException cpFailure) {
+                classPathError = cpFailure.error();
+            } // if
             diagnostics.add(failure.toString());
         } // if
         if (droppedGuestEvents) {
@@ -580,8 +585,24 @@ public final class TraceSession implements AutoCloseable {
                         ? "failed"
                         : "stopped";
         return new TraceResult(1, format, status, stopped, phase, stopped == null, payload, limits, args, counts,
-                List.copyOf(diagnostics), output(1), output(0));
+                List.copyOf(diagnostics), output(1), output(0), classPathError);
     } // result
+
+    /**
+     * Classifies a caught failure when no earlier stop reason was recorded.
+     *
+     * @param failure Caught failure.
+     * @return Machine-readable stop reason.
+     */
+    private String failureReason(Throwable failure) {
+        if (failure instanceof ClassPathException) {
+            return "class_path_error";
+        } // if
+        if (failure instanceof NestingException) {
+            return failure.getMessage();
+        } // if
+        return phase.equals("compile") || phase.equals("source") ? "compile_error" : "tracer_error";
+    } // failureReason
 
     /**
      * Returns bounded guest output even when no snapshot was completed.

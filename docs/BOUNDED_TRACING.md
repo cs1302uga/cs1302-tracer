@@ -181,6 +181,13 @@ lifetimes remain [caller-specific](#guest-modes). The result contains:
   types. Diagnostic strings are not stable identifiers.
 - `stdout` and `stderr`: bounded guest output decoded as UTF-8, with replacement
   for incomplete/invalid sequences. Available even if no snapshot completed.
+- `classPathError`: object `{ "entry", "path", "reason" }` describing a class-path
+  preparation failure when `stopReason` is `class_path_error`, or `null` otherwise.
+  `entry` is the entry as supplied by the caller (for example `empty/*`,
+  `missing.jar`, or `dir/*.jar`), `path` is the resolved host path (or failing
+  path), and `reason` is one of `not_found`, `no_matches`, `not_a_directory`,
+  `invalid_archive`, `not_a_file`, `link_failure`, `nonlocal_filesystem`, or
+  `io_error`.
 
 Envelope traces always use a root containing a sequence (`trace` for Python Tutor,
 `steps` for modern). Selected-breakpoint jobs retain the latest snapshot per
@@ -352,7 +359,8 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 | `inline_value_cycle` | `stopped` | CLI, Java, batch | Cyclic inline value graph; ordinary guest heap-reference cycles remain supported. |
 | `type_nesting_limit` | `stopped` | CLI, Java, batch | Fixed type-helper safety boundary; see [representation nesting](#representation-nesting). |
 | `json_nesting_limit` | `stopped` | Batch | Request JSON nesting exceeds the fixed parse ceiling; the correlation ID is null. |
-| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, or compilation failure, or dependency preparation failure such as a missing class-path entry or invalid JAR. A CLI `--stdin-file` that cannot be read or is not valid UTF-8 also reports it, in phase `source`. Consult `phase` and diagnostics; see [syntax-error diagnostics](#syntax-error-diagnostics). |
+| `compile_error` | `failed` | CLI, Java, batch | Source read, parse, `--source-path` validation, or compilation failure. A CLI `--stdin-file` that cannot be read or is not valid UTF-8 also reports it, in phase `source`. Consult `phase` and diagnostics; see [syntax-error diagnostics](#syntax-error-diagnostics). |
+| `class_path_error` | `failed` | CLI, Java, batch | Binary dependency preparation failure during phase `compile`, such as a missing explicit entry or glob root (`not_found`), an unmatched glob (`no_matches`), a non-directory glob root (`not_a_directory`), a non-ZIP or corrupt archive (`invalid_archive`), a non-regular file or special device (`not_a_file`), a disallowed/broken/cyclic symbolic link (`link_failure`), a non-host filesystem path (`nonlocal_filesystem`), or an I/O failure while reading or copying a dependency (`io_error`). Inspect the envelope's `classPathError` object (`entry`, `path`, `reason`) and `diagnostics`. |
 | `guest_exception` | `failed` | CLI, Java, batch | Observed uncaught guest exception, subject to the [reusable-guest recognition limitation](reference/output.md#uncaught-exceptions). |
 | `guest_exit` | `failed` | CLI, Java, batch | Nonzero dedicated-guest exit, a dedicated guest still running when the [exit wait](#dedicated-guest-exit-status) ends (no `guestExitCode`), or unexpected reusable-guest termination including exit zero, without an earlier recorded reason. |
 | `tracer_error` | `failed` | CLI, Java, batch | Tracing, guest startup, or serialization failure; also malformed Java/batch breakpoint text parsed after successful compilation in phase `trace`. |

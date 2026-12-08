@@ -431,7 +431,8 @@ public class App {
             session.enforce(Math.max(1, files), selected.sourceFiles(), "source_file_limit");
             session.phase("compile");
             try (SourcePreparation prepared = SourcePreparation.prepare(
-                    source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(), sourceRoots)) {
+                    source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(), sourceRoots,
+                    dependencies.entryLabels())) {
                 session.phase("trace");
                 TraceDispatch.Capture captured = TraceDispatch.dedicated().capture(prepared,
                         resolvedJob.capture().selection(), guestStdin, guestArgs);
@@ -466,7 +467,7 @@ public class App {
                     session.enforce(Math.max(1, files), limits.sourceFiles(), "source_file_limit");
                     try (SourcePreparation prepared = SourcePreparation.prepare(
                             source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies(),
-                            sourceRoots)) {
+                            sourceRoots, dependencies.entryLabels())) {
                         session.addDiagnostics(prepared.compilation().diagnostics());
                         submitted = prepared.submitted();
                         snapshots = executeBoundedSource(prepared, session, guestStdin, guestArgs);
@@ -611,7 +612,8 @@ public class App {
             try {
                 CompilationHelper.ParsedSources parsed = CompilationHelper.parseSources(source, getInputPath());
                 try (SourcePreparation prepared = SourcePreparation.prepareParsed(parsed, getInputPath(),
-                        SourcePreparation.Discovery.NEIGHBORS, dependencies.resolve(), resolveSourcePath())) {
+                        SourcePreparation.Discovery.NEIGHBORS, dependencies.resolve(), resolveSourcePath(),
+                        dependencies.entryLabels())) {
                     CompilationResult compilationResult = prepared.compilation();
                     List<SubmittedSources.File> sourceFiles = prepared.submitted().files();
                     if (sourceFiles.size() > 1) {
