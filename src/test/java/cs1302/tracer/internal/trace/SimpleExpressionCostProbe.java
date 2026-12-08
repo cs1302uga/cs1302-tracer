@@ -31,7 +31,7 @@ class SimpleExpressionCostProbe {
                         }
                     }
                     """.formatted(expression);
-            var unit = App.parseSource(source, Optional.empty());
+            var unit = App.parseSource(source, List.of());
             var samples = new ArrayList<Long>();
             try (var compiled = CompilationHelper.compile(source)) {
                 for (int run = 0; run < 7; run++) {

@@ -20,12 +20,12 @@ class InvocationTypeResolverTest {
     }
 
     private AstTypeResolver resolver(String source) {
-        return new AstTypeResolver(App.parseSource(source, Optional.empty()));
+        return new AstTypeResolver(App.parseSource(source, List.of()));
     }
 
     @Test
     void duplicateSourceMethodsAndAbsentDebugMethodsAreNotAttributed() {
-        var unit = App.parseSource("class Main { static <T> void helper(T x) {} }", Optional.empty());
+        var unit = App.parseSource("class Main { static <T> void helper(T x) {} }", List.of());
         var duplicate = new InvocationTypeResolver(Arrays.asList(null, unit, unit));
         assertThat(duplicate.declaration(method("Main", "helper", "(Ljava/lang/Object;)V"))).isEmpty();
         var resolver = resolver("class Main { void run() {} }");
@@ -74,7 +74,7 @@ class InvocationTypeResolverTest {
     void unknownCallerVariablesAndMissingSolverStayUnresolved() {
         var unit = App.parseSource(
                 "class Main { static <T> void helper(T x) {}\n <U> void run(U item) { helper(item); } }",
-                Optional.empty());
+                List.of());
         var resolver = new AstTypeResolver(unit);
         var caller = frame(method("Main", "run", "(Ljava/lang/Object;)V"), 2, Map.of());
         var callee = method("Main", "helper", "(Ljava/lang/Object;)V");
@@ -156,20 +156,20 @@ class InvocationTypeResolverTest {
                 "class Main { static <T> void helper(T x) {} void run() { Main.<Missing>helper(null); } }",
                 "class Main { static <T> void helper(T... x) {} void run() { helper(); } }",
                 "class Main { static <T> void helper(String x) {} void run() { String a = null; helper(a); } }")) {
-            var unit = App.parseSource(source, Optional.empty());
+            var unit = App.parseSource(source, List.of());
             var call = unit.findFirst(com.github.javaparser.ast.expr.MethodCallExpr.class).orElseThrow();
             assertThat((Map<?, ?>) infer.invoke(null, call, Map.of())).isEmpty();
         }
         var unit = App.parseSource(
                 "class Main { static <T> void helper(T x) {} <U> void run(U x) { Main.<U>helper(x); } }",
-                Optional.empty());
+                List.of());
         var call = unit.findFirst(com.github.javaparser.ast.expr.MethodCallExpr.class).orElseThrow();
         String key = call.getTypeArguments().orElseThrow().get(0).resolve().asTypeVariable().asTypeParameter()
                 .getQualifiedName();
         assertThat((Map<?, ?>) infer.invoke(null, call, Map.of(key, ""))).isEmpty();
         unit = App.parseSource(
                 "class Main { static <T> void helper(T x) {} <U> void run() { Main.<java.util.List<U>>helper(null); } }",
-                Optional.empty());
+                List.of());
         call = unit.findFirst(com.github.javaparser.ast.expr.MethodCallExpr.class).orElseThrow();
         assertThat((Map<?, ?>) infer.invoke(null, call, Map.of())).isEmpty();
     }
@@ -260,7 +260,7 @@ class InvocationTypeResolverTest {
     @Test
     void expressionInferenceRequiresRetainedSolverMetadata() {
         var unit = App.parseSource("class Main { static <T> void helper(T x) {}\n"
-                + "static void main(String[] args) { helper(\"word\"); } }", Optional.empty());
+                + "static void main(String[] args) { helper(\"word\"); } }", List.of());
         var resolver = new AstTypeResolver(unit).invocationTypes();
         var caller = frame(method("Main", "main", "([Ljava/lang/String;)V"), 2, Map.of());
         var callee = method("Main", "helper", "(Ljava/lang/Object;)V");
@@ -272,7 +272,7 @@ class InvocationTypeResolverTest {
 
     @Test
     void lostSolverDuringFrameExtractionRetainsLexicalBindings() {
-        var unit = App.parseSource("class Main { <T> void helper(T item) {} }", Optional.empty());
+        var unit = App.parseSource("class Main { <T> void helper(T item) {} }", List.of());
         var resolver = new AstTypeResolver(unit);
         var callee = method("Main", "helper", "(Ljava/lang/Object;)V");
         assertThat(resolver.invocationTypes().declaration(callee)).isPresent();

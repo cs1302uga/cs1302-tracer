@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -292,10 +293,10 @@ public class AppTest {
         App.Trace trace = new App.Trace();
         String source = "public class Main { public static void main(String[] args) {} }";
 
-        CompilationUnit cuWithoutRoot = trace.parseSource(source, Optional.empty());
+        CompilationUnit cuWithoutRoot = trace.parseSource(source, List.of());
         assertThat(cuWithoutRoot).isNotNull();
 
-        CompilationUnit cuWithRoot = trace.parseSource(source, Optional.of(Path.of(".")));
+        CompilationUnit cuWithRoot = trace.parseSource(source, List.of(Path.of(".")));
         assertThat(cuWithRoot).isNotNull();
     }
 

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /** Boundary contracts for conservative inference and incomplete solver metadata. */
 class InvocationTypeResolverBoundaryTest {
     private Map<?, ?> infer(String source) throws Exception {
-        var unit = App.parseSource(source, Optional.empty());
+        var unit = App.parseSource(source, List.of());
         var call = unit.findAll(MethodCallExpr.class).stream().filter(c -> c.getNameAsString().equals("helper"))
                 .findFirst().orElseThrow();
         var method = InvocationTypeResolver.class.getDeclaredMethod("infer", MethodCallExpr.class, Map.class);
@@ -98,7 +98,7 @@ class InvocationTypeResolverBoundaryTest {
 
     @Test
     void concreteGenericTraversalRejectsExcessiveDepth() throws Exception {
-        var unit = App.parseSource("class Box<T> { String value; }", Optional.empty());
+        var unit = App.parseSource("class Box<T> { String value; }", List.of());
         var declaration = unit.getClassByName("Box").orElseThrow().resolve();
         ResolvedType type = unit.getClassByName("Box").orElseThrow().getFieldByName("value").orElseThrow()
                 .getVariable(0).getType().resolve();
@@ -115,7 +115,7 @@ class InvocationTypeResolverBoundaryTest {
     @Test
     void callerBindingTextIsCheckedBeforeParsing() throws Exception {
         var unit = App.parseSource("class Box<T> {} class Main { static <T> void helper(T x) {} "
-                + "<U> void run(U value) { helper(value); } }", Optional.empty());
+                + "<U> void run(U value) { helper(value); } }", List.of());
         var call = unit.findFirst(MethodCallExpr.class).orElseThrow();
         String key = unit.getClassByName("Main").orElseThrow().getMethodsByName("run").getFirst().resolve()
                 .getTypeParameters().getFirst().getQualifiedName();
@@ -132,7 +132,7 @@ class InvocationTypeResolverBoundaryTest {
     void callerSubstitutionKeepsTheRemainingTraversalBudget() throws Exception {
         var unit = App.parseSource(
                 "class Main { static <T> void helper(T x) {} " + "<U> void run(U value) { helper(value); } }",
-                Optional.empty());
+                List.of());
         var call = unit.findFirst(MethodCallExpr.class).orElseThrow();
         var parameter = unit.getClassByName("Main").orElseThrow().getMethodsByName("run").getFirst().resolve()
                 .getTypeParameters().getFirst();
@@ -155,7 +155,7 @@ class InvocationTypeResolverBoundaryTest {
 
     @Test
     void anonymousDeclarationsCannotBecomeDisplayNames() throws Exception {
-        var unit = App.parseSource("class Main { Object value = new Object() {}; }", Optional.empty());
+        var unit = App.parseSource("class Main { Object value = new Object() {}; }", List.of());
         var creation = unit.findFirst(com.github.javaparser.ast.expr.ObjectCreationExpr.class).orElseThrow();
         // Exercise an adapter that supplies an anonymous declaration rather than its base type.
         var metadata = new HashMap<String, Object>();

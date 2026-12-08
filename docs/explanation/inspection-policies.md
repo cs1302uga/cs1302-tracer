@@ -263,11 +263,14 @@ element budget.
 ## Field-only inspection uses only submitted sources
 
 Choosing `FIELDS` also changes source preparation: the job compiles only its
-submitted sources. Under `TRUSTED`, CLI and batch jobs whose entry file declares a
-package can also compile matching neighboring sources, located relative to an input
-file or found beneath the process working directory, `src/main/java`, or `src`.
-Those discovered sources can affect compilation without appearing in the result's
-`sources` map, and the working directory can change what a stdin job compiles.
+submitted sources. Under `TRUSTED`, CLI and batch jobs can also compile matching
+neighboring sources: from explicit `--source-path` directories on the CLI,
+relative to a packaged or single-file default-package `--input` file, or beneath
+the process working directory, `src/main/java`, or `src` for packaged stdin and
+batch jobs. Passing `--source-path` with `--inspection FIELDS` or
+`--multithread` is rejected as a usage error. Those discovered sources can
+affect compilation without appearing in the result's `sources` map, and the
+working directory can change what a stdin job compiles.
 
 Under `FIELDS`, the submitted bundle is the program's complete source. Standard JDK
 classes and explicitly configured binary dependencies remain available. The

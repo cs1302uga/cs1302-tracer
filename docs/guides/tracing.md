@@ -210,12 +210,19 @@ selects the first file with a recognized main-method candidate. File-qualified b
 start at each file's first content line, excluding the delimiter.
 
 Under the default `TRUSTED` inspection policy, CLI compilation can discover
-neighboring sources when the entry file declares a package. With `--input`, its
-parent directories must match the package path; the directory above that path
-becomes the source root. For source read from stdin, the tracer looks for the
-package directory beneath its working directory, then `src/main/java`, then `src`.
-Default-package programs have no neighboring-source discovery: a helper beside
-`Main.java` is not automatically compiled, so include it in the bundle.
+neighboring sources automatically or from explicit `--source-path <dirs>`
+directories (platform-separated with `:` on Unix and `;` on Windows, repeatable
+in order). When `--source-path` is given, those directories override inference,
+which supports mismatched package folders and multi-root layouts such as Maven
+(`--source-path src/main/java:src/test/java`). Without `--source-path`, a
+packaged `--input` file infers the directory above its matching package path,
+and a single undelimited default-package `--input` file uses its own parent
+directory (parsing only the extra `.java` files that `javac` actually compiled
+for analysis evidence). For
+packaged source read from stdin, the tracer looks for the package directory
+beneath its working directory, then `src/main/java`, then `src`. Default-package
+source read from stdin or a delimited bundle file has no inferred root unless
+`--source-path` is given, so include required helpers in the bundle.
 
 Discovered dependencies can affect compilation and tracing without appearing in
 the submitted `sources` map. To avoid unintentionally compiling matching files
@@ -334,10 +341,10 @@ with `--class-path classes`.
 `trace` or `list-breakpoints` subcommand. The same entries serve compilation and
 execution. Directory entries contain package-relative class files and resources;
 adding a directory does not compile its Java sources or add JARs inside it.
-When a type exists both as a discovered source under the input's source root
+When a type exists both as a source under a discovered or `--source-path` root
 and as a class file on `--class-path` (such as a freshly compiled `bin/`
-directory), compilation prefers the source file regardless of timestamps so
-that class is still compiled and traced.
+directory or in-place `.class` files), compilation prefers the source file
+regardless of timestamps so that class is still compiled and traced.
 Explicit binary dependencies also work with `FIELDS` inspection and multithread
 tracing.
 

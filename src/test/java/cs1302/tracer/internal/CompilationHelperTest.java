@@ -273,14 +273,17 @@ public class CompilationHelperTest {
         }
 
         @Test
-        @DisplayName("should return empty source root for file without package declaration")
-        void shouldFindSourceRootForUnpackagedFile() {
+        @DisplayName("should find existing parent directory as source root for file without package declaration")
+        void shouldFindSourceRootForUnpackagedFile(@org.junit.jupiter.api.io.TempDir Path tempDir) throws IOException {
             com.github.javaparser.ast.CompilationUnit cu = com.github.javaparser.StaticJavaParser
                     .parse("public class Foo {}");
-            Path filePath = Path.of("/root/project/Foo.java");
+            Path filePath = tempDir.resolve("Foo.java");
+            Files.writeString(filePath, "public class Foo {}");
             var sourceRoot = CompilationHelper.findSourceRoot(cu, java.util.Optional.of(filePath));
 
-            assertThat(sourceRoot).isEmpty();
+            assertThat(sourceRoot).contains(tempDir.toAbsolutePath().normalize());
+            assertThat(CompilationHelper.findSourceRoot(cu, java.util.Optional.of(Path.of("/root/project/Foo.java"))))
+                    .isEmpty();
         }
 
         @Test
@@ -331,7 +334,7 @@ public class CompilationHelperTest {
                     """;
 
             try (CompilationHelper.CompilationResult result = CompilationHelper.compile(driverSource,
-                    java.util.Optional.of(tempDir))) {
+                    java.util.List.of(tempDir))) {
                 assertThat(result).isNotNull();
                 assertThat(result.mainClass()).isEqualTo("pkg.sample.MainDriver");
                 assertThat(result.compiledClassNames()).contains("pkg.sample.MainDriver", "pkg.sample.Helper");

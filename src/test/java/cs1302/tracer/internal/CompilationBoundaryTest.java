@@ -53,6 +53,13 @@ class CompilationBoundaryTest {
                 Optional.of(Path.of("/b/C.java")))).isEmpty();
         assertThat(CompilationHelper.findSourceRoot(StaticJavaParser.parse("package cs1302.tracer.internal; class C {}"),
                 Optional.empty())).contains(Path.of("src/main/java").toAbsolutePath().normalize());
+        var defaultPkg = StaticJavaParser.parse("class C {}");
+        assertThat(CompilationHelper.findSourceRoot(defaultPkg, Optional.of(directory.resolve("C.java"))))
+                .contains(directory.toAbsolutePath().normalize());
+        assertThat(CompilationHelper.findSourceRoot(defaultPkg, Optional.of(directory.resolve("missing/C.java"))))
+                .isEmpty();
+        assertThat(CompilationHelper.findSourceRoot(defaultPkg, Optional.of(Path.of("/")))).isEmpty();
+        assertThat(CompilationHelper.findSourceRoot(defaultPkg, Optional.empty())).isEmpty();
     }
 
     @Test
@@ -75,7 +82,7 @@ class CompilationBoundaryTest {
     @Test
     void absentDependencyRootDoesNotPreventSelfContainedCompilation(@TempDir Path directory) throws Exception {
         try (var compiled = CompilationHelper.compile("public class C { public static void main(String[] a) {} }",
-                Optional.of(directory.resolve("absent")))) {
+                List.of(directory.resolve("absent")))) {
             assertThat(compiled.compiledClassNames()).contains("C");
         }
         var method = CompilationHelper.class.getDeclaredMethod("writeSourceFiles", Path.class, List.class, Set.class);

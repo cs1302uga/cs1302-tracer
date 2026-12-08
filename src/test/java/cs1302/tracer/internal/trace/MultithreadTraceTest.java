@@ -9,7 +9,7 @@ import cs1302.tracer.internal.execution.TraceSession;
 import cs1302.tracer.internal.serialize.ModernTraceSerializer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,7 +21,7 @@ class MultithreadTraceTest {
         try (TraceSession session = new TraceSession(limits, InspectionPolicy.TRUSTED, true)) {
             session.enableMultithread();
             Throwable failure = null;
-            try (var compiled = CompilationHelper.compile(source, Optional.empty())) {
+            try (var compiled = CompilationHelper.compile(source, List.of())) {
                 var units = CompilationHelper.parseMultiFileStream(source).stream()
                         .map(CompilationHelper.SourceFile::ast).toList();
                 session.phase("trace");

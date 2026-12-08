@@ -22,7 +22,10 @@
  * Because compilation and execution use the class path rather than a module path, any {@code module-info.java}
  * submitted in a bundle or present under a discovered source root is skipped during compilation and reported as a
  * non-fatal compilation diagnostic. Compilation passes {@code -Xprefer:source} so sources on the source path always
- * take precedence over newer class files on the class path.</p>
+ * take precedence over newer class files on the class path. Explicit {@code --source-path} directories override
+ * automatic source-root inference for {@code trace} and {@code list-breakpoints}, and single undelimited
+ * default-package {@code --input} files fall back to their parent directory while parsing only the extra sources
+ * that {@code javac} actually compiled for AST evidence.</p>
  *
  * <p>{@link cs1302.tracer.internal.SourceDelimiters} recognizes the shared source-stream grammar.
  * {@link cs1302.tracer.internal.SourceNames} supplies source-name inference to compilation and the supported

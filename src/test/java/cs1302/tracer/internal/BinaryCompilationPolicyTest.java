@@ -52,14 +52,14 @@ class BinaryCompilationPolicyTest {
                 root.toString(), helper.toString())).isZero();
         Files.delete(helper);
         String source = "public class Main extends dep.Helper { public static void main(String[] args) {} }";
-        assertThatThrownBy(() -> CompilationHelper.compile(source, Optional.of(root)))
+        assertThatThrownBy(() -> CompilationHelper.compile(source, java.util.List.of(root)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Compilation");
         try (var prepared = SourcePreparation.prepare(source, Optional.empty(),
                 SourcePreparation.Discovery.SUBMITTED_ONLY, TraceClassPath.builder().addPath(root).build())) {
             assertThat(prepared.compilation().compiledClassNames()).containsExactly("Main");
         }
         Files.writeString(helper, text);
-        try (var compiled = CompilationHelper.compile(source, Optional.of(root))) {
+        try (var compiled = CompilationHelper.compile(source, java.util.List.of(root))) {
             assertThat(compiled.compiledClassNames()).contains("Main", "dep.Helper");
         }
     }

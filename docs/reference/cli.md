@@ -32,6 +32,7 @@ Usage: code-tracer trace [-ahpsvV] [--accumulate-breakpoints] [--copy-class-path
                          [--max-trace-bytes=<traceBytes>] [--stdin=<stdin>]
                          [--stdin-file=<stdinFile>] [--timeout-ms=<timeoutMillis>]
                          [--type-style=<typeStyle>] [-b=<spec>[,<spec>...]]... [-cp=<paths>]...
+                         [--source-path=<dirs>]...
 Generate an execution trace for a Java program.
   -a, --all-breakpoints      Include all encountered breakpoint instances in chronological order.
       --accumulate-breakpoints
@@ -92,6 +93,11 @@ Generate an execution trace for a Java program.
       --remove-method-this   Don't include the value of this for methods in the output.
       --result-envelope      Emit versioned job status and trace JSON.
   -s, --inline-strings       Inline strings into Python Tutor fields; has no effect on modern JSON.
+      --source-path=<dirs>   Source directory or platform-separated directory list (: on Unix, ; on
+                               Windows) for discovering neighboring Java sources. Repeat to append
+                               in order; empty components mean the working directory. Overrides
+                               automatic source-root inference. Missing or non-directory entries
+                               fail preparation. Rejected with --inspection FIELDS or --multithread.
       --stdin=<stdin>        Input string provided to the traced program via standard input.
       --stdin-file=<stdinFile>
                              Path to file whose content is provided to the traced program via
@@ -127,29 +133,35 @@ Execute independent trace jobs concurrently over an NDJSON stream.
 
 ```text
 Usage: code-tracer list-breakpoints [-hjpvV] [--copy-class-path] [--follow-class-path-links]
-                                    [-i=<input>] [-cp=<paths>]...
+                                    [-i=<input>] [-cp=<paths>]... [--source-path=<dirs>]...
 List the breakpoints available in the provided source file.
-      --copy-class-path   Copy selected dependencies and their local manifest dependencies before
-                            compilation (default: false). Otherwise keep borrowed inputs unchanged
-                            until the job completes. Applies to --class-path entries.
+      --copy-class-path      Copy selected dependencies and their local manifest dependencies
+                               before compilation (default: false). Otherwise keep borrowed inputs
+                               unchanged until the job completes. Applies to --class-path entries.
       -cp, -classpath, --class-path=<paths>
-                          Binary dependency path or platform-separated path list (: on Unix, ; on
-                            Windows). Repeat to append in order. Empty components mean the working
-                            directory; default: no entries. Quote patterns: lib/* selects immediate
-                            JARs; lib/**/*.jar also searches descendants. Windows drive-relative
-                            globs retain their drive prefix. Matches are sorted; missing entries
-                            and patterns without matches fail preparation.
+                             Binary dependency path or platform-separated path list (: on Unix, ;
+                               on Windows). Repeat to append in order. Empty components mean the
+                               working directory; default: no entries. Quote patterns: lib/*
+                               selects immediate JARs; lib/**/*.jar also searches descendants.
+                               Windows drive-relative globs retain their drive prefix. Matches are
+                               sorted; missing entries and patterns without matches fail
+                               preparation.
       --follow-class-path-links
-                          Follow symbolic links during class-path glob discovery and directory
-                            copying, including outside targets (default: false). Broken links and
-                            cycles fail. By default glob discovery skips links and copying rejects
-                            encountered links.
-  -h, --help              Show this help message and exit.
-  -i, --input=<input>     Input path to Java source file (defaults to stdin if omitted).
-  -j, --json              Output available breakpoints in JSON format.
-  -p, --pretty            Pretty-print JSON output.
-  -v, --verbose           Output messages about what the tracer is doing.
-  -V, --version           Print version information and exit.
+                             Follow symbolic links during class-path glob discovery and directory
+                               copying, including outside targets (default: false). Broken links
+                               and cycles fail. By default glob discovery skips links and copying
+                               rejects encountered links.
+  -h, --help                 Show this help message and exit.
+  -i, --input=<input>        Input path to Java source file (defaults to stdin if omitted).
+  -j, --json                 Output available breakpoints in JSON format.
+  -p, --pretty               Pretty-print JSON output.
+      --source-path=<dirs>   Source directory or platform-separated directory list (: on Unix, ; on
+                               Windows) for discovering neighboring Java sources. Repeat to append
+                               in order; empty components mean the working directory. Overrides
+                               automatic source-root inference. Missing or non-directory entries
+                               fail preparation. Rejected with --inspection FIELDS or --multithread.
+  -v, --verbose              Output messages about what the tracer is doing.
+  -V, --version              Print version information and exit.
 ```
 
 ## show-licenses
@@ -215,6 +227,7 @@ output contract.
 | `--accumulate-breakpoints` needs an explicit `--breakpoints` selection and non-chronological capture (no `--all-breakpoints` or `--multithread`). | Ignored otherwise; the output is identical to the same command without it. | [Result contracts](output.md#result-contracts) |
 | `--eval-enum-hash` and `--no-eval-enum-hash` are mutually overriding. | The last flag on the command line wins. Neither flag has an effect under `FIELDS` inspection or `--multithread`, which do not invoke guest methods. | [Inspection policies](../BOUNDED_TRACING.md#inspection-policies) |
 | `--stdin` and `--stdin-file` are mutually exclusive. | Exit status 2: `Cannot specify both --stdin and --stdin-file`. | [Trace defaults](#trace-defaults-at-a-glance) |
+| `--source-path` is incompatible with `--inspection FIELDS` or `--multithread`. | Exit status 2: `--source-path cannot be used with --inspection FIELDS or --multithread`. | [Source discovery](#source-input-and-discovery) |
 
 ## Launchers and environment variables
 
@@ -276,33 +289,38 @@ analysis rejects fails with located parser messages; see
 [syntax-error diagnostics](../BOUNDED_TRACING.md#syntax-error-diagnostics).
 
 Under default `TRUSTED` inspection, ordinary and envelope CLI tracing can discover
-neighboring sources for a packaged entry file. `list-breakpoints` also uses this
-neighboring-source discovery:
+neighboring sources from explicit `--source-path` directories or by inferring a
+source root from the entry file. `list-breakpoints` also supports `--source-path`
+and uses the same neighboring-source discovery:
 
 | Source origin | Source-root selection |
 | --- | --- |
-| `--input FILE` | The parent directories of `FILE` must end in the entry file's package path. The directory above that matching path is the root. |
-| Stdin | Search the process working directory, `src/main/java`, then `src` for the entry file's package directory; use the first match. |
-| Entry file without a package declaration | No neighboring-source root is inferred, including when helper files sit beside the input file. Submit all required source in a bundle. |
+| `--source-path <dirs>` (optional, repeatable) | Platform-separated directory list (`:` on Unix, `;` on Windows) appended in order, matching `javac -sourcepath`. Empty components mean the working directory. Overrides automatic inference completely, including for mismatched package directories and multi-root layouts (such as Maven `src/main/java` and `src/test/java`). Missing or non-directory entries fail preparation (exit status 1; `compile_error` envelope with `--result-envelope`). |
+| `--input FILE` (packaged entry, no `--source-path`) | The parent directories of `FILE` must end in the entry file's package path. The directory above that matching path is the root. |
+| `--input FILE` (single default-package file, no `--source-path`) | Uses `FILE`'s parent directory as the source root, matching `javac Driver.java` in that folder. AST evidence parses only the extra `.java` files that `javac` actually compiled rather than scanning the folder. Does not apply when `FILE` contains a delimited bundle. |
+| Stdin (packaged entry, no `--source-path`) | Search the process working directory, `src/main/java`, then `src` for the entry file's package directory; use the first match. |
+| Stdin or delimited bundle without a package declaration (no `--source-path`) | No neighboring-source root is inferred. Submit all required source in a bundle or pass `--source-path`. |
 
-Compilation can use extra sources beneath that root, and prefers those source
+Compilation can use extra sources beneath those roots, and prefers those source
 files over `--class-path` entries for the same type regardless of file
-timestamps (`-Xprefer:source`), so freshly compiled output directories do not
-hide discovered sources from tracing. Because the tracer compiles
-and runs programs on the class path, any `module-info.java` discovered under the
-source root or submitted in a source bundle is skipped during compilation;
-`--result-envelope` runs record a note in `diagnostics`. Such discovered dependencies
-do not appear in the result's submitted `sources` map, so the map alone does not
-establish that all executed source was included in the submitted text. The working
-directory can therefore affect stdin jobs.
+timestamps (`-Xprefer:source`), so freshly compiled output directories or
+in-place `.class` files do not hide discovered sources from tracing. Because
+the tracer compiles and runs programs on the class path, any `module-info.java`
+discovered under a source root or submitted in a source bundle is skipped during
+compilation; `--result-envelope` runs record a note in `diagnostics`. Such
+discovered dependencies do not appear in the result's submitted `sources` map,
+so the map alone does not establish that all executed source was included in the
+submitted text. The working directory can therefore affect stdin jobs.
 
 For `trace`, explicit `--result-envelope --inspection FIELDS` disables neighboring
 discovery. `--multithread --format modern` selects field-only inspection and the
-same submitted-only discovery policy. Include all required source files in those
-jobs. `list-breakpoints` has no inspection-policy switch. Control its working
-directory and input paths when resolving sources. These options do not isolate
-host parsing/compilation or guest execution; hosted student submissions require
-the [runner contract's whole-job boundary](../RUNNER_CONTRACT.md).
+same submitted-only discovery policy. Combining `--source-path` with
+`--inspection FIELDS` or `--multithread` is rejected as a usage error (exit
+status 2). Include all required source files in those jobs. `list-breakpoints`
+has no inspection-policy switch. Control its working directory, `--source-path`,
+and input paths when resolving sources. These options do not isolate host
+parsing/compilation or guest execution; hosted student submissions require the
+[runner contract's whole-job boundary](../RUNNER_CONTRACT.md).
 
 ### Guest input files
 
@@ -574,8 +592,8 @@ use `C:/library/*.jar` for an absolute drive-rooted pattern.
 
 Each pattern's matches are sorted by case-sensitive, locale-independent relative
 path at that pattern's position. Overlapping selections retain the first occurrence
-of the same normalized absolute path. The compiled job output precedes dependencies, and sources under the input's
-discovered source root take precedence over `--class-path` entries for the same
+of the same normalized absolute path. The compiled job output precedes dependencies, and sources under a
+discovered or `--source-path` source root take precedence over `--class-path` entries for the same
 type regardless of file timestamps; platform classes retain their normal
 precedence. A directory does not implicitly
 include JARs stored inside it or request compilation of its `.java` files. The

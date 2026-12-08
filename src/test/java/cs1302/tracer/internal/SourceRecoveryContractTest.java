@@ -33,7 +33,7 @@ class SourceRecoveryContractTest {
                 TraceSession session = new TraceSession(job.limits(), job.inspection(), true, job.evalEnumHash())) {
             var compiled = original.compilation();
             var failing = new CompilationHelper.CompilationResult(FaultPaths.refusingDeletion(compiled.classPath()),
-                    compiled.compiledClassNames(), compiled.mainClass(), compiled.sourceRoot(),
+                    compiled.compiledClassNames(), compiled.mainClass(), compiled.sourceRoots(),
                     compiled.previewEnabled(), compiled.dependencies());
             SubmittedSources submitted = original.submitted();
             try {

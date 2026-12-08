@@ -187,7 +187,7 @@ class SimpleExpressionInferenceTest {
                 var compiled = CompilationHelper.compile(source)) {
             assertThat(session).isNotNull();
             var snapshots = DebugTraceHelper
-                    .trace(compiled, List.of(line), App.parseSource(source, Optional.empty()), "").get(line);
+                    .trace(compiled, List.of(line), App.parseSource(source, List.of()), "").get(line);
             assertThat(snapshots).hasSize(1);
             var snapshot = snapshots.getFirst();
             GenericInferenceAssessmentTest.verifyFormats(source, snapshot, label);
