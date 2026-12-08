@@ -251,8 +251,11 @@ values; a replacement it causes does, like any other replacement. Compare
 standard output and traces that show identity hash codes structurally, not byte
 for byte.
 
-Within one long job the agent's table still grows; the limit applies only between
-jobs ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)).
+Within one long job, quiet trusted-inspection calls run single-threaded when no
+other job thread is alive so they no longer trigger per-call walks of the
+debugger's object table ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108));
+step transitions still pin and unpin the table, and the 5,000-ID replacement
+limit applies only between jobs.
 
 When a job ends, the tracer checks, while the guest is paused, whether the job
 left anything that could still run code during a later job: a live thread that

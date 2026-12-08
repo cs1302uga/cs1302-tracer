@@ -40,8 +40,10 @@
  * inspection's accessor calls and output flushing. Each event loop opens its scope with the loop's class admission,
  * which {@code JobClassRegistration} shares between dedicated and persistent loops, with the sets the loop keeps: the
  * exit of the job's outermost main call and, on a reusable guest, the job-completion sentinel, and with the job events
- * that collection {@code toArray} calls pause while no other thread of the job is alive, until a job thread starts
- * during the call. While a call runs, the scope's helper thread takes the guest's events: the invoking thread's events
+ * that quiet trusted-inspection calls ({@code toArray}, {@code entrySet}, {@code getKey}, {@code getValue}, and
+ * {@code getRGB}, batched across map inspection) pause while running single-threaded when no other thread of the job
+ * is alive, until a job thread starts or the call stalls and shares. While a call runs, the scope's helper thread takes
+ * the guest's events: the invoking thread's events
  * and other threads' class preparations are handled without a snapshot, and other threads' events are deferred, with
  * their threads kept suspended, until the loop has finished the capture and handles them in order. A call whose thread
  * stops making progress for a stall limit, or that reaches an event limit or a hold limit while threads are kept

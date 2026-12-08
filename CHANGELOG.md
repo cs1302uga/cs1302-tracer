@@ -439,11 +439,32 @@ None so far.
   and a job that follows a replacement prints those of a first job. They already
   varied between runs on JDK 21 and between machines, and already depended on how
   many jobs had run earlier on the guest. No Java API, CLI, or protocol changes.
-  Known limitations: the agent's table still grows within one long job, so
-  dedicated guests, CLI traces, and single long batch jobs keep their within-job
-  cost ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)); and the
+  Known limitations: within one long job, step transitions still pin and unpin
+  the agent's table (per-call inspection walks and wrapper invocation overhead
+  are reduced separately below,
+  [#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)); and the
   leftover work an earlier job leaves on a reused guest is handled separately
   below ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)).
+
+- **Faster within-job trusted inspection as the JDWP object table grows**
+  ([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)): quiet
+  trusted-inspection calls (`toArray`, `entrySet`, `getKey`, `getValue`, and
+  `getRGB`) now run with `INVOKE_SINGLE_THREADED` when no other job thread is
+  alive (recovering via `GuestInvocation`'s 500 ms stall-and-share fallback if
+  blocked), avoiding two VM-wide `commonRef` object-table walks per call. Map
+  inspection batches its request pause and thread check across `entrySet`,
+  `toArray`, and all entry calls, reads entry arrays in chunks
+  (`ARRAY_READ_CHUNK`), and fast-paths standard JDK `Map.Entry` `getKey`/
+  `getValue` accessors as platform accessors. Primitive wrapper inspection
+  reads the wrapper's `value` field directly before falling back to its guest
+  getter. In local measurements on JDK 25, a 200-step `AbstractCollection<Integer>`
+  job boxing 300 integers per step dropped from ~55.6 s to ~16.3 s (3.4×
+  faster), a 50-step 100-entry `HashMap` job from ~14.9 s to ~3.6 s (4.1×
+  faster), and a 60-step custom `AbstractMap` job from ~19.2 s to ~4.1 s (4.7×
+  faster). Because JVM system threads stay paused during isolated quiet calls
+  (matching output flushes), a job's own asynchronous finalizer or `Cleaner`
+  action resumes when the step continues rather than interleaving inside an
+  inspection call. No Java API, CLI, or JSON schema changes.
 
 - **Earlier job's leftover work no longer prints into a later batch job**
   ([#107](https://github.com/cs1302uga/cs1302-tracer/issues/107)): a reusable
@@ -557,6 +578,8 @@ None so far.
 
 ### Commits
 
+- [`1e85aad`](https://github.com/cs1302uga/cs1302-tracer/commit/1e85aad8ca7653c1f8c8c42d26784cecf883fd75) Replace reusable batch guests that retain leftover cleanup work.
+- [`28718df`](https://github.com/cs1302uga/cs1302-tracer/commit/28718dfecc183587542381c0bfd44c4f56c8205c) Link #114 and #117 in the Unreleased changelog.
 - [`5f88766`](https://github.com/cs1302uga/cs1302-tracer/commit/5f88766dba4f6c37db71b720dc7f9516b522496f) Correct Windows JDI transport and JaCoCo scope in docs.
 - [`a52ee02`](https://github.com/cs1302uga/cs1302-tracer/commit/a52ee02323212e46c14f4691a9181edbc8701cc5) Let the Windows rerun workflow read job logs.
 - [`5350520`](https://github.com/cs1302uga/cs1302-tracer/commit/5350520e711602b942f456793529be2dbdff0272) Rerun Windows CI jobs once after a runner start crash.

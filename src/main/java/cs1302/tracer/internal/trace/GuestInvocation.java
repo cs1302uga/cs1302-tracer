@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -110,19 +111,23 @@ import java.util.function.Supplier;
  *
  * <p>The calls listed by {@link #isPlatformAccessor} cannot run submitted code, load a class, or raise a requested
  * event, so they run with {@link ObjectReference#INVOKE_SINGLE_THREADED} and need no acknowledgement from the helper.
- * Every other call keeps the options its caller chose. A call whose caller chose
- * {@link ObjectReference#INVOKE_SINGLE_THREADED}, such as an output flush, leaves every other thread suspended, so no
- * other thread can take a lock or raise an event during it, but it waits for any lock that a suspended thread holds.
- * The helper therefore polls it: once it has run for {@value #STALL_LIMIT_MILLIS} ms without raising an event of its
- * own, whatever its thread's status, the helper resumes every other thread once, letting them run until the call
- * returns as a call made with options {@code 0} would, and handles their events as during any other call. Letting other
- * threads run loses nothing that a call made with options {@code 0} keeps, so a call that is merely slow may share too;
- * time alone also covers an invoking virtual thread, whose blocking JDWP does not report during a call. When the call
- * returns, those threads are suspended again before the helper's acknowledgement, so the capture goes on with them
- * suspended. A {@linkplain #invokeQuietly quiet call} also pauses the job's breakpoint, method-exit, and exception
- * requests while it runs when no other thread of the job is alive, so its own events, which produce no step, do not
- * each cost a round trip with the helper. A thread of the job that starts during the call enables them again before it
- * runs any code, so its events are deferred like any other thread's.
+ * A {@linkplain #invokeQuietly quiet call} that is not a platform accessor pauses the job's breakpoint, method-exit,
+ * and exception requests and adds {@link ObjectReference#INVOKE_SINGLE_THREADED} when no other thread of the job is
+ * alive, so its own events, which produce no step, do not each cost a round trip with the helper and the call avoids
+ * VM-wide resume/suspend walks of the guest debugger's object table. Callers that make several quiet calls in one
+ * inspection step (such as inspecting a map's entries) may open a {@linkplain #quiet quiet batch} to check for other
+ * job threads and pause requests once across those calls. Every other call keeps the options its caller chose. Any
+ * non-platform call that runs with {@link ObjectReference#INVOKE_SINGLE_THREADED}, such as an output flush or an
+ * isolated quiet call, leaves every other thread suspended, so no other thread can take a lock or raise an event
+ * during it, but it waits for any lock or thread that a suspended thread holds or represents. The helper therefore
+ * polls it: once it has run for {@value #STALL_LIMIT_MILLIS} ms without raising an event of its own, whatever its
+ * thread's status, the helper resumes every other thread once, letting them run until the call returns as a call made
+ * with options {@code 0} would, and handles their events as during any other call. Letting other threads run loses
+ * nothing that a call made with options {@code 0} keeps, so a call that is merely slow may share too; time alone also
+ * covers an invoking virtual thread, whose blocking JDWP does not report during a call. When the call returns, those
+ * threads are suspended again before the helper's acknowledgement, so the capture goes on with them suspended. A thread
+ * of the job that starts during a paused call enables the paused requests again before it runs any code, so its events
+ * are deferred like any other thread's.
  *
  * <p>The helper runs handlers only while the event-loop thread waits inside a call or for the helper's
  * acknowledgement, and the scope's lock orders those handlers with the event loop, so tracer state such as loaded
@@ -149,16 +154,25 @@ final class GuestInvocation {
     private static final int JVMTI_THREAD_STATE_RUNNABLE = 0x0004;
 
     /** Guest methods, by declaring class, that cannot run submitted code, load a class, or raise an event. */
-    private static final Map<String, String> PLATFORM_ACCESSORS = Map.of(
-            "java.lang.Boolean", "booleanValue()Z",
-            "java.lang.Byte", "byteValue()B",
-            "java.lang.Character", "charValue()C",
-            "java.lang.Short", "shortValue()S",
-            "java.lang.Integer", "intValue()I",
-            "java.lang.Long", "longValue()J",
-            "java.lang.Float", "floatValue()F",
-            "java.lang.Double", "doubleValue()D",
-            "java.lang.Enum", "hashCode()I");
+    private static final Map<String, Set<String>> PLATFORM_ACCESSORS = Map.ofEntries(
+            Map.entry("java.lang.Boolean", Set.of("booleanValue()Z")),
+            Map.entry("java.lang.Byte", Set.of("byteValue()B")),
+            Map.entry("java.lang.Character", Set.of("charValue()C")),
+            Map.entry("java.lang.Short", Set.of("shortValue()S")),
+            Map.entry("java.lang.Integer", Set.of("intValue()I")),
+            Map.entry("java.lang.Long", Set.of("longValue()J")),
+            Map.entry("java.lang.Float", Set.of("floatValue()F")),
+            Map.entry("java.lang.Double", Set.of("doubleValue()D")),
+            Map.entry("java.lang.Enum", Set.of("hashCode()I")),
+            Map.entry("java.util.HashMap$Node", Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")),
+            Map.entry("java.util.TreeMap$Entry", Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")),
+            Map.entry("java.util.AbstractMap$SimpleEntry",
+                    Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")),
+            Map.entry("java.util.AbstractMap$SimpleImmutableEntry",
+                    Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")),
+            Map.entry("java.util.KeyValueHolder", Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")),
+            Map.entry("java.util.concurrent.ConcurrentHashMap$Node",
+                    Set.of("getKey()Ljava/lang/Object;", "getValue()Ljava/lang/Object;")));
 
     /** The scope opened by the event loop running on this thread, if any. */
     private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
@@ -211,6 +225,25 @@ final class GuestInvocation {
         } // dedicated
 
     } // Pausable
+
+    /** A guest call made on the event-loop thread with options chosen by the scope. */
+    @FunctionalInterface
+    interface OptionsCall {
+
+        /**
+         * Makes the call with the given JDI invocation options.
+         *
+         * @param options JDI invocation options.
+         * @return Returned value.
+         * @throws InvalidTypeException If an argument has the wrong type.
+         * @throws ClassNotLoadedException If an argument type is not loaded.
+         * @throws IncompatibleThreadStateException If the thread is not suspended by an event.
+         * @throws InvocationException If the guest method throws.
+         */
+        Value call(int options) throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
+                InvocationException;
+
+    } // OptionsCall
 
     /** A guest call made on the event-loop thread. */
     @FunctionalInterface
@@ -314,15 +347,17 @@ final class GuestInvocation {
 
     /**
      * Returns true for a method on the allow-list of calls that cannot run submitted code, load a class, or raise a
-     * requested event: the value getter of an exact {@code java.lang} primitive wrapper class, all of which are
-     * final, and the final {@code java.lang.Enum.hashCode}. Submitted code cannot define classes in
-     * {@code java.lang}.
+     * requested event: the value getter of an exact {@code java.lang} primitive wrapper class, the final
+     * {@code java.lang.Enum.hashCode}, and {@code getKey}/{@code getValue} declared directly by standard JDK
+     * {@code Map.Entry} classes (a subclass override has a different declaring class). Submitted code cannot define
+     * classes in {@code java.lang} or {@code java.util}.
      *
      * @param method Method to call.
      * @return Whether the method is on the allow-list.
      */
     static boolean isPlatformAccessor(Method method) {
-        return (method.name() + method.signature()).equals(PLATFORM_ACCESSORS.get(method.declaringType().name()));
+        Set<String> allowed = PLATFORM_ACCESSORS.get(method.declaringType().name());
+        return allowed != null && allowed.contains(method.name() + method.signature());
     } // isPlatformAccessor
 
     /**
@@ -356,18 +391,20 @@ final class GuestInvocation {
     } // invoke
 
     /**
-     * Invokes a guest instance method as {@link #invoke} does, but pauses the scope's {@linkplain Pausable pausable}
-     * requests during the call when no thread but the invoking one, apart from JVM system threads, can raise their
-     * events. The call's own events produce no step, so the pause loses nothing, and a call that runs submitted code
-     * through many breakpoints, such as a submitted collection's {@code toArray} under chronological capture, no
-     * longer sends each of them to the helper and back. A thread of the job that the call itself starts ends the pause
-     * before it runs any code, so its events are deferred like those of any other thread.
+     * Invokes a guest instance method quietly. Platform accessors run directly with
+     * {@link ObjectReference#INVOKE_SINGLE_THREADED} without helper acknowledgement. Otherwise, when no thread but
+     * the invoking one, apart from JVM system threads, can raise the job's events, the call pauses the scope's
+     * {@linkplain Pausable pausable} requests (unless a {@linkplain #quiet quiet batch} already owns the pause) and
+     * adds {@link ObjectReference#INVOKE_SINGLE_THREADED} with the stall-and-share fallback, avoiding both per-step
+     * helper round trips and VM-wide resume/suspend walks of the guest debugger's object table. A thread of the job
+     * that the call itself starts ends the pause before it runs any code, so its events are deferred like those of any
+     * other thread.
      *
      * @param object Receiver.
      * @param thread Thread suspended by the event being handled.
      * @param method Method to invoke.
      * @param arguments Arguments.
-     * @param options JDI invocation options.
+     * @param options JDI invocation options when another job thread is alive or no scope is open.
      * @return Returned value.
      * @throws InvalidTypeException If an argument has the wrong type.
      * @throws ClassNotLoadedException If an argument type is not loaded.
@@ -381,8 +418,12 @@ final class GuestInvocation {
         if (scope == null) {
             return object.invokeMethod(thread, method, arguments, options);
         } // if
-        return scope.call(thread, true, true, singleThreaded(options), () -> object.invokeMethod(thread, method,
-                arguments, options));
+        if (isPlatformAccessor(method)) {
+            return scope.call(thread, false, false, false, () -> object.invokeMethod(thread, method, arguments,
+                    ObjectReference.INVOKE_SINGLE_THREADED));
+        } // if
+        return scope.callQuietly(thread, options, effectiveOptions -> object.invokeMethod(thread, method,
+                arguments, effectiveOptions));
     } // invokeQuietly
 
     /**
@@ -394,6 +435,29 @@ final class GuestInvocation {
     private static boolean singleThreaded(int options) {
         return (options & ObjectReference.INVOKE_SINGLE_THREADED) != 0;
     } // singleThreaded
+
+    /** Closes a quiet inspection batch opened by {@link #quiet(VirtualMachine, ThreadReference)}. */
+    @FunctionalInterface
+    interface Quiet extends AutoCloseable {
+
+        /** Ends the quiet batch and re-enables any paused requests. */
+        @Override
+        void close();
+
+    } // Quiet
+
+    /**
+     * Opens a quiet inspection batch on the current thread's scope for a VM, checking for other live job threads and
+     * pausing pausable requests once across multiple quiet calls (such as inspecting a map's entries).
+     *
+     * @param vm Guest.
+     * @param thread Invoking thread.
+     * @return Batch handle to close when the quiet calls finish.
+     */
+    static Quiet quiet(VirtualMachine vm, ThreadReference thread) {
+        Scope scope = scope(vm);
+        return scope == null ? () -> { } : scope.openQuiet(thread);
+    } // quiet
 
     /**
      * Settles the scope for a VM and takes its next deferred set: the event loop's event source serves deferred sets
@@ -548,6 +612,8 @@ final class GuestInvocation {
         private List<ThreadReference> freed = new ArrayList<>();
         private List<EventRequest> paused = List.of();
         private ThreadStartRequest starts;
+        private boolean quietBatch;
+        private boolean batchIsolated;
         private final Map<ThreadReference, Boolean> system = new HashMap<>();
 
         /**
@@ -581,6 +647,70 @@ final class GuestInvocation {
         } // prepared
 
         /**
+         * Opens a quiet inspection batch that checks for other live job threads and pauses pausable requests once
+         * across all quiet calls until closed.
+         *
+         * @param thread Invoking thread.
+         * @return Handle that ends the batch and restores paused requests.
+         */
+        Quiet openQuiet(ThreadReference thread) {
+            startDraining();
+            boolean isolated = pause(thread);
+            lock.lock();
+            try {
+                quietBatch = true;
+                batchIsolated = isolated;
+            } finally {
+                lock.unlock();
+            } // try
+            return () -> {
+                lock.lock();
+                try {
+                    quietBatch = false;
+                    batchIsolated = false;
+                    endPause();
+                } finally {
+                    lock.unlock();
+                } // try
+            };
+        } // openQuiet
+
+        /**
+         * Makes a quiet call on this thread: when no other live thread of the job can raise events, pauses the
+         * pausable requests and adds {@link ObjectReference#INVOKE_SINGLE_THREADED} so the call avoids VM-wide
+         * resume/suspend walks of the guest's debugger object table while keeping the stall-and-share fallback.
+         *
+         * @param thread Invoking thread.
+         * @param options Caller's JDI invocation options.
+         * @param call JDI call receiving effective options.
+         * @return Returned value.
+         * @throws InvalidTypeException As the JDI call throws.
+         * @throws ClassNotLoadedException As the JDI call throws.
+         * @throws IncompatibleThreadStateException As the JDI call throws.
+         * @throws InvocationException As the JDI call throws.
+         */
+        Value callQuietly(ThreadReference thread, int options, OptionsCall call)
+                throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
+                InvocationException {
+            startDraining();
+            boolean managePause;
+            boolean isolated;
+            lock.lock();
+            try {
+                managePause = !quietBatch;
+                isolated = batchIsolated;
+            } finally {
+                lock.unlock();
+            } // try
+            if (managePause) {
+                isolated = pause(thread);
+            } // if
+            int effectiveOptions = isolated ? (options | ObjectReference.INVOKE_SINGLE_THREADED) : options;
+            return runCall(thread, true, isolated || singleThreaded(options), managePause,
+                    () -> call.call(effectiveOptions));
+        } // callQuietly
+
+        /**
          * Makes a call on this thread while the helper drains events.
          *
          * @param thread Invoking thread.
@@ -602,6 +732,26 @@ final class GuestInvocation {
             if (quiet) {
                 pause(thread);
             } // if
+            return runCall(thread, acknowledged, solo, true, call);
+        } // call
+
+        /**
+         * Executes an already-prepared call while the helper drains events and settles/unpauses afterward.
+         *
+         * @param thread Invoking thread.
+         * @param acknowledged True to wait, after the call, until the helper has handled every queued set.
+         * @param solo True for a call that lets only the invoking thread run.
+         * @param managePause True to unpause requests when this call finishes; false inside a quiet batch.
+         * @param call JDI call.
+         * @return Returned value.
+         * @throws InvalidTypeException As the JDI call throws.
+         * @throws ClassNotLoadedException As the JDI call throws.
+         * @throws IncompatibleThreadStateException As the JDI call throws.
+         * @throws InvocationException As the JDI call throws.
+         */
+        private Value runCall(ThreadReference thread, boolean acknowledged, boolean solo, boolean managePause,
+                Call call) throws InvalidTypeException, ClassNotLoadedException, IncompatibleThreadStateException,
+                InvocationException {
             begin(thread, solo);
             Value value;
             RuntimeException failed;
@@ -615,14 +765,16 @@ final class GuestInvocation {
                     } // if
                     failed = end();
                 } finally {
-                    unpause();
+                    if (managePause) {
+                        unpause();
+                    } // if
                 } // try
             } // try
             if (failed != null) {
                 throw failed;
             } // if
             return value;
-        } // call
+        } // runCall
 
         /**
          * Disables the enabled pausable requests when no live thread but the invoking one and JVM system threads can
@@ -632,10 +784,14 @@ final class GuestInvocation {
          * the requests again before the thread runs any code.
          *
          * @param thread Invoking thread.
+         * @return True when no other live thread of the job exists.
          */
-        private void pause(ThreadReference thread) {
+        private boolean pause(ThreadReference thread) {
             lock.lock();
             try {
+                if (!others(thread).isEmpty()) {
+                    return false;
+                } // if
                 List<EventRequest> candidates = new ArrayList<>();
                 for (EventRequest request : List.copyOf(pausable.requests().get())) {
                     if ((request instanceof BreakpointRequest || request instanceof MethodExitRequest
@@ -643,8 +799,8 @@ final class GuestInvocation {
                         candidates.add(request);
                     } // if
                 } // for
-                if (candidates.isEmpty() || !others(thread).isEmpty()) {
-                    return;
+                if (candidates.isEmpty()) {
+                    return true;
                 } // if
                 try {
                     EventRequestManager manager = vm.eventRequestManager();
@@ -662,6 +818,7 @@ final class GuestInvocation {
                     endPause();
                     throw failed;
                 } // try
+                return true;
             } finally {
                 lock.unlock();
             } // try
@@ -719,6 +876,7 @@ final class GuestInvocation {
             for (Event event : set) {
                 if (event instanceof ThreadStartEvent started && (started.thread() == null
                         || pausable.threads().test(started.thread()))) {
+                    batchIsolated = false;
                     endPause();
                     return;
                 } // if
@@ -1183,6 +1341,7 @@ final class GuestInvocation {
          */
         private void share() {
             solo = false;
+            batchIsolated = false;
             for (ThreadReference other : vm.allThreads()) {
                 if (!other.equals(invoking)) {
                     try {

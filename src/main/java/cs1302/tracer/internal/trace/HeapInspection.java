@@ -263,7 +263,7 @@ final class HeapInspection {
             try {
                 Method getRGB = ct.concreteMethodByName("getRGB", "()I");
                 if (getRGB != null) {
-                    Value val = GuestInvocation.invoke(or, this.mainThread, getRGB, java.util.List.of(), 0);
+                    Value val = GuestInvocation.invokeQuietly(or, this.mainThread, getRGB, java.util.List.of(), 0);
                     if (val instanceof PrimitiveValue pv) {
                         argbVal = pv.intValue();
                     } // if
@@ -362,9 +362,10 @@ final class HeapInspection {
      * own events, including its input reads, produce no step or input observation, so input it consumes is absent from
      * the logical cursor, and other threads' events are handled after the capture. The call is
      * {@linkplain GuestInvocation#invokeQuietly quiet}: when no other thread of the job is alive, the job's breakpoint,
-     * method-exit, and exception requests are paused while it runs, so a submitted collection's iteration does not
-     * send each of its steps' events to the helper. Otherwise every request stays enabled, so other threads, which
-     * keep running during the call, still reach their breakpoints, steps, input reads, and exceptions.
+     * method-exit, and exception requests are paused and the call runs single-threaded with the stall-and-share
+     * fallback, so a submitted collection's iteration neither sends each step to the helper nor walks the guest
+     * debugger's object table on VM-wide resume/suspend. Otherwise every request stays enabled and other threads keep
+     * running during the call, so they still reach their breakpoints, steps, input reads, and exceptions.
      *
      * @param object Collection being inspected.
      * @param method Zero-argument array accessor.
@@ -627,7 +628,8 @@ final class HeapInspection {
     } // primitive
 
     /**
-     * Tries to inspect a recognized primitive wrapper using its guest accessor.
+     * Tries to inspect a recognized primitive wrapper, reading its {@code value} field directly when present and
+     * falling back to its guest accessor otherwise.
      *
      * @param value Guest object to inspect.
      * @return The converted primitive TraceValue, or empty if the object is not a recognized wrapper.
@@ -643,6 +645,11 @@ final class HeapInspection {
         Getter getter = getPrimitiveGetter(classType.signature());
         if (getter == null) {
             return Optional.empty();
+        } // if
+
+        Field valueField = classType.fieldByName("value");
+        if (valueField != null && value.getValue(valueField) instanceof PrimitiveValue pv) {
+            return Optional.of(primitive(pv));
         } // if
 
         Method getterMethod = classType.concreteMethodByName(getter.name(), getter.signature());
@@ -706,27 +713,33 @@ final class HeapInspection {
             return Optional.empty();
         } // if
 
+        GuestInvocation.Quiet quiet = GuestInvocation.quiet(vm, this.mainThread);
         try {
             Method entrySet = ct.concreteMethodByName("entrySet", "()Ljava/util/Set;");
-            ObjectReference entries = (ObjectReference) GuestInvocation.invoke(or, this.mainThread, entrySet,
+            ObjectReference entries = (ObjectReference) GuestInvocation.invokeQuietly(or, this.mainThread, entrySet,
                     java.util.List.of(), 0);
             ClassType entriesCt = (ClassType) entries.referenceType();
             Method entriesToArray = entriesCt.concreteMethodByName("toArray", "()[Ljava/lang/Object;");
             ArrayReference ar = (ArrayReference) GuestInvocation.invokeQuietly(entries, this.mainThread, entriesToArray,
                     java.util.List.of(), 0);
-            TraceSession.elements(ar.length() * 2L);
+            int length = ar.length();
+            TraceSession.elements(length * 2L);
             java.util.Map<TraceValue, TraceValue> map = new HashMap<>();
-            for (int i = 0; i < ar.length(); i++) {
-                ObjectReference entry = (ObjectReference) ar.getValue(i);
-                ClassType entryCt = (ClassType) entry.referenceType();
-                Method entryGetKey = entryCt.concreteMethodByName("getKey", "()Ljava/lang/Object;");
-                ObjectReference entryKey = (ObjectReference) GuestInvocation.invoke(entry, this.mainThread,
-                        entryGetKey, java.util.List.of(), 0);
-                Method entryGetValue = entryCt.concreteMethodByName("getValue", "()Ljava/lang/Object;");
-                ObjectReference entryValue = (ObjectReference) GuestInvocation.invoke(entry, this.mainThread,
-                        entryGetValue, java.util.List.of(), 0);
-                map.put(this.mapReference(entryKey),
-                        this.mapReference(entryValue));
+            for (int start = 0; start < length;) {
+                int count = Math.min(ARRAY_READ_CHUNK, length - start);
+                for (Value elem : ar.getValues(start, count)) {
+                    ObjectReference entry = (ObjectReference) elem;
+                    ClassType entryCt = (ClassType) entry.referenceType();
+                    Method entryGetKey = entryCt.concreteMethodByName("getKey", "()Ljava/lang/Object;");
+                    ObjectReference entryKey = (ObjectReference) GuestInvocation.invokeQuietly(entry, this.mainThread,
+                            entryGetKey, java.util.List.of(), 0);
+                    Method entryGetValue = entryCt.concreteMethodByName("getValue", "()Ljava/lang/Object;");
+                    ObjectReference entryValue = (ObjectReference) GuestInvocation.invokeQuietly(entry, this.mainThread,
+                            entryGetValue, java.util.List.of(), 0);
+                    map.put(this.mapReference(entryKey),
+                            this.mapReference(entryValue));
+                } // for
+                start += count;
             } // for
             return Optional.of(new TraceValue.Map(or.referenceType().name(), map));
         } catch (IllegalArgumentException | ClassNotLoadedException | InvalidTypeException e) {
@@ -735,6 +748,8 @@ final class HeapInspection {
             return Optional.empty();
         } catch (IncompatibleThreadStateException e) {
             throw new IllegalArgumentException("Expected thread to be suspended", e);
+        } finally {
+            quiet.close();
         } // try
     } // inspectMap
 

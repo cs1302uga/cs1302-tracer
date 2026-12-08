@@ -293,6 +293,49 @@ class HeapInspectionTest {
     }
 
     @Test
+    void mapEntryArraysAreReadInBoundedChunks() {
+        var reads = new ArrayList<List<Integer>>();
+        var mapContract = mirror(InterfaceType.class, Map.of());
+        var vm = (VirtualMachine) Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
+                new Class<?>[] { VirtualMachine.class }, (self, method, args) -> method.getName().equals("classesByName")
+                        && args[0].equals("java.util.Map") ? List.of(mapContract) : List.of());
+        var keyVal = mirror(StringReference.class, Map.of("uniqueID", 10L, "referenceType",
+                mirror(ReferenceType.class, Map.of("name", "java.lang.String")), "value", "k"));
+        var entryType = mirror(ClassType.class, Map.of("name", "java.util.HashMap$Node",
+                "concreteMethodByName", mirror(Method.class, Map.of("name", "getKey", "signature",
+                        "()Ljava/lang/Object;", "declaringType", mirror(ReferenceType.class,
+                                Map.of("name", "java.util.HashMap$Node"))))));
+        var entry = mirror(ObjectReference.class, Map.of("uniqueID", 2L, "referenceType", entryType, "type", entryType,
+                "virtualMachine", vm, "invokeMethod", keyVal));
+        var entriesArray = (ArrayReference) Proxy.newProxyInstance(ArrayReference.class.getClassLoader(),
+                new Class<?>[] { ArrayReference.class }, (self, method, args) -> switch (method.getName()) {
+                case "length" -> 2;
+                case "getValues" -> {
+                    int start = (Integer) args[0];
+                    int count = (Integer) args[1];
+                    reads.add(List.of(start, count));
+                    yield List.of(entry, entry);
+                }
+                case "getValue" -> throw new AssertionError("Map entry arrays must be read in chunks");
+                default -> null;
+                });
+        var entrySetType = mirror(ClassType.class, Map.of("concreteMethodByName",
+                mirror(Method.class, Map.of("name", "toArray", "signature", "()[Ljava/lang/Object;",
+                        "declaringType", mirror(ReferenceType.class, Map.of("name", "Set"))))));
+        var entrySet = mirror(ObjectReference.class, Map.of("referenceType", entrySetType, "virtualMachine", vm,
+                "invokeMethod", entriesArray));
+        var mapType = mirror(ClassType.class, Map.of("name", "java.util.HashMap", "signature", "Ljava/util/HashMap;",
+                "allInterfaces", List.of(mapContract), "concreteMethodByName",
+                mirror(Method.class, Map.of("name", "entrySet", "signature", "()Ljava/util/Set;",
+                        "declaringType", mirror(ReferenceType.class, Map.of("name", "java.util.HashMap"))))));
+        var mapObject = mirror(ObjectReference.class, Map.of("uniqueID", 1L, "referenceType", mapType, "type", mapType,
+                "virtualMachine", vm, "invokeMethod", entrySet));
+        var heap = inspect(InspectionPolicy.TRUSTED, TraceLimits.unlimited(), List.of(mapObject));
+        assertThat(reads).containsExactly(List.of(0, 2));
+        assertThat(heap.get(1L)).isInstanceOf(TraceValue.Map.class);
+    }
+
+    @Test
     void independentSnapshotsDoNotRetainEarlierHeapOrTypeEvidence() {
         var firstMetadata = new ReifiedTypeMetadata(null);
         firstMetadata.recordFallback(1L, "Node<String>");

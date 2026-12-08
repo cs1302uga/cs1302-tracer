@@ -489,6 +489,48 @@ class GuestCallEventIntegrationTest {
             """;
 
     /**
+     * A submitted collection's {@code iterator} starts a background thread and joins it while no other job thread was
+     * alive before the call (issue #108). Because {@code toArray} runs single-threaded when isolated, the started
+     * thread stays suspended until the stall-and-share fallback resumes other threads after
+     * {@link GuestInvocation#STALL_LIMIT_MILLIS}, ends the pause, and lets the call complete without deadlocking.
+     */
+    private static final String QUIET_CALL_JOINS_STARTED_THREAD = """
+            import java.util.AbstractCollection;
+            import java.util.Iterator;
+            import java.util.List;
+            public class Main {
+                static int value;
+                static boolean done;
+                static void compute() {
+                    int x = 42; // BG
+                    value = x;
+                }
+                public static void main(String[] args) {
+                    AbstractCollection<Integer> bag = new AbstractCollection<>() {
+                        public Iterator<Integer> iterator() {
+                            if (!done) {
+                                done = true;
+                                Thread t = new Thread(Main::compute);
+                                t.start();
+                                try {
+                                    t.join();
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            }
+                            return List.of(value).iterator();
+                        }
+                        public int size() {
+                            return 1;
+                        }
+                    };
+                    int a = 1; // A
+                    System.out.println(a + ":" + value);
+                }
+            }
+            """;
+
+    /**
      * {@code main} holds a monitor while it calls itself, and a worker's capture calls a submitted map's
      * {@code entrySet}, which needs that monitor. The inner call's exit is not the job's end, so it is not kept: the
      * capture's call releases {@code main} once it has stalled, and {@code main} leaves the monitor.
@@ -1240,6 +1282,29 @@ class GuestCallEventIntegrationTest {
         Run fields = api("started", source, format, InspectionPolicy.FIELDS, null);
         fields.assertCompleted("1" + NL);
         assertThat(fields.lines()).as(fields.label()).doesNotContain(bg);
+    }
+
+    /**
+     * An isolated quiet {@code toArray} call runs single-threaded; when it starts and joins a thread, the
+     * stall-and-share fallback lets that thread run, ends the pause so its step is captured, and finishes without
+     * deadlocking across CLI, Java API, and consecutive reused-guest batch jobs (issue #108).
+     */
+    @Test
+    void anIsolatedQuietCallThatWaitsForAThreadItStartsSharesAndCompletes() throws Exception {
+        String source = QUIET_CALL_JOINS_STARTED_THREAD;
+        List<String> bps = List.of(lineOf(source, "// A"), lineOf(source, "// BG"));
+        int aLine = line(source, "// A");
+        List<Run> runs = new ArrayList<>(List.of(
+                cli("quiet join modern", source, TraceFormat.MODERN, InspectionPolicy.TRUSTED, bps),
+                api("quiet join pytutor", source, TraceFormat.PYTUTOR, InspectionPolicy.TRUSTED, bps)));
+        runs.addAll(batch(List.of(
+                job("quiet join 1", source, TraceFormat.MODERN, InspectionPolicy.TRUSTED, bps),
+                job("quiet join 2", source, TraceFormat.PYTUTOR, InspectionPolicy.TRUSTED, bps))));
+        for (Run run : runs) {
+            run.assertCompleted("1:42" + NL);
+            assertThat(run.lines()).as(run.label()).contains(aLine);
+            assertThat(run.raw()).as(run.label()).contains("42");
+        } // for
     }
 
     /**

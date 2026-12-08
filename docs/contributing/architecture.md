@@ -436,13 +436,16 @@ scope takes its clock as a parameter, so unit tests move time explicitly. When
 the call ends, the event-loop thread tells its `TraceSession`, which adds a
 diagnostic to the job's result.
 
-The wrapper accessors on an exact `java.lang` primitive
-wrapper and the final `java.lang.Enum.hashCode` cannot run submitted code, load
-a class, or raise a requested event; they run with
-`ObjectReference.INVOKE_SINGLE_THREADED` and skip the helper's acknowledgement.
-Every other call keeps the options its caller chose. Every caller but output
-flushing lets other threads run, so a call waiting on a monitor or lock that
-another thread owns completes once that thread releases it.
+The wrapper accessors on an exact `java.lang` primitive wrapper (used as a
+fallback when a wrapper's `value` field is not read directly), the final
+`java.lang.Enum.hashCode`, and `getKey`/`getValue` declared directly by standard
+JDK `Map.Entry` implementations (`HashMap$Node`, `TreeMap$Entry`,
+`AbstractMap$SimpleEntry`, `AbstractMap$SimpleImmutableEntry`, `KeyValueHolder`,
+and `ConcurrentHashMap$Node`) cannot run submitted code, load a class, or raise
+a requested event; they run with `ObjectReference.INVOKE_SINGLE_THREADED` and
+skip the helper's acknowledgement. Every other non-quiet call keeps the options
+its caller chose and lets other threads run, so a call waiting on a monitor or
+lock that another thread owns completes once that thread releases it.
 
 Output flushing decides and flushes while every other thread stays suspended.
 The capture's event has suspended every thread, and both flushes run with
@@ -502,27 +505,39 @@ as a program's stream that writes to a pipe whose only reader is the capturing
 thread, still waits until the deadline. Skipped output reaches a later step, and the job's
 output is drained in full at the end.
 
-Collection and entry-set `toArray` calls are quiet calls
+Collection `toArray`, map `entrySet`, entry-set `toArray`, map entry `getKey`
+and `getValue`, and `Color.getRGB` calls are quiet calls
 (`GuestInvocation.invokeQuietly`). Each loop opens its scope with the job's
 pausable events: a dedicated guest's breakpoint, method-exit, and exception
 requests, or a reusable guest's job requests of those kinds, which exclude the
 harness's sentinel breakpoints. When no live thread other than the caller can
-raise them, a quiet call disables the enabled ones for the call and enables them
-again afterwards. JVM system threads, which are daemon threads in a top-level
-thread group or the JDK's innocuous-thread group, do not count, and neither does a
-reusable guest's harness thread, which runs no job code; any other thread,
-including a virtual thread or its carrier and a program's non-daemon thread in the
-system group, does. A finalizer or cleaner action that the call's code hands to a
-JVM system thread runs with the requests paused. The pause loses only the call's own events, which produce no step,
-and spares a submitted collection's iteration a helper round trip per step under
-chronological capture. While another job thread is alive, every request stays
-enabled, so that thread's steps during the call are captured afterward, at the
-cost of a round trip for each event the call raises. While the requests are
-paused, the scope watches thread starts, with a request that suspends only the
-starting thread unless an enabled thread-start request already exists. When a
-thread that can run job code starts during the call, the
-helper enables the paused requests before it resumes that thread, so the thread's
-events are deferred and handled after the capture like those of any other thread.
+raise them, a quiet call disables the enabled ones for the call, enables them
+again afterwards, and adds `ObjectReference.INVOKE_SINGLE_THREADED` with the
+same `STALL_LIMIT_MILLIS` stall-and-share fallback that output flushing uses
+([#108](https://github.com/cs1302uga/cs1302-tracer/issues/108)). Map inspection
+opens a quiet batch (`GuestInvocation.quiet`) so those thread checks and request
+pauses run once across `entrySet`, `toArray`, and all entry calls rather than
+per entry; if a job thread starts or a call stalls and shares during the batch,
+subsequent calls in that batch revert to the caller's options. JVM system
+threads, which are daemon threads in a top-level thread group or the JDK's
+innocuous-thread group, do not count as job threads, and neither does a reusable
+guest's harness thread, which runs no job code; any other thread, including a
+virtual thread or its carrier and a program's non-daemon thread in the system
+group, does. Keeping other threads suspended during isolated quiet calls avoids
+two VM-wide `commonRef` table walks per call while letting a call that waits on
+another thread recover via stall-and-share; JVM system threads such as finalizers
+and `Cleaner` threads stay paused during those calls (unless the call stalls and
+shares) and resume when the step continues. The pause loses only the call's own
+events, which produce no step, and spares a submitted collection's or map's
+iteration a helper round trip per step under chronological capture. While another
+job thread is alive, every request stays enabled and the call keeps options `0`,
+so that thread's steps during the call are captured afterward, at the cost of a
+round trip for each event the call raises. While the requests are paused, the
+scope watches thread starts, with a request that suspends only the starting
+thread unless an enabled thread-start request already exists. When a thread that
+can run job code starts during the call, the helper enables the paused requests
+before it resumes that thread, so the thread's events are deferred and handled
+after the capture like those of any other thread.
 
 The helper runs handlers only while the loop waits inside a call or for the
 helper's acknowledgement, under the scope's lock, so loop state is never used
@@ -551,10 +566,11 @@ interfaces. Capture preserves the inspected wrapper identity and the element arr
 order and references; a guest exception or null array uses the ordinary fallback
 for that object. Serializers consume the existing collection value without a new
 set-specific kind. Heap inspection disables no event request itself: its
-`toArray` calls are quiet guest calls, which pause requests only while no other
-job thread could reach them, because other threads keep running during the call
-and a request disabled then would hide their breakpoints, steps, exceptions, and
-input reads without a trace. The guest-call helper handles the accessor's own events without
+`toArray`, `entrySet`, `getKey`, `getValue`, and `getRGB` calls are quiet guest
+calls, which pause requests and run single-threaded only while no other job
+thread could reach them (and recover via stall-and-share if blocked); map entry
+arrays are read in chunks (`ARRAY_READ_CHUNK`), and primitive wrappers read
+their `value` field directly before falling back to their getter. The guest-call helper handles the accessor's own events without
 a snapshot or input observation, so accessor reads consume guest input without
 updating the logical cursor, and later observed reads do not reliably
 reconstruct them. See the
