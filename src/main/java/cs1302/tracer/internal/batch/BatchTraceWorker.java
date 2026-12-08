@@ -246,7 +246,10 @@ public final class BatchTraceWorker implements AutoCloseable {
         traceSession.enforce(Math.max(1, files), limits.sourceFiles(), "source_file_limit");
 
         traceSession.phase("compile");
-        return SourcePreparation.prepare(source, Optional.empty(), job.discovery(), job.dependencies());
+        SourcePreparation prepared = SourcePreparation.prepare(source, Optional.empty(), job.discovery(),
+                job.dependencies());
+        traceSession.addDiagnostics(prepared.compilation().diagnostics());
+        return prepared;
     } // prepareSource
 
     /**

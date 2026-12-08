@@ -174,7 +174,7 @@ public final class Tracer {
                     .flatMap(entry -> entry.getValue().stream()
                             .map(line -> new BreakpointLocation(entry.getKey(), line)))
                     .toList();
-            return new BreakpointDiscovery(locations, List.of());
+            return new BreakpointDiscovery(locations, prepared.compilation().diagnostics());
         } catch (IOException | RuntimeException failure) {
             return new BreakpointDiscovery(List.of(), List.of(failure.toString()));
         } // try

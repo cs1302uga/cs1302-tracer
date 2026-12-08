@@ -487,6 +487,20 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Skipping `module-info.java` during class-path compilation**
+  ([#103](https://github.com/cs1302uga/cs1302-tracer/issues/103)): because the
+  tracer compiles and runs programs on the class path (never on a module path),
+  any `module-info.java` discovered under a source root or submitted in a source
+  bundle is now skipped during compilation rather than handed to `javac`.
+  Previously, a project whose `module-info.java` required a module shipped in a
+  `--class-path` / `TraceClassPath` JAR failed compilation with `module not
+  found`, even though the program compiled and ran on the class path without
+  `module-info.java`. Programs that require only JDK modules keep tracing as
+  before. Envelope CLI runs (`--result-envelope`), `Tracer.trace`,
+  `Tracer.discoverBreakpoints`, and `batch-trace` / `BatchTracer` jobs record a
+  non-fatal note in `diagnostics` naming each skipped `module-info.java`. No
+  Java API, CLI, or JSON schema changes.
+
 - **Unreadable `--stdin-file`**
   ([#102](https://github.com/cs1302uga/cs1302-tracer/issues/102)): a CLI
   `trace --stdin-file` that is missing, names a directory, cannot be read, or is
@@ -578,6 +592,7 @@ None so far.
 
 ### Commits
 
+- [`22f949e`](https://github.com/cs1302uga/cs1302-tracer/commit/22f949ec393af903f9c81522bf791c5e6d8b844a) Run isolated quiet trusted-inspection calls single-threaded.
 - [`1e85aad`](https://github.com/cs1302uga/cs1302-tracer/commit/1e85aad8ca7653c1f8c8c42d26784cecf883fd75) Replace reusable batch guests that retain leftover cleanup work.
 - [`28718df`](https://github.com/cs1302uga/cs1302-tracer/commit/28718dfecc183587542381c0bfd44c4f56c8205c) Link #114 and #117 in the Unreleased changelog.
 - [`5f88766`](https://github.com/cs1302uga/cs1302-tracer/commit/5f88766dba4f6c37db71b720dc7f9516b522496f) Correct Windows JDI transport and JaCoCo scope in docs.

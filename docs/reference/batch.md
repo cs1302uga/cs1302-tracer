@@ -70,6 +70,9 @@ unless `accumulateBreakpoints` is true. Chronological capture already retains
 repeated hits. Include source dependencies in the request for reproducible jobs.
 Under `TRUSTED` inspection, packaged batch sources can also discover matching
 source roots in the process working directory, `src/main/java`, or `src`.
+Because jobs compile and run on the class path, any `module-info.java` submitted
+in a bundle or discovered under a source root is skipped during compilation and
+noted in `diagnostics`.
 `FIELDS` and multithread capture use only submitted sources.
 
 `includePrimitiveBits` applies independently to each job, including consecutive

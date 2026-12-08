@@ -78,11 +78,11 @@ class CompilationBoundaryTest {
                 Optional.of(directory.resolve("absent")))) {
             assertThat(compiled.compiledClassNames()).contains("C");
         }
-        var method = CompilationHelper.class.getDeclaredMethod("writeSourceFiles", Path.class, List.class);
+        var method = CompilationHelper.class.getDeclaredMethod("writeSourceFiles", Path.class, List.class, Set.class);
         method.setAccessible(true);
         var invalid = new CompilationHelper.SourceFile("C.txt", "", StaticJavaParser.parse("class C {}"));
-        assertThatThrownBy(() -> method.invoke(null, directory, List.of(invalid))).cause()
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid or duplicate");
+        assertThatThrownBy(() -> method.invoke(null, directory, List.of(invalid), new java.util.LinkedHashSet<>()))
+                .cause().isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid or duplicate");
     }
 
     @Test

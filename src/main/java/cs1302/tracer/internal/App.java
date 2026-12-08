@@ -422,6 +422,7 @@ public class App {
                     session.enforce(Math.max(1, files), limits.sourceFiles(), "source_file_limit");
                     try (SourcePreparation prepared = SourcePreparation.prepare(
                             source, getInputPath(), resolvedJob.discovery(), resolvedJob.dependencies())) {
+                        session.addDiagnostics(prepared.compilation().diagnostics());
                         submitted = prepared.submitted();
                         snapshots = executeBoundedSource(prepared, session, guestStdin);
                     } // try

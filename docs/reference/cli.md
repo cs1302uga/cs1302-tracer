@@ -285,7 +285,10 @@ neighboring-source discovery:
 | Stdin | Search the process working directory, `src/main/java`, then `src` for the entry file's package directory; use the first match. |
 | Entry file without a package declaration | No neighboring-source root is inferred, including when helper files sit beside the input file. Submit all required source in a bundle. |
 
-Compilation can use extra sources beneath that root. Such discovered dependencies
+Compilation can use extra sources beneath that root. Because the tracer compiles
+and runs programs on the class path, any `module-info.java` discovered under the
+source root or submitted in a source bundle is skipped during compilation;
+`--result-envelope` runs record a note in `diagnostics`. Such discovered dependencies
 do not appear in the result's submitted `sources` map, so the map alone does not
 establish that all executed source was included in the submitted text. The working
 directory can therefore affect stdin jobs.
@@ -571,7 +574,10 @@ path at that pattern's position. Overlapping selections retain the first occurre
 of the same normalized absolute path. The compiled job output precedes dependencies;
 platform classes retain their normal precedence. A directory does not implicitly
 include JARs stored inside it or request compilation of its `.java` files. The
-[source-discovery rules](#source-input-and-discovery) apply independently. Local manifest dependencies
+[source-discovery rules](#source-input-and-discovery) apply independently;
+any `module-info.java` under the source root or in a bundle is skipped during
+compilation because dependencies are placed on the class path rather than a
+module path. Local manifest dependencies
 are followed transitively; manifest entries are URLs rather than glob patterns.
 Manifest directory URLs require a trailing `/`; directories named without it and
 archives named with it are ignored. Literal command-line directory paths do not

@@ -13,7 +13,8 @@ import java.util.List;
  * Direct construction preserves supplied order without sorting, deduplication, or result-consistency validation.
  *
  * @param breakpoints Discovered locations in their supplied order.
- * @param diagnostics Preparation diagnostics; discovery supplies an empty list on success.
+ * @param diagnostics Preparation diagnostics; empty on success unless preparation recorded a non-fatal note such as
+ *     skipping {@code module-info.java}.
  * @see BreakpointLocation
  * @see Tracer#discoverBreakpoints(String, TraceClassPath)
  */
