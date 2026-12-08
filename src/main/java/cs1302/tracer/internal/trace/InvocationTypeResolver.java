@@ -44,8 +44,10 @@ final class InvocationTypeResolver {
      */
     InvocationTypeResolver(List<CompilationUnit> units) {
         for (CompilationUnit unit : units) {
+            SourceAnalysis.checkDeadline();
             if (unit != null) {
                 for (CallableDeclaration<?> method : unit.findAll(CallableDeclaration.class)) {
+                    SourceAnalysis.checkDeadline();
                     try {
                         ResolvedMethodLikeDeclaration resolved = resolve(method);
                         String key = resolved.declaringType().getQualifiedName() + "#"

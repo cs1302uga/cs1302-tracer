@@ -6,7 +6,9 @@
  * {@link cs1302.tracer.internal.trace.ExecutionSnapshot} values for both guest paths, hiding type prepass ordering,
  * static-field scope and presentation order, and shared heap traversal. Sessions retain budget and admission ownership.
  * Source analysis and prepared class-file descriptors and signatures supply evidence for generic type label
- * and lambda reconstruction. Binary declaration identities stay separate from canonical display names.
+ * and lambda reconstruction; source analysis checks the active {@link cs1302.tracer.internal.execution.TraceSession}
+ * deadline per unit and declaration and stops promptly with {@code source_analysis_timeout} if the deadline expires
+ * before guest tracing proceeds. Binary declaration identities stay separate from canonical display names.
  * {@link cs1302.tracer.internal.trace.ReifiedTypeMetadata} owns type evidence for one snapshot,
  * while {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
  * Hidden binary lambda objects have separate functional-interface views. Heap inspection finalizes their

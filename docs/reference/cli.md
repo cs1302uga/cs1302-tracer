@@ -297,14 +297,17 @@ and uses the same neighboring-source discovery:
 | --- | --- |
 | `--source-path <dirs>` (optional, repeatable) | Platform-separated directory list (`:` on Unix, `;` on Windows) appended in order, matching `javac -sourcepath`. Empty components mean the working directory. Overrides automatic inference completely, including for mismatched package directories and multi-root layouts (such as Maven `src/main/java` and `src/test/java`). Missing or non-directory entries fail preparation (exit status 1; `compile_error` envelope with `--result-envelope`). |
 | `--input FILE` (packaged entry, no `--source-path`) | The parent directories of `FILE` must end in the entry file's package path. The directory above that matching path is the root. |
-| `--input FILE` (single default-package file, no `--source-path`) | Uses `FILE`'s parent directory as the source root, matching `javac Driver.java` in that folder. AST evidence parses only the extra `.java` files that `javac` actually compiled rather than scanning the folder. Does not apply when `FILE` contains a delimited bundle. |
+| `--input FILE` (single default-package file, no `--source-path`) | Uses `FILE`'s parent directory as the source root, matching `javac Driver.java` in that folder. Does not apply when `FILE` contains a delimited bundle. |
 | Stdin (packaged entry, no `--source-path`) | Search the process working directory, `src/main/java`, then `src` for the entry file's package directory; use the first match. |
 | Stdin or delimited bundle without a package declaration (no `--source-path`) | No neighboring-source root is inferred. Submit all required source in a bundle or pass `--source-path`. |
 
 Compilation can use extra sources beneath those roots, and prefers those source
 files over `--class-path` entries for the same type regardless of file
 timestamps (`-Xprefer:source`), so freshly compiled output directories or
-in-place `.class` files do not hide discovered sources from tracing. Because
+in-place `.class` files do not hide discovered sources from tracing. AST
+analysis parses only submitted sources plus the extra `.java` files that `javac`
+actually compiled, sharing one type solver per job so unused files under a large
+source root are not parsed or resolved. Because
 the tracer compiles and runs programs on the class path, any `module-info.java`
 discovered under a source root or submitted in a source bundle is skipped during
 compilation; `--result-envelope` runs record a note in `diagnostics`. Such

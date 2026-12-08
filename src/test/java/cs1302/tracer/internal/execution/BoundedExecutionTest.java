@@ -5,7 +5,10 @@ import cs1302.tracer.api.TraceLimits;
 import static org.assertj.core.api.Assertions.*;
 import com.google.gson.*;
 import cs1302.tracer.internal.CompilationHelper;
+import cs1302.tracer.internal.SourcePreparation;
 import cs1302.tracer.internal.trace.DebugTraceHelper;
+import cs1302.tracer.internal.trace.PersistentGuestSession;
+import cs1302.tracer.internal.trace.SourceAnalysis;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -395,6 +398,120 @@ class BoundedExecutionTest {
                 throw new AssertionError("Session leaked");
             }
             System.exit(3);
+        }
+    }
+
+    @Test
+    void crowdedPackageWithUnusedSourcesCompletesWithinShortDeadline() throws Exception {
+        Path src = Files.createDirectories(directory.resolve("src"));
+        Path appDir = Files.createDirectories(src.resolve("cs1302/app"));
+        Path labDir = Files.createDirectories(src.resolve("cs1302/lab0"));
+        Path driver = Files.writeString(appDir.resolve("Driver.java"), """
+                package cs1302.app;
+                public class Driver {
+                    public static void main(String[] args) {
+                        int x = 1 + 2;
+                        System.out.println(x);
+                    }
+                }
+                """);
+        for (int i = 0; i < 300; i++) {
+            Path pkgDir = i < 200 ? labDir : appDir;
+            String pkgName = i < 200 ? "cs1302.lab0" : "cs1302.app";
+            Files.writeString(pkgDir.resolve("Unused" + i + ".java"), """
+                    package %s;
+                    import java.util.*;
+                    import java.util.function.Function;
+                    public class Unused%d<T extends Comparable<T>> {
+                        private static final Function<String, Integer> LEN = s -> s.length();
+                        public List<T> filter(List<T> items) {
+                            return items;
+                        }
+                    }
+                    """.formatted(pkgName, i));
+        }
+        var result = run(List.of("cs1302.tracer.internal.App", "trace", "-f", "modern", "-a",
+                "--result-envelope", "--timeout-ms", "5000", "-i", driver.toString()));
+        assertThat(result.get("status").getAsString()).isEqualTo("completed");
+        assertThat(result.get("complete").getAsBoolean()).isTrue();
+        assertThat(result.get("stdout").getAsString()).isEqualTo("3" + System.lineSeparator());
+        assertThat(result.getAsJsonObject("counters").get("elapsedMillis").getAsLong()).isLessThan(5000L);
+        assertThat(result.getAsJsonObject("trace").getAsJsonArray("steps")).isNotEmpty();
+    }
+
+    @Test
+    void deadlineExpiryDuringSourceAnalysisReportsSourceAnalysisTimeout() throws Exception {
+        Path src = Files.createDirectories(directory.resolve("many"));
+        Path pkg = Files.createDirectories(src.resolve("demo"));
+        for (int i = 0; i < 150; i++) {
+            Files.writeString(pkg.resolve("Unit" + i + ".java"), """
+                    package demo;
+                    import java.util.List;
+                    import java.util.function.Function;
+                    public class Unit%d<T extends Comparable<T>> {
+                        private static final Function<String, Integer> LEN = s -> s.length();
+                        public List<T> id(List<T> values) {
+                            Function<T, String> fmt = v -> String.valueOf(v);
+                            return values;
+                        }
+                    }
+                    """.formatted(i));
+        }
+        List<com.github.javaparser.ast.CompilationUnit> units = SourcePreparation.discoverAllCompilationUnits(
+                List.of(), List.of(src), List.of(src));
+        assertThat(units).hasSize(150);
+
+        // 1ms deadline expires during source analysis and reports source_analysis_timeout with a diagnostic.
+        TraceLimits tinyTimeout = TraceLimits.unlimited().toBuilder().timeoutMillis(1).build();
+        try (var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+            session.phase("trace");
+            long startNanos = System.nanoTime();
+            TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
+                    () -> SourceAnalysis.from(units));
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            assertThat(caught).isNotNull();
+            assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
+            assertThat(elapsedMs).isLessThan(2000L);
+            TraceResult result = session.result("modern", null, caught);
+            assertThat(result.status()).isEqualTo("stopped");
+            assertThat(result.stopReason()).isEqualTo("source_analysis_timeout");
+            assertThat(result.phase()).isEqualTo("trace");
+            assertThat(result.diagnostics()).anySatisfy(note -> assertThat(note)
+                    .contains("source analysis").contains("150 compilation unit(s)"));
+        }
+
+        // Pre-cancelled session stops with cancelled rather than source_analysis_timeout.
+        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
+            session.phase("trace");
+            session.cancel();
+            TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
+                    () -> SourceAnalysis.from(units));
+            assertThat(caught).isNotNull();
+            assertThat(caught.getMessage()).isEqualTo("cancelled");
+            TraceResult result = session.result("modern", null, caught);
+            assertThat(result.stopReason()).isEqualTo("cancelled");
+            assertThat(result.diagnostics()).noneMatch(note -> note.contains("source analysis"));
+        }
+
+        // Dedicated and persistent trace paths both propagate source_analysis_timeout cleanly.
+        String trivial = "public class Main { public static void main(String[] args) { int n = 1; } }";
+        try (var compiled = CompilationHelper.compile(trivial)) {
+            try (var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+                session.phase("trace");
+                TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
+                        () -> DebugTraceHelper.traceChronologicalWithSpecs(compiled, List.of(), units, true, ""));
+                assertThat(caught).isNotNull();
+                assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
+            }
+            try (var persistent = PersistentGuestSession.create();
+                    var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+                session.phase("trace");
+                session.attach(persistent.process(), false);
+                TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
+                        () -> persistent.traceChronologicalWithSpecs(compiled, List.of(), units, true, ""));
+                assertThat(caught).isNotNull();
+                assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
+            }
         }
     }
 

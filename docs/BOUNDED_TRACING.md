@@ -16,8 +16,11 @@ binary dependencies, or copied resource trees. Dependency selection and copying
 run during preparation before compilation; the tracing deadline does not bound
 that work. Whole-job resource limits remain the runner's responsibility.
 The tracing deadline begins when execution enters the trace phase, after source
-reading, parsing, and compilation. Dedicated guest launch is within that phase;
-reusable guest startup happens before it and is not covered by this deadline.
+reading, parsing, and compilation. Source analysis (AST indexing and symbol
+resolution) and dedicated guest launch are within that phase; reusable guest
+startup happens before it and is not covered by this deadline. If the deadline
+expires during source analysis, the job stops promptly with
+`source_analysis_timeout`.
 
 Use `--unlimited` to disable these defaults. An explicit individual limit still
 applies with `--unlimited`, regardless of option order; zero disables that limit.
@@ -76,7 +79,7 @@ This limitation does not change the dedicated CLI envelope's exception reporting
 
 | Option | Meaning |
 | --- | --- |
-| `--timeout-ms` | Monotonic elapsed deadline beginning at the trace phase. Dedicated launch is included; source preparation and reusable guest startup are excluded. The runner must bound the whole job. |
+| `--timeout-ms` | Monotonic elapsed deadline beginning at the trace phase. Source analysis and dedicated launch are included; source preparation and reusable guest startup are excluded. The runner must bound the whole job. |
 | `--max-snapshots` | Number of complete snapshots captured, including snapshots subsequently replaced in selected-breakpoint mode. The next attempted snapshot stops the job. |
 | `--max-output-bytes` | Retained guest bytes **per stream**, independently for stdout and stderr. Excess bytes trigger a stop; retention is capped before copying them. |
 | `--max-heap-objects` | Distinct reachable object identities per snapshot. |
@@ -329,7 +332,8 @@ on stderr without an envelope. Thread-only entries require multithread capture.
 
 | Code | Status | Entry points | Meaning and configuration |
 | --- | --- | --- | --- |
-| `timeout` | `stopped` | CLI, Java, batch | Trace-phase deadline reached; `--timeout-ms` / `timeoutMillis`. |
+| `timeout` | `stopped` | CLI, Java, batch | Trace-phase deadline reached during guest launch, execution, or exit wait; `--timeout-ms` / `timeoutMillis`. |
+| `source_analysis_timeout` | `stopped` | CLI, Java, batch | Trace-phase deadline reached during AST source analysis; `--timeout-ms` / `timeoutMillis`. Diagnostics report the number of compilation units being analyzed. |
 | `cancelled` | `stopped` | CLI, Java, batch | Tracing owner interrupted or internal cancellation requested. |
 | `snapshot_limit` | `stopped` | CLI, Java, batch | Completed-capture cap; `--max-snapshots` / `snapshots`. |
 | `output_limit` | `stopped` | CLI, Java, batch | Per-stream retained output cap; `--max-output-bytes` / `outputBytes`. |

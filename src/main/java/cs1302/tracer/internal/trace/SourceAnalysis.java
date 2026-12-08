@@ -12,6 +12,7 @@ import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.Expression;
+import cs1302.tracer.internal.execution.TraceSession;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -130,6 +131,14 @@ public final class SourceAnalysis {
         return EMPTY;
     } // empty
 
+    /** Checks the active tracing session's deadline and cancellation state during source analysis. */
+    static void checkDeadline() {
+        TraceSession session = TraceSession.current();
+        if (session != null) {
+            session.check();
+        } // if
+    } // checkDeadline
+
     /**
      * Builds and indexes source information from a list of compilation units.
      *
@@ -146,19 +155,38 @@ public final class SourceAnalysis {
             return empty();
         } // if
 
-        AstTypeResolver resolver = new AstTypeResolver(nonNull);
-        Map<String, List<LambdaAssignment>> lambdaMap = new HashMap<>();
-        Map<String, Set<String>> finalMap = new HashMap<>();
-        buildLambdaAndFinalMaps(nonNull, lambdaMap, finalMap);
+        TraceSession session = TraceSession.current();
+        if (session != null) {
+            session.enterSourceAnalysis();
+        } // if
+        try {
+            checkDeadline();
+            AstTypeResolver resolver = new AstTypeResolver(nonNull);
+            Map<String, List<LambdaAssignment>> lambdaMap = new HashMap<>();
+            Map<String, Set<String>> finalMap = new HashMap<>();
+            buildLambdaAndFinalMaps(nonNull, lambdaMap, finalMap);
 
-        Map<String, Map<String, StaticLambda>> staticLambdas = new HashMap<>();
-        for (CompilationUnit cu : nonNull) {
-            for (TypeDeclaration<?> decl : cu.findAll(TypeDeclaration.class)) {
-                binaryName(decl).ifPresent(owner -> indexStaticLambdas(decl, owner, staticLambdas));
+            Map<String, Map<String, StaticLambda>> staticLambdas = new HashMap<>();
+            for (CompilationUnit cu : nonNull) {
+                checkDeadline();
+                for (TypeDeclaration<?> decl : cu.findAll(TypeDeclaration.class)) {
+                    checkDeadline();
+                    binaryName(decl).ifPresent(owner -> indexStaticLambdas(decl, owner, staticLambdas));
+                } // for
             } // for
-        } // for
 
-        return new SourceAnalysis(nonNull, resolver, lambdaMap, finalMap, staticLambdas);
+            return new SourceAnalysis(nonNull, resolver, lambdaMap, finalMap, staticLambdas);
+        } catch (TraceSession.Stopped stopped) {
+            if ("source_analysis_timeout".equals(stopped.getMessage())) {
+                session.addDiagnostics(List.of("Tracing deadline expired during source analysis ("
+                        + nonNull.size() + " compilation unit(s))."));
+            } // if
+            throw stopped;
+        } finally {
+            if (session != null) {
+                session.exitSourceAnalysis();
+            } // if
+        } // try
     } // from
 
     /**
@@ -429,7 +457,9 @@ public final class SourceAnalysis {
     private static void buildLambdaAndFinalMaps(List<CompilationUnit> parsedSources,
             Map<String, List<LambdaAssignment>> lambdaMap, Map<String, Set<String>> finalMap) {
         for (CompilationUnit cu : parsedSources) {
+            checkDeadline();
             for (MethodDeclaration m : cu.findAll(MethodDeclaration.class)) {
+                checkDeadline();
                 String sig = resolveMethodSignature(m);
                 lambdaMap.put(sig, extractMethodLambdaAssignments(m));
 
