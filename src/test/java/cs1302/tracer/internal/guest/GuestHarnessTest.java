@@ -1,11 +1,16 @@
 package cs1302.tracer.internal.guest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -518,6 +523,46 @@ public class GuestHarnessTest {
         original.print("original");
         assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).isEqualTo("beforeafteroriginal");
     } // forwardingPrintStreamRemainsWritableAfterClose
+
+    @Test
+    void forwardingPrintStreamWritesEachPrintlnInOneUnderlyingWrite() {
+        List<String> writes = new ArrayList<>();
+        OutputStream recorder = new OutputStream() {
+            @Override
+            public void write(int b) {
+                writes.add(new String(new byte[] { (byte) b }, StandardCharsets.UTF_8));
+            } // write
+
+            @Override
+            public void write(byte[] b, int off, int len) {
+                writes.add(new String(b, off, len, StandardCharsets.UTF_8));
+            } // write
+        };
+        PrintStream original = new PrintStream(recorder, true, StandardCharsets.UTF_8);
+        AtomicLong counter = new AtomicLong();
+        PrintStream stream = GuestHarness.createForwardingPrintStream(original, counter);
+
+        String nl = System.lineSeparator();
+        stream.println();
+        stream.println(true);
+        stream.println('x');
+        stream.println(42);
+        stream.println(99L);
+        stream.println(1.5f);
+        stream.println(2.5d);
+        stream.println(new char[] { 'a', 'b' });
+        stream.println("A tick");
+        stream.println((String) null);
+        stream.println((Object) "obj");
+        stream.println((Object) null);
+
+        List<String> expected = List.of(nl, "true" + nl, "x" + nl, "42" + nl, "99" + nl, "1.5" + nl, "2.5" + nl,
+                "ab" + nl, "A tick" + nl, "null" + nl, "obj" + nl, "null" + nl);
+        assertThat(writes).containsExactlyElementsOf(expected);
+        long expectedBytes = expected.stream().mapToLong(s -> s.getBytes(StandardCharsets.UTF_8).length).sum();
+        assertThat(counter.get()).isEqualTo(expectedBytes);
+        assertThatThrownBy(() -> stream.println((char[]) null)).isInstanceOf(NullPointerException.class);
+    } // forwardingPrintStreamWritesEachPrintlnInOneUnderlyingWrite
 
     @Test
     void testVariousMainEntryPoints() {
