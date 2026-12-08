@@ -1,5 +1,5 @@
 name: Configure Maven repository mirror
-description: Merge the verified JVNet-to-Central mirror after setup-java creates settings.
+description: Configure the authenticated CI mirror when mirror secrets are present, or merge the verified JVNet-to-Central mirror after setup-java creates settings.
 runs:
   using: composite
   steps:
@@ -12,7 +12,7 @@ runs:
       if: runner.os == 'Windows'
       shell: pwsh
       run: python scripts/configure_maven.py
-    - name: Preserve settings and install the JVNet mirror
+    - name: Preserve settings and configure Maven mirror
       if: runner.os != 'Windows'
       shell: bash
       env:

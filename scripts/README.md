@@ -40,10 +40,15 @@ describes version ownership and coverage.
 
 ## Maven repository setup
 
-`./scripts/uv run --locked python scripts/configure_maven.py` merges the shared
-JVNet-to-Central mirror into user Maven settings. An optional path selects another
-settings file. Changed existing settings receive a backup beside the original;
-credentials and unrelated settings are retained. See the
+`./scripts/uv run --locked python scripts/configure_maven.py` configures user
+Maven settings: when `MAVEN_MIRROR_URL` (HTTPS), `MAVEN_MIRROR_USERNAME`, and
+`MAVEN_MIRROR_PASSWORD` are all non-empty, it configures the authenticated
+`ops-maven-central` mirror (`central,jvnet-nexus-releases`) using environment
+interpolation (`${env.MAVEN_MIRROR_*}`) without writing plaintext credentials;
+otherwise it removes any stale `ops-maven-central` entries and merges the shared
+JVNet-to-Central mirror from `.mvn/jvnet-mirror.xml`. An optional path selects
+another settings file. Changed existing settings receive a backup beside the
+original; credentials and unrelated settings are retained. See the
 [development guide](../docs/contributing/development.md#legacy-jvnet-repository-workaround)
 for the verified dependency path, scope, and removal criteria. CI uses the same
 script after `setup-java`; native Windows runners use `setup-python` because the
