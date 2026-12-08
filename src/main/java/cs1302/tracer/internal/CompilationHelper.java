@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -396,15 +397,20 @@ public class CompilationHelper {
         boolean previewEnabled = detectPreviewUsage(sourceFiles.stream().map(SourceFile::ast).toList());
         Path workingDir = Files.createTempDirectory("code-tracer");
         try {
-            List<File> files = writeSourceFiles(workingDir, sourceFiles);
-            Set<String> classes = compileFiles(workingDir, files, sourceRoot, previewEnabled,
-                    dependencies.binaryRoots());
+            Set<String> skippedModuleInfos = new LinkedHashSet<>();
+            List<File> files = writeSourceFiles(workingDir, sourceFiles, skippedModuleInfos);
+            Set<String> classes = files.isEmpty() ? Set.of() : compileFiles(workingDir, files, sourceRoot,
+                    previewEnabled, dependencies.binaryRoots(), skippedModuleInfos);
             SourceFile entryPoint = findEntryPoint(sourceFiles);
             MethodDeclaration mainMethod = findMain(entryPoint.ast());
             String mainClass = getMainBinaryName(entryPoint.ast(), mainMethod, classes);
+            List<String> compilationDiagnostics = skippedModuleInfos.stream()
+                    .map(skipped -> "Skipped " + skipped + " during compilation because the tracer compiles and runs "
+                            + "programs on the class path.")
+                    .toList();
             return finish.apply(new CompilationResult(workingDir, classes, mainClass,
                     sourceRoot.isPresent() ? sourceRoot : Optional.of(workingDir), previewEnabled,
-                    dependencies.entries()));
+                    dependencies.entries(), compilationDiagnostics));
         } catch (IOException | RuntimeException | Error failure) {
             cleanupAfterFailure(workingDir, failure);
             throw failure;
@@ -433,11 +439,12 @@ public class CompilationHelper {
      * @param sourceRoot Optional Java source search root.
      * @param previewEnabled Whether preview features are enabled.
      * @param binaryRoots Prepared dependency directories.
+     * @param skippedModuleInfos Collector for any {@code module-info.java} skipped on the source path.
      * @return Compiled binary names.
      * @throws IOException On file manager failure.
      */
     private static Set<String> compileFiles(Path workingDir, List<File> files, Optional<Path> sourceRoot,
-            boolean previewEnabled, List<Path> binaryRoots) throws IOException {
+            boolean previewEnabled, List<Path> binaryRoots, Set<String> skippedModuleInfos) throws IOException {
         Set<String> classes = new HashSet<>();
         JavaCompiler compiler = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(),
                 "Could not get Java compiler");
@@ -448,14 +455,7 @@ public class CompilationHelper {
             classPath.addAll(binaryRoots);
             standard.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
             standard.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
-            JavaFileManager forwarding = new ForwardingJavaFileManager<>(standard) {
-                @Override
-                public JavaFileObject getJavaFileForOutput(Location location, String className, Kind kind,
-                        FileObject sibling) throws IOException {
-                    classes.add(className);
-                    return super.getJavaFileForOutput(location, className, kind, sibling);
-                } // getJavaFileForOutput
-            };
+            JavaFileManager forwarding = classPathFileManager(standard, classes, skippedModuleInfos);
             boolean success = compiler.getTask(null, forwarding, diagnostics,
                     buildCompilerOptions(workingDir, sourceRoot, previewEnabled), null,
                     standard.getJavaFileObjectsFromFiles(files)).call();
@@ -468,15 +468,53 @@ public class CompilationHelper {
     } // compileFiles
 
     /**
-     * Writes source files to a destination directory.
+     * Wraps a file manager to record compiled output classes and skip {@code module-info.java} on the source path,
+     * since the tracer compiles and runs programs on the class path.
+     *
+     * @param standard Underlying standard file manager.
+     * @param classes Collector for compiled output class binary names.
+     * @param skippedModuleInfos Collector for skipped {@code module-info.java} paths.
+     * @return Forwarding file manager.
+     */
+    static JavaFileManager classPathFileManager(StandardJavaFileManager standard, Set<String> classes,
+            Set<String> skippedModuleInfos) {
+        return new ForwardingJavaFileManager<>(standard) {
+            @Override
+            public JavaFileObject getJavaFileForOutput(Location location, String className, Kind kind,
+                    FileObject sibling) throws IOException {
+                classes.add(className);
+                return super.getJavaFileForOutput(location, className, kind, sibling);
+            } // getJavaFileForOutput
+
+            @Override
+            public JavaFileObject getJavaFileForInput(Location location, String className, Kind kind)
+                    throws IOException {
+                if (location == StandardLocation.SOURCE_PATH && "module-info".equals(className)) {
+                    JavaFileObject found = super.getJavaFileForInput(location, className, kind);
+                    if (found != null) {
+                        skippedModuleInfos.add(found.getName());
+                    } // if
+                    return null;
+                } // if
+                return super.getJavaFileForInput(location, className, kind);
+            } // getJavaFileForInput
+        };
+    } // classPathFileManager
+
+    /**
+     * Writes compilable source files to a destination directory, validating every path and skipping submitted
+     * {@code module-info.java} files because the tracer compiles and runs programs on the class path.
      *
      * @param workingDir Target directory.
      * @param sourceFiles List of source files.
-     * @return List of created File objects.
+     * @param skippedModuleInfos Collector for skipped {@code module-info.java} paths.
+     * @return List of created File objects to compile.
      * @throws IOException On write error.
      */
-    private static List<File> writeSourceFiles(Path workingDir, List<SourceFile> sourceFiles) throws IOException {
-        List<File> allSourceFiles = new ArrayList<>();
+    private static List<File> writeSourceFiles(Path workingDir, List<SourceFile> sourceFiles,
+            Set<String> skippedModuleInfos) throws IOException {
+        List<File> compilableFiles = new ArrayList<>();
+        List<String> compilableContents = new ArrayList<>();
         Set<Path> destinations = new HashSet<>();
         // Validate the complete input before any write into this private directory.
         for (SourceFile sf : sourceFiles) {
@@ -487,14 +525,19 @@ public class CompilationHelper {
                     || !relative.toString().endsWith(".java") || !destinations.add(target)) {
                 throw new IllegalArgumentException("Invalid or duplicate source path: " + path);
             } // if
-            allSourceFiles.add(target.toFile());
+            if ("module-info.java".equals(relative.getFileName().toString())) {
+                skippedModuleInfos.add(path);
+            } else {
+                compilableFiles.add(target.toFile());
+                compilableContents.add(sf.content());
+            } // if
         } // for
-        for (int i = 0; i < sourceFiles.size(); i++) {
-            Path target = allSourceFiles.get(i).toPath();
+        for (int i = 0; i < compilableFiles.size(); i++) {
+            Path target = compilableFiles.get(i).toPath();
             Files.createDirectories(target.getParent());
-            Files.writeString(target, sourceFiles.get(i).content(), java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.writeString(target, compilableContents.get(i), java.nio.file.StandardOpenOption.CREATE_NEW);
         } // for
-        return allSourceFiles;
+        return compilableFiles;
     } // writeSourceFiles
 
     /**
@@ -690,13 +733,30 @@ public class CompilationHelper {
      * @param sourceRoot The source root used during compilation, if any.
      * @param previewEnabled True if preview features were enabled during compilation.
      * @param dependencies Prepared binary dependencies, owned by the enclosing preparation.
+     * @param diagnostics Non-fatal compilation notes, such as skipped {@code module-info.java} files.
      */
     @API(status = API.Status.INTERNAL, since = "4.0.0")
     public record CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
-            Optional<Path> sourceRoot, boolean previewEnabled, List<Path> dependencies) implements AutoCloseable {
+            Optional<Path> sourceRoot, boolean previewEnabled, List<Path> dependencies, List<String> diagnostics)
+            implements AutoCloseable {
 
         /**
-         * Detaches the effective dependency path list.
+         * Detaches the effective dependency path and diagnostic lists.
+         * @param classPath Owned class output directory.
+         * @param compiledClassNames Compiled binary names.
+         * @param mainClass Main entry class.
+         * @param sourceRoot Optional source root.
+         * @param previewEnabled Preview compilation status.
+         * @param dependencies Prepared binary dependency paths.
+         * @param diagnostics Non-fatal compilation notes.
+         */
+        public CompilationResult {
+            dependencies = List.copyOf(dependencies);
+            diagnostics = List.copyOf(diagnostics);
+        } // CompilationResult
+
+        /**
+         * Constructs a result with no compilation diagnostics.
          * @param classPath Owned class output directory.
          * @param compiledClassNames Compiled binary names.
          * @param mainClass Main entry class.
@@ -704,8 +764,9 @@ public class CompilationHelper {
          * @param previewEnabled Preview compilation status.
          * @param dependencies Prepared binary dependency paths.
          */
-        public CompilationResult {
-            dependencies = List.copyOf(dependencies);
+        public CompilationResult(Path classPath, Set<String> compiledClassNames, String mainClass,
+                Optional<Path> sourceRoot, boolean previewEnabled, List<Path> dependencies) {
+            this(classPath, compiledClassNames, mainClass, sourceRoot, previewEnabled, dependencies, List.of());
         } // CompilationResult
 
         /**

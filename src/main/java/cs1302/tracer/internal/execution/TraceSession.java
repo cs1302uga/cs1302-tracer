@@ -121,6 +121,15 @@ public final class TraceSession implements AutoCloseable {
     } // enableMultithread
 
     /**
+     * Records non-fatal preparation or execution diagnostics for the job's result.
+     *
+     * @param notes Diagnostic messages in order.
+     */
+    public void addDiagnostics(List<String> notes) {
+        diagnostics.addAll(notes);
+    } // addDiagnostics
+
+    /**
      * Returns thread capture state, or null for legacy capture.
      *
      * @return Per-job thread capture.

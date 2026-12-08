@@ -218,6 +218,8 @@ metacharacters in the filename. A directory is a root containing package-relativ
 sources or add JARs stored inside it. A regular file must be a readable JAR archive,
 regardless of its filename suffix. All entries use the host filesystem. There is
 no Maven resolution, module-path configuration, or separate compile/runtime list.
+Any `module-info.java` submitted in a bundle or discovered under a source root
+is skipped during compilation, and the result's `diagnostics` records a note.
 Source-discovery roots are not implicit binary dependency entries; add them
 explicitly when they also contain precompiled classes required by the program.
 
