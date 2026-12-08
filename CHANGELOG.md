@@ -487,6 +487,20 @@ None so far.
   handlers); use `--max-jobs-per-worker 1` for batches that may contain such
   programs. No Java API, CLI, or JSON changes.
 
+- **Fork-safe CI Maven mirror:** `scripts/configure_maven.py`,
+  `.github/actions/configure-maven/action.yml`, and the Maven-invoking CI
+  workflows (`.github/workflows/build.yml` and
+  `.github/workflows/docs-deploy.yml`) now route Maven Central and legacy JVNet
+  artifact resolution through an authenticated pull-through mirror
+  (`ops-maven-central`, `mirrorOf: central,jvnet-nexus-releases`) when
+  `MAVEN_MIRROR_URL` (HTTPS), `MAVEN_MIRROR_USERNAME`, and
+  `MAVEN_MIRROR_PASSWORD` are all set, using `${env.MAVEN_MIRROR_*}` server
+  interpolation so plaintext credentials are never written to `settings.xml`.
+  When any variable is empty or unset (fork pull requests and local contributor
+  builds), `configure_maven.py` removes any stale `ops-maven-central` entries
+  and falls back to `.mvn/jvnet-mirror.xml` against direct Maven Central. CI and
+  tooling only; no Java API, CLI, or output changes.
+
 - **Static method-reference reconstruction**
   ([#97](https://github.com/cs1302uga/cs1302-tracer/issues/97)): static fields
   initialized with method or constructor references (such as `Math::abs`,
@@ -735,6 +749,7 @@ None so far.
 
 ### Commits
 
+- [`0c39b58`](https://github.com/cs1302uga/cs1302-tracer/commit/0c39b5885a5848e4a6212097c6bfa5281b574d05) Reconstruct static method-reference initializers as pass-through lambdas (#128).
 - [`d340bd3`](https://github.com/cs1302uga/cs1302-tracer/commit/d340bd39a1741a09bb8db71f102daeae1499cda2) Add per-call frame identities (callId, frame_id, unique_hash) (#127).
 - [`f7b8760`](https://github.com/cs1302uga/cs1302-tracer/commit/f7b8760953cda2df73e1541d6816c24d51b0e61f) Scope InputObservation MethodExitRequests to non-empty stdin and System.in (#126).
 - [`2a38151`](https://github.com/cs1302uga/cs1302-tracer/commit/2a381510f4572b83ad212b3b538071f249963002) Forward program arguments to main across CLI, batch, and Java API (#125).

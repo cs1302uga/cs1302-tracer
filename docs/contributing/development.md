@@ -566,12 +566,23 @@ Maven gives this exact repository-ID match precedence. On Unix, newly written
 settings and backups have mode 0600. Restore the printed backup to undo a change.
 
 Every Maven CI job invokes `.github/actions/configure-maven` after `setup-java`
-generates settings, including Windows packaging and documentation deployment.
-This merges the same definition into runner user settings. Installation-level
-settings and TLS certificate validation remain unchanged. Other contributors
-must run the local command themselves; Maven does not automatically load the
-checked-in mirror fragment. Reassess this workaround when upgrading Checkstyle;
-remove it once the resolved plugin graph no longer introduces the legacy repository.
+generates settings, including Windows packaging, releases, and documentation
+deployment, passing `MAVEN_MIRROR_URL`, `MAVEN_MIRROR_USERNAME`, and
+`MAVEN_MIRROR_PASSWORD` from repository secrets. When all three variables are
+non-empty (with an `https://` mirror URL), `configure_maven.py` writes an
+`ops-maven-central` mirror covering `central,jvnet-nexus-releases`, removes any
+`central-for-jvnet-releases` mirror so legacy JVNet artifacts also resolve
+through the mirror, and writes a matching `<server>` referencing
+`${env.MAVEN_MIRROR_USERNAME}` and `${env.MAVEN_MIRROR_PASSWORD}` without storing
+plaintext credentials in `settings.xml`. When any variable is unset or empty
+(such as fork pull requests or unauthenticated local builds), it removes any
+stale `ops-maven-central` entries and falls back to `.mvn/jvnet-mirror.xml`
+against direct Maven Central so fork builds never fail with `HTTP 401`.
+Installation-level settings and TLS certificate validation remain unchanged.
+Other contributors must run the local command themselves; Maven does not
+automatically load the checked-in mirror fragment. Reassess the JVNet fallback
+when upgrading Checkstyle; remove it once the resolved plugin graph no longer
+introduces the legacy repository.
 
 Both builds use the repository root as a resource directory to package `LICENSE`,
 so Checkstyle's resource scan also sees generated properties files beneath it.
