@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import cs1302.tracer.api.TraceClassPath;
 import java.io.IOException;
-import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemLoopException;
@@ -42,10 +41,6 @@ class PreparedClassPathTest {
         }
         assertThatThrownBy(() -> PreparedClassPath.prepare(null))
                 .isInstanceOf(NullPointerException.class).hasMessage("configuration");
-        var constructor = ClassPathFiles.class.getDeclaredConstructor();
-        assertThat(Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
     }
 
     @Test

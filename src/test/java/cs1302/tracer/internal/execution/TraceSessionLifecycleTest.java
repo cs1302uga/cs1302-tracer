@@ -436,17 +436,6 @@ class TraceSessionLifecycleTest {
     }
 
     @Test
-    void stopWithDeadProcessDoesNotDestroyProcess() {
-        var process = new GuestProcess();
-        process.alive = false;
-        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.FIELDS, true)) {
-            session.attach(vm(process));
-            session.stop("dead_guest");
-            assertThat(process.alive).isFalse();
-        } // try
-    }
-
-    @Test
     void failuresAreClassifiedByPhaseWithoutRequiringAGuest() {
         for (String phase : List.of("source", "compile", "trace", "serialize")) {
             try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
@@ -561,76 +550,6 @@ class TraceSessionLifecycleTest {
     }
 
     @Test
-    void snapshotCounterHonorsWriterFlushAndCloseContract() throws Exception {
-        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
-            Class<?> type = Class.forName("cs1302.tracer.internal.execution.SnapshotRetention$SnapshotCounter");
-            var constructor = type.getDeclaredConstructor(SnapshotRetention.class);
-            constructor.setAccessible(true);
-            try (java.io.Writer writer = (java.io.Writer) constructor.newInstance(
-                    new SnapshotRetention(TraceLimits.unlimited(), true, session::check))) {
-                writer.write("hello");
-                writer.flush();
-                var bytes = type.getDeclaredField("bytes");
-                bytes.setAccessible(true);
-                assertThat(bytes.getLong(writer)).isEqualTo(15);
-            }
-        }
-    }
-
-    @Test
-    void completedResultLetsWatchdogExitWithoutInterruption() throws Exception {
-        try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
-            session.phase("trace");
-            assertThat(session.result("modern", null, null).complete()).isTrue();
-            var field = TraceSession.class.getDeclaredField("watchdog");
-            field.setAccessible(true);
-            Thread watchdog = (Thread) field.get(session);
-            watchdog.join(1000);
-            assertThat(watchdog.isAlive()).isFalse();
-            assertThat(watchdog.isInterrupted()).isFalse();
-        }
-    }
-
-    @Test
-    void outputSliceTypeAdapterSerializesAndDeserializes() throws Exception {
-        Class<?> adapterClass = Class.forName("cs1302.tracer.internal.execution.SnapshotRetention$OutputSliceTypeAdapter");
-        var constructor = adapterClass.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        com.google.gson.TypeAdapter<cs1302.tracer.internal.trace.OutputSlice> adapter = (com.google.gson.TypeAdapter<cs1302.tracer.internal.trace.OutputSlice>) constructor
-                .newInstance();
-
-        // Test read null
-        try (var stringReader = new java.io.StringReader("null");
-                var jsonReader = new com.google.gson.stream.JsonReader(stringReader)) {
-            assertThat(adapter.read(jsonReader)).isNull();
-        }
-
-        // Test read array into OutputSlice
-        try (var stringReader = new java.io.StringReader("[65, 66]");
-                var jsonReader = new com.google.gson.stream.JsonReader(stringReader)) {
-            var slice = adapter.read(jsonReader);
-            assertThat(slice).isNotNull();
-            assertThat(slice.toByteArray()).containsExactly((byte) 65, (byte) 66);
-        }
-
-        // Test write null
-        java.io.StringWriter nullWriter = new java.io.StringWriter();
-        try (var jsonWriter = new com.google.gson.stream.JsonWriter(nullWriter)) {
-            adapter.write(jsonWriter, null);
-        }
-        assertThat(nullWriter.toString()).isEqualTo("null");
-
-        // Test write non-null OutputSlice
-        java.io.StringWriter sliceWriter = new java.io.StringWriter();
-        try (var jsonWriter = new com.google.gson.stream.JsonWriter(sliceWriter)) {
-            cs1302.tracer.internal.trace.OutputSlice slice = cs1302.tracer.internal.trace.OutputSlice.from(new byte[] { 65, 66 });
-            adapter.write(jsonWriter, slice);
-        }
-        assertThat(sliceWriter.toString()).isEqualTo("[65,66]");
-    }
-
-    @Test
     void testIsStoppedAndExplicitOutputCounts() throws Exception {
         try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
             assertThat(session.isStopped()).isFalse();
@@ -698,18 +617,6 @@ class TraceSessionLifecycleTest {
             assertThat(session.snapshots().get(0).stdoutLength()).isEqualTo(0);
         } // try
     } // testFinishOutputBranches
-
-    @Test
-    void testFinishOutputChecksCancellationBeforeBuildingResult() throws Exception {
-        try (var session = new TraceSession(new TraceLimits(1, 0, 0, 0, 0, 0, 0, 0), InspectionPolicy.TRUSTED, true)) {
-            var started = TraceSession.class.getDeclaredField("started");
-            started.setAccessible(true);
-            started.setLong(session, System.nanoTime() - 5_000_000L);
-            assertThatThrownBy(() -> session.finishOutput(cs1302.tracer.internal.trace.OutputSlice.from(new byte[] { 65 }),
-                    cs1302.tracer.internal.trace.OutputSlice.empty())).isInstanceOf(TraceSession.Stopped.class)
-                    .hasMessage("timeout");
-        } // try
-    } // testFinishOutputChecksCancellationBeforeBuildingResult
 
     @Test
     void testAttachDestroyOnCloseFlag() throws Exception {

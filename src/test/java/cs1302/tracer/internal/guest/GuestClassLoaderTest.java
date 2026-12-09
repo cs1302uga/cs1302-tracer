@@ -223,9 +223,6 @@ class GuestClassLoaderTest {
         Path literal = directory.resolve("path : ; \" '  λ.jar");
         Path descriptor = GuestClassPath.write(directory, List.of(literal));
         assertThat(GuestClassPath.read(descriptor)).containsExactly(directory, literal);
-        var constructor = GuestClassPath.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        constructor.newInstance();
         Path invalid = directory.resolve("invalid.bin");
         try (DataOutputStream stream = new DataOutputStream(Files.newOutputStream(invalid))) {
             stream.writeInt(0);

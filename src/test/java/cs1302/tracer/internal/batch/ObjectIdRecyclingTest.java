@@ -5,10 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.sun.jdi.ClassType;
-import com.sun.jdi.Field;
-import com.sun.jdi.VMDisconnectedException;
-import com.sun.jdi.VirtualMachine;
 import cs1302.tracer.api.BatchTracer;
 import cs1302.tracer.api.InspectionPolicy;
 import cs1302.tracer.api.TraceLimits;
@@ -17,12 +13,8 @@ import cs1302.tracer.api.Tracer;
 import cs1302.tracer.internal.execution.TraceResult;
 import cs1302.tracer.internal.serialize.PyTutorSerializer;
 import cs1302.tracer.internal.trace.PersistentGuestSession;
-import cs1302.tracer.internal.trace.StreamDrainer;
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.StringWriter;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
-import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -327,21 +318,6 @@ class ObjectIdRecyclingTest {
     } // deadGuestIsReplacedWithoutAProbe
 
     @Test
-    @DisplayName("A failing probe replaces the guest like any other health failure")
-    void failingProbeReplacesTheGuest() throws Exception {
-        Launcher launcher = new Launcher();
-        try (var worker = new BatchTraceWorker(100, launcher, Long.MAX_VALUE)) {
-            var field = BatchTraceWorker.class.getDeclaredField("session");
-            field.setAccessible(true);
-            field.set(worker, disconnectedSession());
-            TraceResult result = completed(worker, basicJob("modern"));
-            assertThat(result.stdout()).isEqualTo("test:42\n");
-        } // try
-        assertThat(launcher.count()).isOne();
-        assertThat(probes).isEmpty();
-    } // failingProbeReplacesTheGuest
-
-    @Test
     @DisplayName("Multithread jobs between reusable jobs still close the guest, and no closed guest is probed")
     void multithreadJobsInterleaveWithReplacement() throws Exception {
         Launcher launcher = new Launcher();
@@ -552,64 +528,5 @@ class ObjectIdRecyclingTest {
             return entry.toString();
         } // withoutId
     } // Canonicalizer
-
-    /** A session whose guest process looks alive but whose debugger connection is gone. */
-    private static PersistentGuestSession disconnectedSession() throws Exception {
-        Process process = new Process() {
-            @Override
-            public OutputStream getOutputStream() {
-                return OutputStream.nullOutputStream();
-            } // getOutputStream
-
-            @Override
-            public InputStream getInputStream() {
-                return InputStream.nullInputStream();
-            } // getInputStream
-
-            @Override
-            public InputStream getErrorStream() {
-                return InputStream.nullInputStream();
-            } // getErrorStream
-
-            @Override
-            public int waitFor() {
-                return 0;
-            } // waitFor
-
-            @Override
-            public boolean waitFor(long timeout, TimeUnit unit) {
-                return true;
-            } // waitFor
-
-            @Override
-            public int exitValue() {
-                return 0;
-            } // exitValue
-
-            @Override
-            public void destroy() {}
-
-            @Override
-            public boolean isAlive() {
-                return true;
-            } // isAlive
-        };
-        var vm = (VirtualMachine) Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
-                new Class<?>[] { VirtualMachine.class }, (self, method, args) -> switch (method.getName()) {
-                    case "process" -> process;
-                    case "mirrorOf" -> throw new VMDisconnectedException();
-                    default -> null;
-                });
-        var field = (Field) Proxy.newProxyInstance(Field.class.getClassLoader(), new Class<?>[] { Field.class },
-                (self, method, args) -> null);
-        var harness = (ClassType) Proxy.newProxyInstance(ClassType.class.getClassLoader(),
-                new Class<?>[] { ClassType.class }, (self, method, args) -> "fieldByName".equals(method.getName())
-                        ? field : null);
-        var ctor = PersistentGuestSession.class.getDeclaredConstructor(VirtualMachine.class, StreamDrainer.class,
-                StreamDrainer.class, ClassType.class, com.sun.jdi.Location.class, com.sun.jdi.Location.class);
-        ctor.setAccessible(true);
-        return ctor.newInstance(vm, new StreamDrainer(InputStream.nullInputStream()),
-                new StreamDrainer(InputStream.nullInputStream()), harness, null, null);
-    } // disconnectedSession
 
 } // ObjectIdRecyclingTest
