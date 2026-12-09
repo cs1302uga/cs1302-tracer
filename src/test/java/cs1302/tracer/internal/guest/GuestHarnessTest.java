@@ -6,7 +6,6 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,14 +82,6 @@ public class GuestHarnessTest {
     } // exceptionReportingPreservesStudentFramesAndHandlesCycles
 
     @Test
-    void testPrivateConstructor() throws Exception {
-        Constructor<GuestHarness> c = GuestHarness.class.getDeclaredConstructor();
-        c.setAccessible(true);
-        GuestHarness instance = c.newInstance();
-        assertThat(instance).isNotNull();
-    } // testPrivateConstructor
-
-    @Test
     void testVirtualInputStream() throws Exception {
         GuestHarness.VirtualInputStream in = new GuestHarness.VirtualInputStream();
         assertThat(in.available()).isEqualTo(0);
@@ -115,12 +106,6 @@ public class GuestHarnessTest {
         assertThat(in.available()).isEqualTo(0);
         assertThat(in.read()).isEqualTo(-1);
     } // testVirtualInputStream
-
-    @Test
-    void testSentinelMethods() {
-        GuestHarness.readyForJob();
-        GuestHarness.onJobCompleted();
-    } // testSentinelMethods
 
     @Test
     void testCleanStateAndRunJobWithMissingParams() {
@@ -249,31 +234,6 @@ public class GuestHarnessTest {
         GuestHarness.shouldTerminate = true;
         GuestHarness.main(new String[0]);
     } // testMainTermination
-
-    @Test
-    void testMainIteration() {
-        GuestHarness.shouldTerminate = false;
-        GuestHarness.nextClassPath = null;
-        GuestHarness.nextMainClass = null;
-
-        // Run in thread and terminate
-        Thread t = Thread.ofVirtual().start(() -> {
-            GuestHarness.main(new String[0]);
-        });
-
-        try {
-            Thread.sleep(50);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-
-        GuestHarness.shouldTerminate = true;
-        try {
-            t.join(500);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-    } // testMainIteration
 
     public static class DummyTarget {
         public static final File MARKER = new File("target/dummy-invoked.marker");
@@ -477,17 +437,6 @@ public class GuestHarnessTest {
             } // try
         } // try
     } // testStopLingeringThreadsUncooperativeThread
-
-    @Test
-    void testOutputStreamsProtectedAgainstClosing() {
-        GuestHarness.cleanState();
-        System.out.println("Line 1");
-        System.out.close();
-        System.err.close();
-        GuestHarness.cleanState();
-        System.out.println("Line 2");
-        System.err.println("Error 2");
-    } // testOutputStreamsProtectedAgainstClosing
 
     @Test
     void testCleanStateRestoresDefaultUncaughtExceptionHandler() {

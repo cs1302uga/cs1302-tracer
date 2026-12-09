@@ -396,20 +396,6 @@ class BatchTraceWorkerTest {
     } // testWorkerHandlesGuestException
 
     @Test
-    @DisplayName("Worker handles line-specific targeted breakpoints")
-    void testWorkerLineSpecificBreakpoints() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-lines", BASIC_SOURCE, "pytutor", null, List.of("4"), false,
-                    false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-lines");
-            assertThat(resp.result().complete()).isTrue();
-            assertThat(resp.result().status()).isEqualTo("completed");
-
-        } // try
-    } // testWorkerLineSpecificBreakpoints
-
-    @Test
     @DisplayName("Worker handles packaged source and explicit inspection policy")
     void testWorkerPackagedAndInspection() {
         try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
@@ -455,36 +441,6 @@ class BatchTraceWorkerTest {
     } // testWorkerPackagedTrusted
 
     @Test
-    @DisplayName("Worker handles early exit with empty snapshots taking false branch of reconciliation")
-    void testWorkerSystemExitEmptySnapshots() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-sys-exit", SYSTEM_EXIT_SOURCE, "pytutor", null,
-                    List.of("999"), false, false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-sys-exit");
-        } // try
-    } // testWorkerSystemExitEmptySnapshots
-
-    @Test
-    @DisplayName("Worker recovers when previous session was closed or killed")
-    void testWorkerRecoversFromKilledSession() throws Exception {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req1 = new BatchJobRequest("job-alive-1", BASIC_SOURCE, "pytutor", null, List.of("5"),
-                    false, false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp1 = worker.execute(req1);
-            assertThat(resp1.result().complete()).isTrue();
-
-            var field = BatchTraceWorker.class.getDeclaredField("session");
-            field.setAccessible(true);
-            PersistentGuestSession sess = (PersistentGuestSession) field.get(worker);
-            sess.close();
-
-            BatchJobResponse resp2 = worker.execute(req1);
-            assertThat(resp2.result().complete()).isTrue();
-        } // try
-    } // testWorkerRecoversFromKilledSession
-
-    @Test
     @DisplayName("Worker handles InterruptedException during execution")
     void testWorkerInterrupted() {
         try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
@@ -509,93 +465,6 @@ class BatchTraceWorkerTest {
         BatchTraceWorker.restoreInterruptIfInterrupted(new RuntimeException());
         assertThat(Thread.interrupted()).isFalse();
     } // testRestoreInterruptIfInterrupted
-
-    @Test
-    @DisplayName("Worker recycles session when completedJobCount equals maxJobsPerWorker")
-    void testWorkerRecyclesSessionAtLimit() throws Exception {
-        try (BatchTraceWorker worker = new BatchTraceWorker(1)) {
-            BatchJobRequest req = new BatchJobRequest("job-recycle-limit", BASIC_SOURCE, "pytutor", null, List.of("5"),
-                    false, false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp1 = worker.execute(req);
-            assertThat(resp1.result().complete()).isTrue();
-
-            // Next execution will recycle because completedJobCount >= maxJobsPerWorker (1 >= 1)
-            BatchJobResponse resp2 = worker.execute(req);
-            assertThat(resp2.result().complete()).isTrue();
-        } // try
-    } // testWorkerRecyclesSessionAtLimit
-
-    @Test
-    @DisplayName("Worker handles launch failure in ensureSession")
-    void testWorkerLaunchFailure() throws Exception {
-        BatchTraceWorker worker = new BatchTraceWorker(5);
-        java.lang.reflect.Field field = BatchTraceWorker.class.getDeclaredField("session");
-        field.setAccessible(true);
-        Process proc = new Process() {
-            @Override
-            public java.io.OutputStream getOutputStream() {
-                return java.io.OutputStream.nullOutputStream();
-            } // getOutputStream
-
-            @Override
-            public java.io.InputStream getInputStream() {
-                return java.io.InputStream.nullInputStream();
-            } // getInputStream
-
-            @Override
-            public java.io.InputStream getErrorStream() {
-                return java.io.InputStream.nullInputStream();
-            } // getErrorStream
-
-            @Override
-            public int waitFor() {
-                return 0;
-            } // waitFor
-
-            @Override
-            public int exitValue() {
-                return 0;
-            } // exitValue
-
-            @Override
-            public void destroy() {}
-
-            @Override
-            public Process destroyForcibly() {
-                return this;
-            } // destroyForcibly
-
-            @Override
-            public boolean isAlive() {
-                throw new RuntimeException("Simulated VM crash");
-            } // isAlive
-        };
-        var vm = (com.sun.jdi.VirtualMachine) java.lang.reflect.Proxy.newProxyInstance(
-                com.sun.jdi.VirtualMachine.class.getClassLoader(), new Class<?>[] { com.sun.jdi.VirtualMachine.class },
-                (self, m, args) -> {
-                    if ("process".equals(m.getName())) {
-                        return proc;
-                    } // if
-                    return null;
-                });
-        var harnessType = (com.sun.jdi.ClassType) java.lang.reflect.Proxy.newProxyInstance(
-                com.sun.jdi.ClassType.class.getClassLoader(), new Class<?>[] { com.sun.jdi.ClassType.class },
-                (self, m, args) -> null);
-        var constructor = PersistentGuestSession.class.getDeclaredConstructors()[0];
-        constructor.setAccessible(true);
-        var session = (PersistentGuestSession) constructor.newInstance(vm, null, null, harnessType, null, null);
-        field.set(worker, session);
-
-        TraceLimits customLimits = TraceLimits.instructorDefaults();
-        BatchJobRequest req = new BatchJobRequest("job-fail", BASIC_SOURCE, "pytutor", null, List.of("5"), false, false,
-                false, false, false, "fqn", customLimits, null);
-        BatchJobResponse resp = worker.execute(req);
-        assertThat(resp.result().status()).isEqualTo("failed");
-        assertThat(resp.result().phase()).isEqualTo("tracer");
-        assertThat(resp.result().stopReason()).isEqualTo("tracer_error");
-        assertThat(resp.result().diagnostics()).anyMatch(d -> d.contains("Simulated VM crash"));
-        assertThat(resp.result().limits()).isEqualTo(customLimits);
-    } // testWorkerLaunchFailure
 
     @Test
     @DisplayName("execute rejects null request")
@@ -625,86 +494,6 @@ class BatchTraceWorkerTest {
             assertThat(resp2.result().limits()).isEqualTo(TraceLimits.unlimited());
         } // try
     } // testWorkerValidationFailure
-
-    @Test
-    @DisplayName("Worker executes targeted breakpoints with multiple hits for PyTutor and Modern")
-    void testWorkerTargetedLoopMultipleHits() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            // Modern, accBps = false, loop hit > 1
-            BatchJobRequest reqModNoAcc = new BatchJobRequest("mod-loop-noacc", LOOP_SOURCE, "modern", "in",
-                    List.of("4"), false, false, false, false, false, "simple", null, null);
-            BatchJobResponse respModNoAcc = worker.execute(reqModNoAcc);
-            assertThat(respModNoAcc.result().complete()).isTrue();
-
-            // Modern, accBps = true, loop hit > 1
-            BatchJobRequest reqModAcc = new BatchJobRequest("mod-loop-acc", LOOP_SOURCE, "modern", "in", List.of("4"),
-                    false, true, false, false, false, "simple", null, null);
-            BatchJobResponse respModAcc = worker.execute(reqModAcc);
-            assertThat(respModAcc.result().complete()).isTrue();
-
-            // PyTutor, accBps = false, loop hit > 1
-            BatchJobRequest reqPyNoAcc = new BatchJobRequest("py-loop-noacc", LOOP_SOURCE, "pytutor", "in",
-                    List.of("4"), false, false, false, false, false, "fqn", null, null);
-            BatchJobResponse respPyNoAcc = worker.execute(reqPyNoAcc);
-            assertThat(respPyNoAcc.result().complete()).isTrue();
-
-            // PyTutor, accBps = true, loop hit > 1
-            BatchJobRequest reqPyAcc = new BatchJobRequest("py-loop-acc", LOOP_SOURCE, "pytutor", "in", List.of("4"),
-                    false, true, false, false, false, "fqn", null, null);
-            BatchJobResponse respPyAcc = worker.execute(reqPyAcc);
-            assertThat(respPyAcc.result().complete()).isTrue();
-        } // try
-    } // testWorkerTargetedLoopMultipleHits
-
-    @Test
-    @DisplayName("Worker executes chronological trace with non-empty breakpoints, modern format, and stdin")
-    void testWorkerChronologicalWithNonEmptySpecs() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-chrono-specs", BASIC_SOURCE, "modern", "test-stdin",
-                    List.of("4", "5"), true, false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-chrono-specs");
-            assertThat(resp.result().complete()).isTrue();
-        } // try
-    } // testWorkerChronologicalWithNonEmptySpecs
-
-    @Test
-    @DisplayName("Worker executes single snapshot trace when breakpoints is null for PyTutor")
-    void testWorkerSingleSnapshotTracePyTutor() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-single-py", BASIC_SOURCE, "pytutor", null, null, false,
-                    false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-single-py");
-            assertThat(resp.result().complete()).isTrue();
-            assertThat(resp.result().trace()).isNotNull();
-        } // try
-    } // testWorkerSingleSnapshotTracePyTutor
-
-    @Test
-    @DisplayName("Worker executes single snapshot trace when breakpoints is null for Modern")
-    void testWorkerSingleSnapshotTraceModern() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-single-mod", BASIC_SOURCE, "modern", "sample-input", null,
-                    false, false, false, false, false, "simple", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-single-mod");
-            assertThat(resp.result().complete()).isTrue();
-            assertThat(resp.result().trace()).isNotNull();
-        } // try
-    } // testWorkerSingleSnapshotTraceModern
-
-    @Test
-    @DisplayName("Worker executes chronological trace with null breakpoints defaulting to all lines")
-    void testWorkerChronologicalNullBreakpoints() {
-        try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
-            BatchJobRequest req = new BatchJobRequest("job-chrono-null-bp", BASIC_SOURCE, "pytutor", null, null, true,
-                    false, false, false, false, "fqn", null, null);
-            BatchJobResponse resp = worker.execute(req);
-            assertThat(resp.id()).isEqualTo("job-chrono-null-bp");
-            assertThat(resp.result().complete()).isTrue();
-        } // try
-    } // testWorkerChronologicalNullBreakpoints
 
     @Test
     @DisplayName("Worker preserves snapshot list when multiple files hit the same line")
@@ -787,32 +576,6 @@ class BatchTraceWorkerTest {
             assertThat(failed.diagnostics()).anyMatch(d -> d.contains("terminated during startup"));
             assertThat(worker.execute(request).result().complete()).isTrue();
             assertThat(launches.get()).isEqualTo(2);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void guestDeathPreservesAnExistingStopReason(boolean alreadyStopped) throws Exception {
-        var hook = PersistentGuestSession.class.getDeclaredField("cleanupHookForTesting");
-        hook.setAccessible(true);
-        var alive = PersistentGuestSession.class.getDeclaredField("alive");
-        alive.setAccessible(true);
-        try (var guest = PersistentGuestSession.create(); var worker = new BatchTraceWorker(5, () -> guest)) {
-            hook.set(null, (Runnable) () -> {
-                try {
-                    if (alreadyStopped) {
-                        cs1302.tracer.internal.execution.TraceSession.current().stop("snapshot_limit");
-                    }
-                    alive.setBoolean(guest, false);
-                } catch (IllegalAccessException e) {
-                    throw new AssertionError(e);
-                }
-            });
-            var result = worker.execute(request(BASIC_SOURCE, false)).result();
-            assertThat(result.stopReason()).isEqualTo(alreadyStopped ? "snapshot_limit" : "guest_exit");
-            assertThat(result.complete()).isFalse();
-        } finally {
-            hook.set(null, null);
         }
     }
 

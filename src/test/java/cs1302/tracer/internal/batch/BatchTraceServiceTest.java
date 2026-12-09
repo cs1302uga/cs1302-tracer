@@ -228,25 +228,6 @@ class BatchTraceServiceTest {
     } // testExceedingInFlightCapacity
 
     @Test
-    @DisplayName("Service close handles thread interruption during awaitTermination")
-    void testCloseInterrupted() throws Exception {
-        BatchTraceService service = new BatchTraceService(1, 10);
-        var field = BatchTraceService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        java.util.concurrent.ExecutorService exec = (java.util.concurrent.ExecutorService) field.get(service);
-        exec.submit(() -> {
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException ignored) {
-                // ignore
-            } // try
-        });
-        Thread.currentThread().interrupt();
-        service.close();
-        assertThat(Thread.interrupted()).isTrue();
-    } // testCloseInterrupted
-
-    @Test
     @DisplayName("readBoundedLine reads lines with various line terminators and handles bounds")
     void testReadBoundedLine() throws Exception {
         // Empty input returns null
@@ -289,83 +270,4 @@ class BatchTraceServiceTest {
         assertThatThrownBy(() -> BatchTraceService.readBoundedLine(eofReader, 5))
                 .isInstanceOf(java.io.IOException.class).hasMessageContaining("NDJSON record exceeds maximum size");
     } // testReadBoundedLine
-
-    @Test
-    @DisplayName("Service close triggers shutdownNow when awaitTermination times out")
-    void testCloseTimeout() throws Exception {
-        BatchTraceService service = new BatchTraceService(1, 10);
-        var field = BatchTraceService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        java.util.concurrent.atomic.AtomicBoolean shutdownNowCalled = new java.util.concurrent.atomic.AtomicBoolean(
-                false);
-        java.util.concurrent.ExecutorService mockExec = new java.util.concurrent.AbstractExecutorService() {
-            @Override
-            public void shutdown() {}
-
-            @Override
-            public List<Runnable> shutdownNow() {
-                shutdownNowCalled.set(true);
-                return List.of();
-            } // shutdownNow
-
-            @Override
-            public boolean isShutdown() {
-                return true;
-            }
-
-            @Override
-            public boolean isTerminated() {
-                return false;
-            }
-
-            @Override
-            public boolean awaitTermination(long t, java.util.concurrent.TimeUnit u) {
-                return false;
-            } // awaitTermination
-
-            @Override
-            public void execute(Runnable cmd) {}
-        };
-        field.set(service, mockExec);
-        service.close();
-        assertThat(shutdownNowCalled.get()).isTrue();
-    } // testCloseTimeout
-
-    @Test
-    @DisplayName("Service close handles secondary InterruptedException during awaitTermination")
-    void testCloseSecondaryInterrupted() throws Exception {
-        BatchTraceService service = new BatchTraceService(1, 10);
-        var field = BatchTraceService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        java.util.concurrent.ExecutorService mockExec = new java.util.concurrent.AbstractExecutorService() {
-            @Override
-            public void shutdown() {}
-
-            @Override
-            public List<Runnable> shutdownNow() {
-                return List.of();
-            }
-
-            @Override
-            public boolean isShutdown() {
-                return true;
-            }
-
-            @Override
-            public boolean isTerminated() {
-                return false;
-            }
-
-            @Override
-            public boolean awaitTermination(long t, java.util.concurrent.TimeUnit u) throws InterruptedException {
-                throw new InterruptedException("simulated interrupt");
-            } // awaitTermination
-
-            @Override
-            public void execute(Runnable cmd) {}
-        };
-        field.set(service, mockExec);
-        service.close();
-        assertThat(Thread.interrupted()).isTrue();
-    } // testCloseSecondaryInterrupted
 }

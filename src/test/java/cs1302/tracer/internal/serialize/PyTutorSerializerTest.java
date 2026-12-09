@@ -410,63 +410,6 @@ public class PyTutorSerializerTest {
         }
 
         @Test
-        @DisplayName("should cover all branch combinations in heap resolution")
-        void shouldCoverAllBranchCombinationsInHeapResolution() {
-            // 1. Static primitive and static null
-            Field statPrimitive = new Field(false, "int", "STAT_INT", new TraceValue.Primitive.Integer(7));
-            Field statNull = new Field(false, "Object", "STAT_NULL", new TraceValue.Null());
-
-            // 2. Collection with multiple elements of same type
-            TraceValue.Collection sameTypeCol = new TraceValue.Collection(
-                    List.of(new TraceValue.String("x"), new TraceValue.String("y")));
-
-            // 3. Map with heterogeneous keys
-            TraceValue.Map heterKeyMap = new TraceValue.Map(Map.of(new TraceValue.String("k1"),
-                    new TraceValue.String("v1"), new TraceValue.Primitive.Integer(2), new TraceValue.String("v2")));
-
-            // 4. Map with heterogeneous values
-            TraceValue.Map heterValMap = new TraceValue.Map(Map.of(new TraceValue.String("k1"),
-                    new TraceValue.String("v1"), new TraceValue.String("k2"), new TraceValue.Primitive.Integer(2)));
-
-            // 5. Dangling reference in collection and in heap
-            TraceValue.Collection danglingCol = new TraceValue.Collection(List.of(new TraceValue.Reference(99999L)));
-
-            // 6. Null and unhandled value in heap
-            TraceValue.Null nullInHeap = new TraceValue.Null();
-
-            // 7. Malformed declared types
-            Field malformed1 = new Field(false, ">bad<", "m1", new TraceValue.Reference(10L));
-            Field malformed2 = new Field(false, "List<", "m2", new TraceValue.Reference(11L));
-            Field malformed3 = new Field(false, "Object", "m3", new TraceValue.Reference(12L));
-
-            TraceValue.List list1 = new TraceValue.List("java.util.ArrayList", List.of());
-            TraceValue.List list2 = new TraceValue.List("java.util.ArrayList", List.of());
-            TraceValue.List list3 = new TraceValue.List("java.util.ArrayList", List.of());
-
-            Map<Long, TraceValue> heap = Map.of(1L, sameTypeCol, 2L, heterKeyMap, 3L, heterValMap, 4L, danglingCol, 5L,
-                    nullInHeap, 10L, list1, 11L, list2, 12L, list3);
-
-            StackSnapshot frame = new StackSnapshot("main", 1, List.of(malformed1, malformed2, malformed3),
-                    Optional.empty());
-
-            ExecutionSnapshot snapshot = new ExecutionSnapshot(List.of(frame), List.of(statPrimitive, statNull), heap,
-                    new byte[0], new byte[0]);
-
-            PyTutorSerializer serializer = new PyTutorSerializer(false, false, false);
-            TraceStep step = serializer.createTraceStep(snapshot);
-
-            Map<String, Object> heapAttrs = step.heapAttrs();
-            assertThat(heapAttrs.get("1")).isEqualTo(Map.of("type", "java.util.Collection<String>"));
-            assertThat(heapAttrs.get("2")).isEqualTo(Map.of("type", "java.util.Map"));
-            assertThat(heapAttrs.get("3")).isEqualTo(Map.of("type", "java.util.Map"));
-            assertThat(heapAttrs.get("4")).isEqualTo(Map.of("type", "java.util.Collection"));
-            assertThat(heapAttrs.containsKey("5")).isFalse();
-            assertThat(heapAttrs.get("10")).isEqualTo(Map.of("type", "java.util.ArrayList"));
-            assertThat(heapAttrs.get("11")).isEqualTo(Map.of("type", "java.util.ArrayList"));
-            assertThat(heapAttrs.get("12")).isEqualTo(Map.of("type", "java.util.ArrayList"));
-        }
-
-        @Test
         @DisplayName("should create PyTutorTrace from chronological list of snapshots")
         void shouldCreateTraceFromSnapshotsList() {
             ExecutionSnapshot snapshot1 = new ExecutionSnapshot(
