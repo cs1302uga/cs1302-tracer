@@ -113,7 +113,7 @@ behavior.
 | [`serve_docs.py`](serve_docs.py) | Serve an existing build with its project base path and intact Javadoc URLs. Defaults to `127.0.0.1:3000`; accepts `--host` and `--port`. |
 | [`docs_release.py`](docs_release.py) | Validate releases with `check`, create snapshots with `prepare --version X.Y.Z` while retaining the snapshot POM, and export the legacy `published` selection report. `check --pending X.Y.Z` checks snapshot agreement before the stable version transition; `check --tag vX.Y.Z` remains stable-only. |
 | [`release.py`](release.py) | Prepare signed Maven release history in an isolated clone; publish its exact commits through CI and verify assets/deployment. Provides `prepare`, `resume`, `publish`, saved-report `status`, and the workflow's `ci` branch check. |
-| [`release_validate.py`](release_validate.py) | Maven lifecycle hook that preserves stale Java coverage and runs the serial local release gates. The stable POM, strict Java coverage, and docsite profiles are required. |
+| [`release_validate.py`](release_validate.py) | Maven lifecycle hook that preserves stale Java coverage and runs the serial local release gates. The stable POM, Java test/packaging build, and docsite profiles are required. |
 | [`release_evidence.py`](release_evidence.py) | Read-only evidence library for exact push-run matrix results, clean tagged JAR metadata, archive contents, and live documentation provenance. Used by `release.py publish`. |
 | [`windows_rerun.py`](windows_rerun.py) | Classify a failed `CI / Release` run's first attempt for the Windows runner-start crash (exit `-1073741502`, #84). `rerun --repo OWNER/NAME --run ID` requests one rerun of failed jobs and, for a `main` push, deploys documentation once attempt 2 passes; `replay` only reports. Exit codes: 0 decided or skipped, 1 weekly cap, an API/data error before the request (no rerun), or a timeout or error while following attempt 2 (rerun already requested), 2 argument errors. Used by the Windows runner rerun workflow. |
 | [`rehearse_docs_release.py`](rehearse_docs_release.py) | Exercise release preparation, publishing selection, retained guides, retries, and missing tags using real builds in a disposable project. |
@@ -123,7 +123,7 @@ behavior.
 ## Build and preview documentation
 
 Use a full JDK and local release tags. The Maven profile uses Maven Site Plugin
-3.22.0 and Supa Maven Skin 0.2.0, orchestrated by managed Python, to check prose,
+3.22.0 and Supa Maven Skin 0.2.1, orchestrated by managed Python, to check prose,
 examples, release metadata, Javadoc and every locally rendered guide:
 
 ```sh
@@ -199,10 +199,11 @@ state, remote refs, and `.git/release-logs/` before recovery. See the runbook's
 ./scripts/uv run ty check scripts
 ```
 
-**Ruff** lint and formatting, **ty**, and 100% production Python line and branch coverage
-are enforced by the Scripts quality CI job. Release creation depends on this job.
-Local **Git** hooks check staged whitespace and Java style. Python quality remains
-part of required CI and explicit local validation. Run the coverage gate from the root:
+**Ruff** lint and formatting, **ty**, and passing Python tests are enforced by
+the Scripts quality CI job, with combined line and branch coverage reported
+informationally. Release creation depends on this job. Local **Git** hooks check
+staged whitespace and Java style. Python quality remains part of required CI and
+explicit local validation. Run the test and coverage report sequence from the root:
 
 ```sh
 export COVERAGE_RCFILE="$PWD/scripts/pyproject.toml"

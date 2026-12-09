@@ -98,15 +98,15 @@ empty `-Drelease.preparationProfiles=` because Maven executes dry-run goals
 against the original snapshot POM. It does not constitute the full release gate.
 The tool removes that rehearsal state with `release:clean`, then runs the real
 preparation with the configured `verify` goals and mandatory
-`pre-commit-coverage,docsite,release-validation` profiles against stable-version
-sources. Do not override those gates during a real preparation.
+`docsite,release-validation` profiles against stable-version sources. Do not
+override those gates during a real preparation.
 
 Before creating the release commit and tag, the real gate runs full Java tests
-with 100% production line and branch coverage; Python lint, format, type, and 100%
-coverage checks including subprocesses; trace fixtures; local launcher regression
-and packaged-launcher smoke checks; exact release-snapshot agreement; executable
-documentation; fresh license/dependency-reference validation; public/internal
-**Javadoc**; and the docsite build and rendered links.
+and informational coverage reporting; Python lint, format, type, and test checks
+(with informational combined subprocess coverage); trace fixtures; local launcher
+regression and packaged-launcher smoke checks; exact release-snapshot agreement;
+executable documentation; fresh license/dependency-reference validation;
+public/internal **Javadoc**; and the docsite build and rendered links.
 Guest execution and documentation checks run serially. Previously generated Java
 coverage is preserved as audit evidence instead of being merged into a fresh
 measurement. CI supplies the additional configured OS/JDK and native Windows
@@ -342,8 +342,8 @@ public key as required by Central. SSH release-history signatures and GitHub
 Sigstore attestations remain separate from PGP artifact signatures. Never put
 credentials or private keys in the POM, source tree, release assets, or notes.
 
-The `release-central` profile uses Maven Source Plugin 3.3.1, Maven GPG Plugin
-3.2.7, and Central Publishing Maven Plugin 0.12.0. With `release-javadoc`, it
+The `release-central` profile uses Maven Source Plugin 3.4.0, Maven GPG Plugin
+3.2.8, and Central Publishing Maven Plugin 0.12.0. With `release-javadoc`, it
 builds the ordinary library JAR, sources JAR, real API Javadoc JAR, and POM, with
 PGP signatures and MD5/SHA-1/SHA-256/SHA-512 checksums. Assemblies are still built
 for GitHub but are not attached to the Central deployment. `skipUpload=true`

@@ -40,6 +40,24 @@ None so far.
 
 ### Non-breaking changes
 
+- **Build quality gates, repository `.agents/`, and dependency upgrades**
+  ([#134](https://github.com/cs1302uga/cs1302-tracer/issues/134)): remove strict
+  100% minimum coverage thresholds across root Java (`pom.xml`), the Maven CLI
+  launcher (`maven-plugin/pom.xml`), and Python support scripts
+  (`scripts/pyproject.toml`), delete `.githooks/pre-commit-coverage`, and remove
+  `-Ppre-commit-coverage` from CI and release preparation while preserving
+  informational JaCoCo and `coverage.py` reporting and all non-coverage quality,
+  Checkstyle, fixture, documentation, and release gates. Consolidate and track
+  first-party `.agents/` conventions and the `check-pr` skill in Git, update
+  contributor documentation to reflect behavioral testing, and upgrade stable
+  dependencies and build tooling (Maven wrapper `3.10.2` while keeping the Maven
+  launcher targeting Maven `3.10.0+` APIs, Gson `2.15.0`, Guava `33.8.0-jre`,
+  JsonUnit `6.4.1`, Checkstyle `14.5.0`, JaCoCo `0.8.16`, Supa Maven Skin
+  `0.2.1`, Surefire/Failsafe `3.6.1`, Enforcer `3.7.0`, License Maven Plugin
+  `2.10.1`, and Python dev tooling `coverage 7.18.0`, `ruff 0.17.6`, `ty 1.3.0`,
+  `uv 0.13.13`). Supported Java API, CLI, JSON/batch formats, and runtime
+  behavior are unchanged.
+
 - **Development version:** advance to `4.4.1-SNAPSHOT` after the 4.4.0 release.
   Runtime behavior and supported interfaces are unchanged.
 

@@ -3,7 +3,7 @@
 Run commands from the repository root. Use a full **JDK**; CI tests Java 21 and 25 on Linux and macOS. `.java-version` selects JDK 25 locally. The tracer is compiled for Java 21; guest features depend on the active JDK.
 
 Use `./mvnw` on Unix or `mvnw.cmd` on Windows. The official Wrapper 3.3.4 scripts
-select **Maven 3.10.0**, as declared by `wrapper.maven.version` in `pom.xml`, and
+select **Maven 3.10.2**, as declared by `wrapper.maven.version` in `pom.xml`, and
 verify the distribution's SHA-256 checksum. The build requires that Maven version
 or later, and JDK 21 or later; Enforcer checks both at `validate`, along with the
 wrapper's agreement with the POM. CI and the pre-push hook use the wrapper.
@@ -22,26 +22,24 @@ The [release runbook](releases.md#prepare-a-stable-release) owns version
 selection, trusted SSH signing, isolated preparation, CI integration, and recovery.
 The pinned **Maven Release Plugin 3.3.1** changes the POM, creates the signed release
 tag, and advances the development version. Its full preparation profiles run Java
-coverage, Python quality gates, trace fixtures, and documentation validation before
-the release commit. GitHub Actions remains the publisher. The ordinary development
-build does not invoke release preparation or push Git refs.
+tests and informational coverage reporting, Python quality gates, trace fixtures,
+and documentation validation before the release commit. GitHub Actions remains the
+publisher. The ordinary development build does not invoke release preparation or
+push Git refs.
 
 ## Everyday workflow
 
-Start with `./mvnw -B -ntp package` for tests, style, the normal coverage gate,
-and distributable artifacts. For a focused Java change, use:
+Start with `./mvnw -B -ntp package` for tests, style, informational coverage
+reporting, and distributable artifacts. For a focused Java change, use:
 
 ```sh
 ./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test
 ```
 
-Replace `TestClass` with the relevant test class. A focused test run does not
-establish whole-project coverage. The
-[commit hook](#pre-commit-lint-and-coverage-gates) checks staged whitespace and Java
-style; local commits can precede the full suite. Use `.githooks/pre-commit-coverage`
-for explicit staged tests with 100% production line and branch coverage. The normal
-package gate covers the configured model and serializer packages; required CI
-and release preparation use the stricter all-production gate.
+Replace `TestClass` with the relevant test class. The
+[commit hook](#pre-commit-lint-gate) checks staged whitespace and Java
+style; local commits can precede the full suite. Required CI and release
+preparation run the full regression suite across all configured platforms.
 
 | Change | Additional validation |
 | --- | --- |
@@ -67,7 +65,7 @@ Run guest-executing tests, fixture verification, and executable documentation ch
 serially; their temporary-directory checks can interfere across concurrent runs.
 
 ```bash
-# Compile and run unit tests with JaCoCo verification
+# Compile, run unit tests, and generate informational JaCoCo reports
 ./mvnw -B -ntp clean test
 
 # Build fat JAR with all dependencies bundled
@@ -98,15 +96,15 @@ The processor is a build dependency only; it is not bundled with the application
 This metadata does not establish native-image support for the tracer's compiler,
 JDI debugger, guest JVMs, or other dependencies. Normal JVM execution is unchanged.
 
-### JaCoCo Coverage Requirement
+### JaCoCo Coverage Reporting
 
-The default build's **JaCoCo** `check` execution enforces **100% line coverage** and **100% branch coverage** only for the `cs1302.tracer.internal.model` and `cs1302.tracer.internal.serialize` packages. It does not cover the tracing engine or other production packages. The `pre-commit-coverage` profile adds a bundle-wide check of 100% line and branch coverage for all production classes, and CI runs that profile on every Java job (see [required CI regression gates](#required-ci-regression-gates)). New lifecycle tests exercise real subprocesses with outer deadlines and cleanup; coverage percentage alone is not the release gate.
+The build attaches the **JaCoCo** agent during tests and generates informational HTML and XML coverage reports under `target/site/jacoco/` (and `target/maven-plugin/target/site/jacoco/` for the Maven CLI launcher). Minimum line/branch coverage thresholds are not enforced; instead, tests focus on observable contracts, edge cases, lifecycle/cleanup invariants, isolation, and failure modes. New lifecycle tests exercise real subprocesses with outer deadlines and cleanup.
 
 ### Required CI regression gates
 
-Every Java CI matrix job runs `./mvnw -B -ntp -Ppre-commit-coverage clean package`,
-adding the existing 100% production line and branch coverage gate to the complete
-Java 21/25 Linux/macOS test matrix. The matrix also verifies trace fixtures,
+Every Java CI matrix job runs `./mvnw -B -ntp clean package`, running Checkstyle,
+the complete Java 21/25 Linux/macOS test matrix, informational JaCoCo reporting,
+and Maven CLI launcher verification. The matrix also verifies trace fixtures,
 launchers, and packaged source distributions.
 
 The `Regression gates` job waits for the Java matrix, Documentation, Scripts
@@ -183,8 +181,9 @@ paths relative to that directory. See the [wrapper guide](https://github.com/cs1
 for bootstrap requirements and supported platforms.
 
 The dedicated Scripts quality CI job uses the checked-in **uv** wrapper, managed
-Python 3.15, and locked dependencies. It requires **Ruff** lint/format checks, **ty**, and
-100% line and branch coverage for every production Python script under `scripts/`.
+Python 3.15, and locked dependencies. It requires **Ruff** lint/format checks, **ty**,
+and passing Python tests under `scripts/tests/`, and prints an informational line
+and branch coverage report for every production Python script under `scripts/`.
 Tests live under `scripts/tests/` and exercise callable interfaces and CLIs with
 real temporary files, **Git** repositories, and local HTTP servers. External process,
 network, and shutdown failures use controlled boundary substitutes.
@@ -230,14 +229,14 @@ golden trace files because thread schedules vary between runs.
 ---
 
 
-## Pre-commit lint and coverage gates
+## Pre-commit lint gate
 
 
 The executable `.githooks/pre-commit` runs `git diff --cached --check` first, then
 the staged Checkstyle helper. Whitespace errors stop the commit before Maven
 starts. The hook does not automatically reformat, re-stage files, compile Java,
 or run the test suite. Local commits receive fast staged checks; required CI
-validates the complete regression suite and strict coverage before merge.
+validates the complete regression suite before merge.
 
 `.githooks/pre-commit-checkstyle` exports the Git index to a fresh temporary
 workspace and runs `./mvnw -B -ntp checkstyle:check`. This uses the staged Maven
@@ -246,18 +245,8 @@ source scope as the normal build. Partial staging, spaces, and quotes in filenam
 are preserved. Style violations or tool failures block the commit.
 The check runs even without staged Java changes, so configuration changes
 are checked too. To check the working tree manually, run `./mvnw checkstyle:check`.
-
-The opt-in `pre-commit-coverage` Maven profile requires **100% line and branch
-coverage across all production classes**, in addition to the normal build checks.
-Run it directly with `./mvnw -Ppre-commit-coverage clean test`.
-
-For an explicit full staged validation, run `.githooks/pre-commit-coverage` from
-the repository root. It exports the Git index into a temporary workspace and
-runs the strict command there. It tests staged content only, excludes stale
-coverage data, cleans up afterward, and never formats, stages, or changes files.
-Stage related build configuration with the change. A failing build, test, or
-coverage gate makes this explicit check fail. After running the profile locally, open
-`target/site/jacoco/index.html` to inspect line and branch coverage.
+After running `./mvnw -B -ntp test` or `./mvnw -B -ntp package` locally, open
+`target/site/jacoco/index.html` to inspect informational line and branch coverage.
 
 To enable staged whitespace and Checkstyle checks using Git's default hooks directory:
 
@@ -272,15 +261,15 @@ chmod +x "$(git rev-parse --git-path hooks)/pre-commit"
 
 This enables whitespace and Java style checks without activating the separate
 pre-push hook or adding full test execution to every commit.
-Installation is local to each checkout; the scripts and
-Maven profile are tracked in the repository. Git permits local hooks to be bypassed;
-the [CI regression gate](#required-ci-regression-gates) provides merge enforcement
+Installation is local to each checkout; the hook scripts are tracked in the
+repository. Git permits local hooks to be bypassed; the
+[CI regression gate](#required-ci-regression-gates) provides merge enforcement
 when configured as a required check, independently of local hook installation.
 
 The optional `.githooks/pre-push` runs ordinary `./mvnw -B -ntp verify` against the
-current working checkout. It provides local feedback; it neither selects strict
-coverage nor verifies the exact objects being pushed. Required CI supplies merge
-protection independently of that optional hook.
+current working checkout. It provides local feedback; it does not verify the exact
+objects being pushed. Required CI supplies merge protection independently of that
+optional hook.
 
 ## Compatibility fixtures
 
@@ -446,7 +435,7 @@ The executable JAR bundles its runtime dependencies and has no external manifest
 Assembly naming and classifier attachment defaults live in `pluginManagement`,
 while each execution owns its descriptor and lifecycle binding.
 
-Maven 3.10.0 supplies a stable `project.build.outputTimestamp` by default. Retain
+Maven 3.10.2 supplies a stable `project.build.outputTimestamp` by default. Retain
 that inherited value unless the release process deliberately chooses a different
 stable timestamp. Compare independent builds with the same source, Maven, JDK,
 and operating system before claiming reproducibility. Java 21 and 25 compatibility
@@ -533,7 +522,7 @@ mathematically with zero tolerance. Focused negative checks protect those rules.
 For each upgrade, compare resolved dependencies and effective plugin configuration,
 regenerate and review the [license and dependency pages](documentation-authoring.md#maintain-license-and-dependency-pages)
 with `scripts/dependency_docs.py update` (the Documentation CI job rejects drift),
-run the focused checks and full coverage gate, verify committed trace fixtures on
+run the focused checks and full `clean package` build, verify committed trace fixtures on
 Java 21 and 25, and rebuild the docs/site. Do not refresh expected JSON to accommodate
 an unexplained behavior change. Check the automatic module name, bundled dependency
 descriptors, Picocli metadata, and third-party license notices after packaging.
@@ -617,8 +606,9 @@ example after `./mvnw install` and further edits, the nested build uses that cop
 After deleting `target/launcher-repository`, run the root `package` again rather
 than only `invoker:run`.
 
-The launcher has its own pinned build plugins, Maven API provided dependencies,
-JUnit/Gson test dependencies, Checkstyle, and 100% production line/branch coverage.
+The launcher has its own pinned build plugins, Maven API provided dependencies
+(intentionally targeting Maven 3.10.0+ APIs for consumer compatibility),
+JUnit/Gson test dependencies, Checkstyle, and informational JaCoCo reporting.
 Its only runtime dependency is the matching tracer and that tracer's runtime graph.
 The plugin imports the tracer POM's dependency management so its transitive version
 overrides also apply when Maven resolves the launcher.
@@ -627,7 +617,7 @@ The main dependency reference describes the tracer library graph. Launcher build
 and provided dependency versions are declared in `maven-plugin/pom.xml`.
 
 Root `-DskipTests` skips launcher tests too. The Java CI matrix runs them as part of
-strict `package`; Windows CI repeats `invoker:run` after packaging. Release
+`clean package`; Windows CI repeats `invoker:run` after packaging. Release
 preparation reaches the same package gate before signing version-transition
 commits. Guest-executing tests remain serial. Focused root Java `test` commands do
 not build or verify the launcher.
@@ -645,7 +635,7 @@ The launcher's additional direct dependencies are:
 | `org.apache.maven:maven-artifact` | 3.10.0 | Provided by Maven | Apache-2.0 |
 | `org.apache.maven.plugin-tools:maven-plugin-annotations` | 3.16.0 | Provided; build metadata | Apache-2.0 |
 | `org.junit.jupiter:junit-jupiter` | 6.1.3 | Test | EPL-2.0 |
-| `com.google.code.gson:gson` | 2.14.0 | Test | Apache-2.0 |
+| `com.google.code.gson:gson` | 2.15.0 | Test | Apache-2.0 |
 
 This table covers additional direct declarations, not their transitive test/build
 graphs. None adds a new library to the shipped tracer runtime. Consult the

@@ -13,7 +13,7 @@ The checked-in POM is a template, not a standalone build entry point.
 ```
 
 That command runs the launcher's unit tests, real Maven integration tests, style
-checks, and 100% production line/branch coverage. It includes calls from directories
+checks, and informational JaCoCo line/branch coverage reporting. It includes calls from directories
 without POMs and with an unrelated POM. The integration tests use the isolated
 repository and instrument the actual Maven process for coverage. Root `-DskipTests`
 skips both launcher test suites; required Java CI and release validation run them.

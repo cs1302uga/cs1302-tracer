@@ -55,7 +55,7 @@ their declared dependencies.
 | `serve_docs.py` | Serves an existing build with project-base paths and unchanged Javadoc URLs. Supports `--host` and `--port`. |
 | `rehearse_docs_release.py` | Exercises preparation, publishing, guide retention, retries, and missing tags using real builds in a disposable project. |
 | `release.py` | Owns isolated signed preparation, resumable publication through exact CI revisions, saved reports, and release-branch validation. |
-| `release_validate.py` | Runs the serial local release gate around Maven's strict Java and documentation profiles; retains stale coverage as audit evidence. |
+| `release_validate.py` | Runs the serial local release gate around Maven's Java and documentation profiles; retains stale coverage as audit evidence. |
 | `central_publish.py` | Validates schema-specific signed inventories, freezes combined library/launcher bundles, resumes publication, and checks public bytes plus POM-free launcher execution. |
 | `release_evidence.py` | Verifies exact push-run matrix results and published JAR/archive/documentation provenance without publishing or waiting. |
 | `windows_rerun.py` | Classifies a failed CI run's first attempt for the Windows runner-start crash (#84); `rerun` requests one rerun of failed jobs, `replay` only reports. Run by the Windows runner rerun workflow; see the [development guide](../docs/contributing/development.md#required-ci-regression-gates). |
@@ -63,13 +63,15 @@ their declared dependencies.
 
 ## Required Python checks
 
-Tests live in `scripts/tests/`. Use the script CLI or callable interfaces used by
-other scripts. Prefer real temporary files, Git repositories, and local HTTP
-servers; substitute only external process, network, time, or shutdown boundaries.
-Do not mock internal collaborators or weaken checks to satisfy a percentage.
+Tests live in `scripts/tests/`. Write focused behavioral tests of observable
+contracts, edge cases, and failure modes using the script CLI or callable
+interfaces used by other scripts. Prefer real temporary files, Git repositories,
+and local HTTP servers; substitute only external process, network, time, or
+shutdown boundaries. Do not mock internal collaborators, add coverage-padding
+tests, or weaken checks to chase a percentage.
 
 From the repository root, run lint, formatting, and type checking with the commands
-above, then run the full coverage sequence:
+above, then run the test and informational coverage sequence:
 
 ```sh
 export COVERAGE_RCFILE="$PWD/scripts/pyproject.toml"
@@ -80,10 +82,11 @@ export COVERAGE_FILE="$PWD/.coverage"
 ./scripts/uv run --locked coverage report
 ```
 
-Completion requires all checks to pass and every production Python script to have
-100% line and branch coverage. Coverage includes child processes and combines
-identical script copies from temporary projects; tests and local tool environments
-are outside the production measurement. Keep `source_pkgs` in `pyproject.toml`
+Completion requires Ruff lint/format, ty, and all tests under `scripts/tests/`
+to pass; line and branch coverage reporting is informational only (no minimum
+percentage threshold). Coverage includes child processes and combines identical
+script copies from temporary projects; tests and local tool environments are
+outside the production measurement. Keep `source_pkgs` in `pyproject.toml`
 current when adding scripts so copied CLI execution remains measured. Always
 erase stale data and combine child-process data before reporting coverage.
 The Scripts quality CI job uses these checks and blocks release creation on

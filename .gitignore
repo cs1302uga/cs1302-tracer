@@ -27,11 +27,6 @@ buildNumber.properties
 \#*#
 .\#*
 
-# agents configuration
-.agents/
-
-
-
 # Documentation site
 .cache/docsite/
 __pycache__/

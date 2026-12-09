@@ -11,7 +11,8 @@ operating systems, language names, libraries, or file formats. Apply it to curre
 guides and entry points; preserve historical reviews and published snapshots.
 
 The Scripts quality CI job separately enforces Python lint, formatting, types,
-and 100% production line/branch coverage, including child processes. See the
+and passing tests (with informational line/branch coverage reporting, including
+child processes). See the
 [development guide](development.md#python-script-quality) for the complete local
 gate. The documentation job still checks real tracer output and builds the site;
 external-tool stand-ins in the Python suite do not replace that integration check.

@@ -133,13 +133,15 @@ if os.environ.get('RELEASE_TEST_FAIL') == ' '.join(sys.argv[1:]):
         self.assertIn("Maven's docsite gate must also finish", result.stdout)
 
     def test_failed_check_prevents_later_gates(self) -> None:
-        """A failed coverage threshold cannot continue to fixtures or report success."""
-        self.environment["RELEASE_TEST_FAIL"] = "run --locked coverage report"
+        """A failed Python test run cannot continue to fixtures or report success."""
+        self.environment["RELEASE_TEST_FAIL"] = (
+            "run --locked coverage run -m unittest discover -s scripts/tests -t scripts"
+        )
         result = self.run_gate("verify")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("exit status 7", result.stderr)
         self.assertNotIn("Local release gates passed", result.stdout)
-        self.assertEqual(len(self.log.read_text().splitlines()), 7)
+        self.assertEqual(len(self.log.read_text().splitlines()), 5)
 
     def test_stale_documentation_fails_before_external_quality_checks(self) -> None:
         """A release snapshot mismatch blocks preparation before expensive gates."""

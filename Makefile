@@ -15,7 +15,7 @@ clean-all: clean
 compile:
 	mvn compile
 
-# Run tests and verify coverage
+# Run unit tests
 test:
 	mvn test
 
@@ -34,7 +34,7 @@ ci:
 help:
 	@echo "Available targets:"
 	@echo "  make ci       - Run GitHub Actions CI test matrix locally using act"
-	@echo "  make test     - Run JUnit tests with JaCoCo coverage check"
+	@echo "  make test     - Run JUnit tests and generate informational JaCoCo report"
 	@echo "  make package  - Build executable fat JAR and source bundle"
 	@echo "  make install  - Install JAR and POM to local Maven repository"
 	@echo "  make clean    - Remove build target directory"

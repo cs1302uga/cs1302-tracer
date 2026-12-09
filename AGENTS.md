@@ -37,6 +37,8 @@ with reusable guest JVMs.
 - **Build, style, or coverage:** read [the development guide](docs/contributing/development.md).
   `pom.xml` and `src/main/resources/cs1302_checks_extended.xml` are authoritative
   for compiler and Checkstyle configuration.
+- **PR review workflow & repo conventions:** see [`.agents/rules/conventions.md`](.agents/rules/conventions.md)
+  and [`.agents/skills/check-pr/SKILL.md`](.agents/skills/check-pr/SKILL.md).
 - **Dependency, plugin, or Maven versions:** follow [dependency versions and upgrades](docs/contributing/development.md#dependency-versions-and-upgrades).
   `wrapper.maven.version` and `wrapper.maven.sha256sum` in `pom.xml` select the
   Maven distribution and its checksum; change them through
@@ -49,13 +51,21 @@ with reusable guest JVMs.
 Use a full JDK. `.java-version` selects the local JDK; Maven targets Java 21,
 and CI exercises Java 21 and 25. Commands below run from the repository root.
 
-Start with focused tests of observable behavior. For a focused Java test run, use
-`./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test`; partial runs cannot establish
-whole-project coverage. Use `./mvnw -B -ntp package` for the normal build gates.
-The `package` phase also verifies the Maven launcher; root `test` does not.
-For launcher changes, require its unit and POM-free integration tests, production
-line/branch coverage, and packaged dependency-version checks. Preserve serial
-execution and the Windows native-shell checks; report which platforms actually ran.
+Start with focused tests of observable behavior. Write behavioral tests that
+verify public/CLI contracts, edge cases, lifecycle/cleanup invariants, isolation,
+and failure modes; do not add coverage-padding tests (reflection/Byte Buddy hacks,
+tautological smoke tests, tests of JDK/library internals, or over-mocked
+implementation tests) to chase a percentage. Coverage reporting in Java and Python
+is informational only; passing tests and the non-coverage gates below remain required.
+
+For a focused Java test run, use
+`./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test`. Use `./mvnw -B -ntp package`
+for the normal build gates (Checkstyle, Java tests, informational JaCoCo report,
+and packaging). The `package` phase also verifies the Maven launcher; root `test`
+does not. For launcher changes, require its unit and POM-free integration tests
+and packaged dependency-version checks (launcher JaCoCo reporting is informational).
+Preserve serial execution and the Windows native-shell checks; report which
+platforms actually ran.
 
 For capture, serialization, or example-source changes, package the JAR, then run:
 
@@ -80,20 +90,20 @@ Maven `clean`, preserve any needed audit evidence stored under `target/`.
 The pre-commit hook checks staged whitespace, then runs Checkstyle against a fresh
 export of the staged index. Keep those checks faithful to staged content; a
 successful working-tree check does not validate different staged content. Local
-commits can precede the full test suite. For explicit staged Java tests and 100%
-production line/branch coverage, run `.githooks/pre-commit-coverage`. Report the
-checks actually run and any unverified execution paths.
+commits can precede the full test suite. Report the checks actually run and any
+unverified execution paths.
 
-CI requires the strict coverage profile across its Java matrix. Keep the
-`Regression gates` aggregate dependent on successful Java, documentation, scripts,
-and Windows job groups; failed, cancelled, or skipped groups must fail it. Keep
-`Regression gates` and `Documentation` required for `main`, and preserve the full
-release validation gate.
+CI runs `./mvnw -B -ntp clean package` across its Java matrix with informational
+JaCoCo reporting. Keep the `Regression gates` aggregate dependent on successful
+Java, documentation, scripts, and Windows job groups; failed, cancelled, or skipped
+groups must fail it. Keep `Regression gates` and `Documentation` required for
+`main`, and preserve the full release validation gate.
 
 For Python script changes, follow `scripts/AGENTS.md`: tests belong under
-`scripts/tests/`, and completion requires Ruff lint/format, ty, and 100% production
-line/branch coverage including subprocesses. Preserve the Scripts quality CI gate
-and release dependency; keep existing Java Git hooks unchanged unless requested.
+`scripts/tests/`, and completion requires Ruff lint/format, ty, and passing
+behavioral tests (combined line/branch coverage including subprocesses is
+informational). Preserve the Scripts quality CI gate and release dependency; keep
+existing Java Git hooks unchanged unless requested.
 
 ## Keep documentation useful
 
