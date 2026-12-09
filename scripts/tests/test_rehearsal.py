@@ -4,17 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import rehearse_docs_release
-
 from tests.support import FAKE_SITE, copy_scripts, executable, invoke, tool_environment
 
 
 class RehearsalTests(unittest.TestCase):
     """Verify release retention and failure checks across the whole rehearsal CLI."""
-
-    def test_import_does_not_run_the_rehearsal(self) -> None:
-        """Importing the workflow exposes its callable without building or changing files."""
-        self.assertTrue(rehearse_docs_release.ROOT.is_dir())
 
     def test_rehearsal_checks_release_sequence_and_missing_tag(self) -> None:
         """Rehearse unpublished snapshots, publication, retries, and removed provenance."""

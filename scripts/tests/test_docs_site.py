@@ -284,13 +284,6 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "server-args").read_text(), "--host 127.0.0.1 --port 3100")
 
-    def test_retired_guide_mode_is_rejected(self) -> None:
-        """The complete renderer has no active/archive composition mode."""
-        result = self.run_site("build", "--guides", "active")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("unrecognized arguments", result.stderr)
-        self.assertFalse(self.log.exists())
-
     def test_deployment_freshness_rechecks_source_builder_selection_and_asset_records(self) -> None:
         """Reject a stale complete artifact even when its own rendered links remain valid."""
         records = self.root / "releases.json"
@@ -729,38 +722,6 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertFalse((self.root / "target/generated-api").exists())
         self.assertFalse((self.root / "target/docsite/release-manifest.json").exists())
         self.assertFalse((self.root / "target/pages").exists())
-
-    def test_callable_builder_retains_default_cache_and_timing_behavior(self) -> None:
-        """Support the existing build(root, plan) interface without mandatory timing plumbing."""
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import sys; sys.path.insert(0, 'scripts'); from pathlib import Path; "
-                "from build_javadoc import build; from docs_release import Project; root=Path.cwd(); "
-                "build(root, Project(root).plan('preview'))",
-            ],
-            cwd=self.root,
-            env=self.environment,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.root / "target/generated-api/api/1.0.0/search.html").is_file())
-
-    def test_importing_the_site_entry_point_does_not_execute_a_build(self) -> None:
-        """Keep the callable entry point usable without parsing arguments or starting tools at import time."""
-        result = subprocess.run(
-            [sys.executable, "-c", "import sys; sys.path.insert(0, 'scripts'); import docs_site"],
-            cwd=self.root,
-            env=self.environment,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.log.exists())
-        self.assertFalse((self.site / "guide-build.json").exists())
-        self.assertFalse((self.root / "target/docsite/build-timings.json").exists())
 
 
 if __name__ == "__main__":

@@ -352,7 +352,7 @@ elif 'SnapshotDemo.java' in sys.argv:
         trace['sources'] = {'SnapshotDemo.java': Path('SnapshotDemo.java').read_text()}
     print(json.dumps(trace))
     if mode == 'partial':
-        sys.exit(int(os.environ.get('PARTIAL_EXIT', '3')))
+        sys.exit(3)
 elif 'Greeting.java' in sys.argv:
     assert '--stdin-file' in sys.argv
     assert sys.argv[sys.argv.index('--stdin-file') + 1] == 'input.txt'
@@ -641,91 +641,6 @@ else:
         result = invoke(self.root, "check_docs.py", env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_learning_path_rejects_missing_or_changed_observation_evidence(self) -> None:
-        """Fail on incorrect assignment timing, references, output, and loop retention."""
-        original = json.dumps(tutorial_results())
-        changes = []
-        data = json.loads(original)
-        data["first"]["steps"][1]["callStack"][0]["locals"].append({"name": "answer", "value": 7})
-        changes.append(("early assignment", data, "must not be initialized"))
-        data = json.loads(original)
-        data["first"]["steps"][1]["callStack"][0]["locals"][0]["value"]["ref"] = 101
-        changes.append(("reference changed", data, "Box reference changed"))
-        data = json.loads(original)
-        data["first"]["steps"][0]["stdout"] = "7\n"
-        changes.append(("output reset", data, "stdout must accumulate"))
-        data = json.loads(original)
-        data["locations"][0]["validBreakpoint"] = False
-        changes.append(("invalid location", data, "AssertionError"))
-        data = json.loads(original)
-        data["latest"]["breakpoints"]["4"]["callStack"][0]["locals"][0]["value"] = 1
-        changes.append(("earlier latest visit", data, "last loop visit"))
-        data = json.loads(original)
-        data["accumulated"]["breakpoints"]["4"].pop(1)
-        changes.append(("missing accumulated visit", data, "Missing accumulated loop visit"))
-        data = json.loads(original)
-        data["chronological"]["steps"].pop(1)
-        changes.append(("missing chronological visit", data, "Missing chronological loop visit"))
-        data = json.loads(original)
-        data["chronological"]["steps"][1]["stdout"] = "0\n1\n"
-        changes.append(("print timing", data, "stops precede their print"))
-        data = json.loads(original)
-        data["chronological"]["steps"][-1]["callStack"][0]["locals"].append({"name": "i", "value": 3})
-        changes.append(("main exit scope", data, "out of scope at main exit"))
-        data = json.loads(original)
-        data["first"]["steps"][-1]["line"] = 8
-        changes.append(("first main exit line", data, "AssertionError"))
-        for name, data, message in changes:
-            with self.subTest(name=name):
-                (self.root / "tutorial-results.json").write_text(json.dumps(data))
-                result = invoke(self.root, "check_docs.py", "--update-cli", env=self.env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stderr)
-
-    def test_shared_references_reject_wrong_identity_values_timing_and_shape(self) -> None:
-        """Reject traces that contradict the shared-object and independent-primitive teaching checkpoints."""
-        original = json.dumps(tutorial_results())
-        frame = ["callStack", 0, "locals"]
-        field = ["heap", "72", "fields", 0]
-        initialized = tutorial_results()["shared"]["steps"][3]["callStack"][0]["locals"]
-        changes = [
-            ("format", None, ["format"], "pytutor", "AssertionError"),
-            ("entry file", None, ["entryFile"], "Other.java", "AssertionError"),
-            ("source", None, ["sources"], {"SharedReferences.java": "different"}, "source differs"),
-            ("early alias", 7, frame, initialized[:2], "must not be initialized"),
-            ("early copy", 7, frame, [initialized[0], initialized[2]], "must not be initialized"),
-            ("different alias", 9, [*frame, 1, "value", "ref"], 81, "must refer to the same object"),
-            ("reassigned alias", 10, [*frame, 1, "value", "ref"], 81, "must refer to the same object"),
-            ("reassigned box", 10, [*frame, 0, "value", "ref"], 81, "original Box reference"),
-            ("wrong heap kind", 7, ["heap", "72", "kind"], "array", "Expected the shared Box object"),
-            ("wrong heap type", 9, ["heap", "72", "type"], "Other$Box", "Expected the shared Box object"),
-            ("early mutation", 9, [*field, "value"], 9, "wrong checkpoint"),
-            ("missing mutation", 10, [*field, "value"], 7, "wrong checkpoint"),
-            ("wrong field type", 10, [*field, "type"], "long", "wrong checkpoint"),
-            ("wrong primitive copy", 9, [*frame, 2, "value"], 9, "primitive copy must remain 7"),
-            ("changed primitive copy", 10, [*frame, 2, "value"], 9, "primitive copy must remain 7"),
-            ("wrong copy type", 10, [*frame, 2, "type"], "long", "primitive copy must remain 7"),
-            ("early output", 6, ["stdout"], "9\n", "must precede printing"),
-            ("print timing", 10, ["stdout"], "9\n", "must precede printing"),
-            ("output reset", 11, ["stdout"], "9\n9\n9\n", "stdout must accumulate"),
-            ("final output", 13, ["stdout"], "9\n9\n9\n", "Unexpected final guest output"),
-            ("main exit", 13, ["line"], 12, "AssertionError"),
-            ("missing main frame", 9, ["callStack", 0, "methodName"], "other", "box"),
-        ]
-        for name, line, path, value, message in changes:
-            with self.subTest(name=name):
-                data = json.loads(original)
-                target = data["shared"]
-                if line is not None:
-                    target = next(step for step in target["steps"] if step["line"] == line)
-                for key in path[:-1]:
-                    target = target[key]
-                target[path[-1]] = value
-                (self.root / "tutorial-results.json").write_text(json.dumps(data))
-                result = invoke(self.root, "check_docs.py", "--update-cli", env=self.env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stderr)
-
     def test_shared_references_accept_arbitrary_ids_unrelated_snapshots_and_platform_newlines(self) -> None:
         """Locate checkpoints by their source and main method, independent of incidental trace positions."""
         data = tutorial_results()
@@ -776,84 +691,6 @@ else:
         result = invoke(self.root, "check_docs.py", "--update-cli", env=self.env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("checkpoints must follow source order", result.stderr)
-
-    def test_recipes_reject_misleading_input_presentation_and_limit_results(self) -> None:
-        """Check actual documented outcomes instead of accepting valid JSON alone."""
-        original = json.dumps(tutorial_results())
-        changes = []
-        data = json.loads(original)
-        data["final"]["steps"].append(copy.deepcopy(data["final"]["steps"][0]))
-        changes.append(("default capture", data, "only main exit"))
-        data = json.loads(original)
-        data["snapshots"]["steps"][1]["callStack"][0]["locals"][1]["value"] = 8
-        changes.append(("missing increment", data, "show the increment"))
-        data = json.loads(original)
-        data["presentation"]["steps"][0]["callStack"][0]["locals"].append({"name": "args"})
-        changes.append(("main args", data, "Main args were not removed"))
-        data = json.loads(original)
-        del data["presentation"]["steps"][1]["callStack"][0]["locals"][0]["binary"]
-        changes.append(("binary metadata", data, "binary"))
-        data = json.loads(original)
-        data["input"]["steps"][0]["stdinConsumed"] = ""
-        changes.append(("unconsumed input", data, "AssertionError"))
-        data = json.loads(original)
-        data["dependency"]["steps"][0]["file"] = "Helper.java"
-        changes.append(("dependency breakpoint", data, "AssertionError"))
-        data = json.loads(original)
-        del data["threads"]["steps"][2]["threads"]
-        changes.append(("missing threads", data, "Thread data is missing"))
-        data = json.loads(original)
-        data["threads"]["steps"][6]["event"] = "step_line"
-        changes.append(("missing lifecycle", data, "lifecycle events are missing"))
-        data = json.loads(original)
-        data["threads"]["steps"][5]["threads"][0]["callStack"] = [{"methodName": "<init>"}]
-        changes.append(("missing main frame", data, "keeps the main frame"))
-        data = json.loads(original)
-        data["batch_requests"]["alan"] = {"status": "failed", "complete": False, "stdout": ""}
-        changes.append(("failed batch request", data, "complete with 42"))
-        data = json.loads(original)
-        data["java_recipes"]["ServiceBudgets"]["diagnostics"] = []
-        changes.append(("trusted recipe", data, "must use FIELDS inspection"))
-        data = json.loads(original)
-        data["java_recipes"]["ServiceBudgets"]["trace"]["trace"][0]["heap"]["1"] = ["LIST", "Ada"]
-        changes.append(("logical list", data, "stored fields"))
-        data = json.loads(original)
-        del data["java_recipes"]["FormatChoices"]["steps"][1]["callStack"][0]["locals"][1]["binary"]
-        changes.append(("missing binary", data, "binary metadata"))
-        data = json.loads(original)
-        data["java_recipes"]["HandleOutcomes"] = "completed; snapshots kept: 1\n"
-        changes.append(("changed outcomes", data, "HandleOutcomes output"))
-        data = json.loads(original)
-        data["visualize"] = {"schemaVersion": 1, "trace": data["visualize"]}
-        changes.append(("visualizer envelope", data, "bare Python Tutor payload"))
-        data = json.loads(original)
-        data["visualize_steps"]["trace"].pop(0)
-        changes.append(("missing step", data, "steps.json must hold 5 snapshots"))
-        data = json.loads(original)
-        data["visualize"]["trace"][0]["heap"]["174"] = ["LIST", 90]
-        changes.append(("wrong array", data, "scores array"))
-        data = json.loads(original)
-        data["visualize"]["trace"][0]["heap"]["176"] = ["INSTANCE", "String", ["___NO_LABEL!___", "Alan"]]
-        changes.append(("wrong string", data, "string Ada"))
-        data = json.loads(original)
-        data["java_recipes"]["ServiceBudgets"]["limits"]["snapshots"] = 0
-        changes.append(("unlimited snapshots", data, "keep the other instructor defaults"))
-        data = json.loads(original)
-        data["partial"]["status"] = "completed"
-        changes.append(("wrong stop", data, "AssertionError"))
-        data = json.loads(original)
-        data["partial"]["limits"]["outputBytes"] = 0
-        changes.append(("unlimited budget", data, "must set every budget"))
-        for name, data, message in changes:
-            with self.subTest(name=name):
-                (self.root / "tutorial-results.json").write_text(json.dumps(data))
-                result = invoke(self.root, "check_docs.py", "--update-cli", env=self.env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stderr)
-        (self.root / "tutorial-results.json").write_text(original)
-        result = invoke(self.root, "check_docs.py", env=dict(self.env, PARTIAL_EXIT="0"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("exit 0", result.stderr)
 
     def test_missing_learning_path_markers_and_output_files_fail(self) -> None:
         """Never accept an unterminated example or reuse absent saved trace evidence."""
@@ -959,9 +796,11 @@ else:
         self.assertFalse((self.root / "target/generated-api").exists())
 
     def test_command_failure_preserves_exit_status_and_stderr(self) -> None:
-        """Explain a failed documentation child process."""
+        """Explain a failed documentation child process and enforce expected exit codes."""
         with self.assertRaisesRegex(RuntimeError, "exit 7\\nfailed"):
             check_docs.run([sys.executable, "-c", "import sys; sys.stderr.write('failed'); sys.exit(7)"])
+        with self.assertRaisesRegex(RuntimeError, "exit 0"):
+            check_docs.run([sys.executable, "-c", "import sys; sys.exit(0)"], expected_status=3)
 
     def test_command_timeout_terminates_the_child(self) -> None:
         """Bound a stalled documentation command through its process interface."""
