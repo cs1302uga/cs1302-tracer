@@ -404,9 +404,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertEqual(manifest["latestVersion"], "1.0.0")
         self.assertEqual(manifest["renderer"]["skin"], "example:test-skin:9.0.0-SNAPSHOT")
         staged_pom = (self.root / "target/docsite/renderer/pom.xml").read_text()
-        self.assertIn("https://central.sonatype.com/repository/maven-snapshots/", staged_pom)
-        self.assertIn("<releases><enabled>false</enabled></releases>", staged_pom)
-        self.assertIn("<checksumPolicy>fail</checksumPolicy>", staged_pom)
+        self.assertNotIn("<repositories>", staged_pom)
 
     def test_release_generation_failure_retains_previous_complete_api(self) -> None:
         """Release generation failure retains previous complete api."""

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the serial, local release gates around Maven's strict Java and docsite build."""
+"""Run the serial, local release gates around Maven's Java and docsite build."""
 
 import argparse
 import os

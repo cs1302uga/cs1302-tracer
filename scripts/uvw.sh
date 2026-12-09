@@ -75,7 +75,7 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
     return 1
 fi
 set -euo pipefail
-DEFAULT_UV_VERSION='0.13.1'
+DEFAULT_UV_VERSION='0.13.13'
 RELEASE_BASE='https://releases.astral.sh/github/uv/releases/download'
 log() { printf 'uvw: %s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }

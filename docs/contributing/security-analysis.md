@@ -141,6 +141,6 @@ needed evidence there before cleaning. Verify database extraction and nonempty s
 before interpreting results. Preserve raw SARIF, label Community debugging records
 separately, and compare findings by rule and location rather than only total count.
 
-Run the repository's strict coverage profile, compatibility fixtures, documentation
+Run the full test and packaging suite (`./mvnw -B -ntp clean package`), compatibility fixtures, documentation
 checks, and **JDK 21** integration tests after repairs. A remaining alert needs a
 reviewed explanation; reducing alert counts is not itself evidence of correctness.

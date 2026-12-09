@@ -106,15 +106,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
+<th id="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
 <a href="https://github.com/google/gson">gson</a>
-<span class="dependency-version">Version 2.14.0</span>
+<span class="dependency-version">Version 2.15.0</span>
 </th>
-<td class="dependency-use" headers="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746 runtime-use" role="cell" aria-label="Scope: compile; relationship: Direct">
+<td class="dependency-use" headers="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4 runtime-use" role="cell" aria-label="Scope: compile; relationship: Direct">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">compile</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Direct</span>
 </td>
-<td class="dependency-licenses" headers="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746 runtime-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4 runtime-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">Apache-2.0</a></li>
@@ -122,16 +122,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746" role="cell">
-<details id="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746-details" class="dependency-details">
-<summary id="dependency-d08de5456a99486b019be7dff90f0a4f820270efcf77078158c81b3b617e4746-summary" class="dependency-summary" aria-label="Details for com.google.code.gson:gson:jar:2.14.0">Details</summary>
+<td colspan="3" headers="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4" role="cell">
+<details id="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4-details" class="dependency-details">
+<summary id="dependency-525e06f5a702dfa98234ba2915ce271ed8fc5db775ebff6e6c29fc79ae93e0a4-summary" class="dependency-summary" aria-label="Details for com.google.code.gson:gson:jar:2.15.0">Details</summary>
 <div class="dependency-metadata">
 <p>Gson JSON library</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>Gson</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">com.google.code.gson:gson:jar:2.14.0</code></dd>
+<dd><code class="dependency-coordinate">com.google.code.gson:gson:jar:2.15.0</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -259,15 +259,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
+<th id="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
 <a href="https://checkerframework.org/">checker-qual</a>
-<span class="dependency-version">Version 4.3.1</span>
+<span class="dependency-version">Version 4.5.0</span>
 </th>
-<td class="dependency-use" headers="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019 runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
+<td class="dependency-use" headers="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7 runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">compile</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Transitive</span>
 </td>
-<td class="dependency-licenses" headers="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019 runtime-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7 runtime-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://opensource.org/licenses/MIT">The MIT License</a></li>
@@ -275,16 +275,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019" role="cell">
-<details id="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019-details" class="dependency-details">
-<summary id="dependency-89c6ac46ac33e4ccd970a72fa63e3a55cef008e3589be59d7d61bd0559fdd019-summary" class="dependency-summary" aria-label="Details for org.checkerframework:checker-qual:jar:4.3.1">Details</summary>
+<td colspan="3" headers="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7" role="cell">
+<details id="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7-details" class="dependency-details">
+<summary id="dependency-6ea77c89ada4e672a33468aba3bbb701edd16994600c1f4c12d31794df62aee7-summary" class="dependency-summary" aria-label="Details for org.checkerframework:checker-qual:jar:4.5.0">Details</summary>
 <div class="dependency-metadata">
 <p>checker-qual contains annotations (type qualifiers) that a programmerwrites to specify Java code for type-checking by the Checker Framework.</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>Checker Qual</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">org.checkerframework:checker-qual:jar:4.3.1</code></dd>
+<dd><code class="dependency-coordinate">org.checkerframework:checker-qual:jar:4.5.0</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -295,15 +295,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
+<th id="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
 <a href="https://errorprone.info/error_prone_annotations">error&#95;prone&#95;annotations</a>
-<span class="dependency-version">Version 2.50.0</span>
+<span class="dependency-version">Version 2.53.0</span>
 </th>
-<td class="dependency-use" headers="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298 runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
+<td class="dependency-use" headers="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3 runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">compile</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Transitive</span>
 </td>
-<td class="dependency-licenses" headers="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298 runtime-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3 runtime-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="http://www.apache.org/licenses/LICENSE-2.0.txt">Apache 2.0</a></li>
@@ -311,16 +311,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298" role="cell">
-<details id="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298-details" class="dependency-details">
-<summary id="dependency-32dca347d5c55d0c036c6b5589dd35524091643729d36424ce0e6c9d23083298-summary" class="dependency-summary" aria-label="Details for com.google.errorprone:error&#95;prone&#95;annotations:jar:2.50.0">Details</summary>
+<td colspan="3" headers="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3" role="cell">
+<details id="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3-details" class="dependency-details">
+<summary id="dependency-09b0e3ca18eddf18e454c70ddee4a5b630977f684161891756c15b88b80284d3-summary" class="dependency-summary" aria-label="Details for com.google.errorprone:error&#95;prone&#95;annotations:jar:2.53.0">Details</summary>
 <div class="dependency-metadata">
 <p>Error Prone is a static analysis tool for Java that catches common programming mistakes at compile-time.</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>error-prone annotations</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">com.google.errorprone:error&#95;prone&#95;annotations:jar:2.50.0</code></dd>
+<dd><code class="dependency-coordinate">com.google.errorprone:error&#95;prone&#95;annotations:jar:2.53.0</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -367,15 +367,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
+<th id="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9" scope="row" role="rowheader" class="dependency-name" headers="runtime-dependency">
 <a href="https://github.com/google/guava">guava</a>
-<span class="dependency-version">Version 33.7.2-jre</span>
+<span class="dependency-version">Version 33.8.0-jre</span>
 </th>
-<td class="dependency-use" headers="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
+<td class="dependency-use" headers="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9 runtime-use" role="cell" aria-label="Scope: compile; relationship: Transitive">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">compile</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Transitive</span>
 </td>
-<td class="dependency-licenses" headers="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e runtime-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9 runtime-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="http://www.apache.org/licenses/LICENSE-2.0.txt">Apache License, Version 2.0</a></li>
@@ -383,16 +383,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e" role="cell">
-<details id="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e-details" class="dependency-details">
-<summary id="dependency-c217279c94cd0c342e79e40da97409f3ee28f48368f9c9c27ff88ae551f05b7e-summary" class="dependency-summary" aria-label="Details for com.google.guava:guava:jar:33.7.2-jre">Details</summary>
+<td colspan="3" headers="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9" role="cell">
+<details id="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9-details" class="dependency-details">
+<summary id="dependency-4ea696d7c7ce2cd8870020fe0ddc0cc79d8f337bec6f82e74949133d144329c9-summary" class="dependency-summary" aria-label="Details for com.google.guava:guava:jar:33.8.0-jre">Details</summary>
 <div class="dependency-metadata">
 <p>Guava is a suite of core and expanded libraries that include utility classes, Google&#x27;s collections, I/O classes, and much more.</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>Guava: Google Core Libraries for Java</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">com.google.guava:guava:jar:33.7.2-jre</code></dd>
+<dd><code class="dependency-coordinate">com.google.guava:guava:jar:33.8.0-jre</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -605,15 +605,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
+<th id="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
 <a href="https://github.com/lukas-krecan/JsonUnit/json-unit">json-unit</a>
-<span class="dependency-version">Version 6.3.0</span>
+<span class="dependency-version">Version 6.4.1</span>
 </th>
-<td class="dependency-use" headers="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c test-use" role="cell" aria-label="Scope: test; relationship: Direct">
+<td class="dependency-use" headers="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a test-use" role="cell" aria-label="Scope: test; relationship: Direct">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">test</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Direct</span>
 </td>
-<td class="dependency-licenses" headers="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c test-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a test-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">The Apache Software License, Version 2.0</a></li>
@@ -621,16 +621,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c" role="cell">
-<details id="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c-details" class="dependency-details">
-<summary id="dependency-e930fab69ba8e2aafdd81668ba2b7a6f23007b29c8dd5aabe2c852f65dc1078c-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit:jar:6.3.0">Details</summary>
+<td colspan="3" headers="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a" role="cell">
+<details id="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a-details" class="dependency-details">
+<summary id="dependency-3096da8499d360c92944b454c8fdfe89cbd5c646ee969586421535396ebc1f3a-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit:jar:6.4.1">Details</summary>
 <div class="dependency-metadata">
 <p>Contains basic assertJsonEquals() and Hamcrest matchers.</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>net.javacrumbs.json-unit:json-unit</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit:jar:6.3.0</code></dd>
+<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit:jar:6.4.1</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -641,15 +641,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
+<th id="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
 <a href="https://github.com/lukas-krecan/JsonUnit/json-unit-assertj">json-unit-assertj</a>
-<span class="dependency-version">Version 6.3.0</span>
+<span class="dependency-version">Version 6.4.1</span>
 </th>
-<td class="dependency-use" headers="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb test-use" role="cell" aria-label="Scope: test; relationship: Direct">
+<td class="dependency-use" headers="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be test-use" role="cell" aria-label="Scope: test; relationship: Direct">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">test</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Direct</span>
 </td>
-<td class="dependency-licenses" headers="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb test-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be test-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">The Apache Software License, Version 2.0</a></li>
@@ -657,16 +657,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb" role="cell">
-<details id="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb-details" class="dependency-details">
-<summary id="dependency-2b5d59e15eb4a77e0a374d335e3065fabd6f3e3434bb986a9ec1962e0acfe1bb-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit-assertj:jar:6.3.0">Details</summary>
+<td colspan="3" headers="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be" role="cell">
+<details id="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be-details" class="dependency-details">
+<summary id="dependency-d1b22d3668cab3a41d8b005fcb2943b809970b33577b7615aa5e9b85ee6e96be-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit-assertj:jar:6.4.1">Details</summary>
 <div class="dependency-metadata">
 <p>JSON Assertions based on AssertJ</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>net.javacrumbs.json-unit:json-unit-assertj</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit-assertj:jar:6.3.0</code></dd>
+<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit-assertj:jar:6.4.1</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -792,15 +792,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
+<th id="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
 <a href="https://bytebuddy.net/byte-buddy">byte-buddy</a>
-<span class="dependency-version">Version 1.18.15</span>
+<span class="dependency-version">Version 1.18.17</span>
 </th>
-<td class="dependency-use" headers="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28 test-use" role="cell" aria-label="Scope: test; relationship: Transitive">
+<td class="dependency-use" headers="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef test-use" role="cell" aria-label="Scope: test; relationship: Transitive">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">test</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Transitive</span>
 </td>
-<td class="dependency-licenses" headers="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28 test-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef test-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">Apache License, Version 2.0</a></li>
@@ -808,16 +808,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28" role="cell">
-<details id="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28-details" class="dependency-details">
-<summary id="dependency-3af416eeea7280d8b06fdcff91f218895421ca85ef15acbb3451ea72f5e92e28-summary" class="dependency-summary" aria-label="Details for net.bytebuddy:byte-buddy:jar:1.18.15">Details</summary>
+<td colspan="3" headers="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef" role="cell">
+<details id="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef-details" class="dependency-details">
+<summary id="dependency-9755f0a0ee7e286d3b62afb64a3a9516c33096e636ed184ca73d91e09404d2ef-summary" class="dependency-summary" aria-label="Details for net.bytebuddy:byte-buddy:jar:1.18.17">Details</summary>
 <div class="dependency-metadata">
 <p>Byte Buddy is a Java library for creating Java classes at run time. This artifact is a build of Byte Buddy with all ASM dependencies repackaged into its own name space.</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>Byte Buddy (without dependencies)</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">net.bytebuddy:byte-buddy:jar:1.18.15</code></dd>
+<dd><code class="dependency-coordinate">net.bytebuddy:byte-buddy:jar:1.18.17</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -972,15 +972,15 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </tbody>
 <tbody class="dependency-entry" data-dependency-entry="true" role="rowgroup">
 <tr role="row">
-<th id="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
+<th id="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a" scope="row" role="rowheader" class="dependency-name" headers="test-dependency">
 <a href="https://github.com/lukas-krecan/JsonUnit/json-unit-core">json-unit-core</a>
-<span class="dependency-version">Version 6.3.0</span>
+<span class="dependency-version">Version 6.4.1</span>
 </th>
-<td class="dependency-use" headers="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06 test-use" role="cell" aria-label="Scope: test; relationship: Transitive">
+<td class="dependency-use" headers="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a test-use" role="cell" aria-label="Scope: test; relationship: Transitive">
 <span class="dependency-mobile-label" aria-hidden="true">Use</span>
 <span class="dependency-scope">test</span><span class="dependency-use-separator" aria-hidden="true"> · </span><span class="dependency-relationship">Transitive</span>
 </td>
-<td class="dependency-licenses" headers="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06 test-licenses" role="cell">
+<td class="dependency-licenses" headers="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a test-licenses" role="cell">
 <span class="dependency-mobile-label" aria-hidden="true">Declared licenses</span>
 <ul class="dependency-license-list">
 <li><a href="https://www.apache.org/licenses/LICENSE-2.0.txt">The Apache Software License, Version 2.0</a></li>
@@ -988,16 +988,16 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 </td>
 </tr>
 <tr class="dependency-details-row" role="row">
-<td colspan="3" headers="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06" role="cell">
-<details id="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06-details" class="dependency-details">
-<summary id="dependency-cb0c8b7f1d65272d7b970f1245b64a86300a8c885ef81b120846301009086b06-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit-core:jar:6.3.0">Details</summary>
+<td colspan="3" headers="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a" role="cell">
+<details id="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a-details" class="dependency-details">
+<summary id="dependency-73ccf632444143f7c211c084c411354bcf24775dae8446b3cbb4f6f4523ffa6a-summary" class="dependency-summary" aria-label="Details for net.javacrumbs.json-unit:json-unit-core:jar:6.4.1">Details</summary>
 <div class="dependency-metadata">
 <p>Core classes for JSON unit</p>
 <dl>
 <dt>Upstream project name</dt>
 <dd>net.javacrumbs.json-unit:json-unit-core</dd>
 <dt>Resolved coordinate</dt>
-<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit-core:jar:6.3.0</code></dd>
+<dd><code class="dependency-coordinate">net.javacrumbs.json-unit:json-unit-core:jar:6.4.1</code></dd>
 <dt>Artifact type</dt>
 <dd>jar</dd>
 </dl>
@@ -1267,18 +1267,18 @@ Jump to: [Runtime (14)](#runtime-dependencies) · [Test (19)](#test-dependencies
 cs1302-tracer
   - com.github.javaparser:javaparser-core:jar:3.28.2 [compile]
   - com.github.javaparser:javaparser-symbol-solver-core:jar:3.28.2 [compile]
-    - com.google.guava:guava:jar:33.7.2-jre [compile]
+    - com.google.guava:guava:jar:33.8.0-jre [compile]
       - com.google.guava:failureaccess:jar:1.0.3 [compile]
       - com.google.guava:listenablefuture:jar:9999.0-empty-to-avoid-conflict-with-guava [compile]
       - com.google.j2objc:j2objc-annotations:jar:3.1 [compile]
-    - org.checkerframework:checker-qual:jar:4.3.1 [compile]
+    - org.checkerframework:checker-qual:jar:4.5.0 [compile]
     - org.javassist:javassist:jar:3.33.0-GA [compile]
-  - com.google.code.gson:gson:jar:2.14.0 [compile]
-    - com.google.errorprone:error_prone_annotations:jar:2.50.0 [compile]
+  - com.google.code.gson:gson:jar:2.15.0 [compile]
+    - com.google.errorprone:error_prone_annotations:jar:2.53.0 [compile]
   - info.picocli:picocli:jar:4.7.7 [compile]
-  - net.javacrumbs.json-unit:json-unit-assertj:jar:6.3.0 [test]
-  - net.javacrumbs.json-unit:json-unit:jar:6.3.0 [test]
-    - net.javacrumbs.json-unit:json-unit-core:jar:6.3.0 [test]
+  - net.javacrumbs.json-unit:json-unit-assertj:jar:6.4.1 [test]
+  - net.javacrumbs.json-unit:json-unit:jar:6.4.1 [test]
+    - net.javacrumbs.json-unit:json-unit-core:jar:6.4.1 [test]
       - com.jayway.jsonpath:json-path:jar:3.0.0 [test]
         - net.minidev:json-smart:jar:2.6.0 [test]
           - net.minidev:accessors-smart:jar:2.6.0 [test]
@@ -1286,7 +1286,7 @@ cs1302-tracer
       - org.hamcrest:hamcrest:jar:3.0 [test]
   - org.apiguardian:apiguardian-api:jar:1.1.2 [compile]
   - org.assertj:assertj-core:jar:3.27.7 [test]
-    - net.bytebuddy:byte-buddy:jar:1.18.15 [test]
+    - net.bytebuddy:byte-buddy:jar:1.18.17 [test]
   - org.junit.jupiter:junit-jupiter:jar:6.1.3 [test]
     - org.junit.jupiter:junit-jupiter-api:jar:6.1.3 [test]
       - org.jspecify:jspecify:jar:1.0.1 [compile]

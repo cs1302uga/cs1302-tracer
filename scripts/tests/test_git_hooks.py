@@ -54,11 +54,11 @@ class GitHooksTests(unittest.TestCase):
         self.git("config", "core.hooksPath", ".githooks")
         hooks = self.root / ".githooks"
         hooks.mkdir()
-        for name in ("pre-commit", "pre-commit-checkstyle", "pre-commit-coverage"):
+        for name in ("pre-commit", "pre-commit-checkstyle"):
             shutil.copy2(SCRIPTS.parent / ".githooks" / name, hooks / name)
         executable(self.root / "mvnw", MAVEN)
         self.pom = self.root / "pom.xml"
-        self.pom.write_text("<project><profile><id>pre-commit-coverage</id></profile></project>\n")
+        self.pom.write_text("<project/>\n")
         self.checkstyle = self.root / "src/main/resources/cs1302_checks_extended.xml"
         self.checkstyle.parent.mkdir(parents=True)
         self.checkstyle.write_text('<module name="Checker"/>\n')
@@ -188,24 +188,4 @@ class GitHooksTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("staged Checkstyle check failed", result.stderr)
         self.assert_checkstyle_only()
-        self.assertEqual(self.checkout_state(), before)
-
-    def test_strict_coverage_helper_remains_explicit(self) -> None:
-        """Keep the existing explicit staged full-suite and strict coverage command available."""
-        self.source.write_text("class Main { /* BAD_STYLE */ }\n")
-        before = self.checkout_state()
-        result = subprocess.run(
-            [str(self.root / ".githooks/pre-commit-coverage")],
-            cwd=self.root,
-            env=self.environment,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        self.assertEqual(len(calls), 1, calls)
-        self.assertEqual(calls[0]["arguments"], ["-B", "-ntp", "-Ppre-commit-coverage", "clean", "test"])
-        self.assertEqual(calls[0]["sources"], {"Main.java": "class Main {}\n"})
-        self.assertFalse(Path(calls[0]["directory"]).exists())
         self.assertEqual(self.checkout_state(), before)

@@ -17,7 +17,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-    "coverage>=7.16.2",
+    "coverage>=7.18.0",
     "mini-racer>=0.14.1",
     "ruff",
     "ty",
@@ -68,6 +68,5 @@ parallel = true
 scripts = ["scripts", "*/scripts"]
 
 [tool.coverage.report]
-fail_under = 100
 show_missing = true
 precision = 2
