@@ -176,6 +176,7 @@ public final class SourceAnalysis {
                 } // for
             } // for
 
+            checkDeadline();
             return new SourceAnalysis(nonNull, resolver, lambdaMap, finalMap, staticLambdas);
         } catch (TraceSession.Stopped stopped) {
             if ("source_analysis_timeout".equals(stopped.getMessage())) {

@@ -909,4 +909,48 @@ class PersistentGuestSessionEventTest {
         }
     }
 
+    @Test
+    @DisplayName("runJobInternal reports TraceSession.Stopped for pre-stopped sessions and stopped JDI disconnects")
+    void runJobInternalReportsStoppedOnPreStoppedDeadGuestAndMidDispatchDisconnect() throws Exception {
+        Location readyLoc = location("cs1302.tracer.internal.guest.GuestHarness", 69);
+        Location completedLoc = location("cs1302.tracer.internal.guest.GuestHarness", 79);
+        CompilationResult cr = new CompilationResult(java.nio.file.Path.of("."), Set.of("Main"), "Main");
+
+        // Pre-stopped session with an already-dead guest process throws TraceSession.Stopped, not IllegalStateException.
+        var deadProc = new FakeProcess(false);
+        var deadVm = mirror(VirtualMachine.class, Map.of("process", deadProc));
+        try (var session = createMockSession(deadVm, readyLoc, completedLoc, deadProc);
+                var ts = new cs1302.tracer.internal.execution.TraceSession(cs1302.tracer.api.TraceLimits.unlimited(),
+                        cs1302.tracer.api.InspectionPolicy.TRUSTED, true)) {
+            ts.stop("timeout");
+            assertThatThrownBy(() -> session.runJobInternal(cr, List.of(), List.of(), "", false, (line, snap) -> {}))
+                    .isInstanceOf(cs1302.tracer.internal.execution.TraceSession.Stopped.class)
+                    .hasMessage("timeout");
+            assertThat(session.isAlive()).isFalse();
+        } // try
+
+        // Mid-dispatch VMDisconnectedException while the TraceSession is stopped translates to TraceSession.Stopped.
+        var proc = new FakeProcess(true);
+        try (var ts = new cs1302.tracer.internal.execution.TraceSession(cs1302.tracer.api.TraceLimits.unlimited(),
+                cs1302.tracer.api.InspectionPolicy.TRUSTED, true)) {
+            var vm = (VirtualMachine) java.lang.reflect.Proxy.newProxyInstance(VirtualMachine.class.getClassLoader(),
+                    new Class<?>[] { VirtualMachine.class }, (self, m, args) -> switch (m.getName()) {
+                        case "process" -> proc;
+                        case "mirrorOf" -> {
+                            ts.stop("timeout");
+                            throw new VMDisconnectedException("guest killed by watchdog");
+                        }
+                        default -> null;
+                    });
+            try (var session = createMockSession(vm, readyLoc, completedLoc, proc)) {
+                assertThatThrownBy(() -> session.runJobInternal(cr, List.of(), List.of(), "", false,
+                        (line, snap) -> {}))
+                        .isInstanceOf(cs1302.tracer.internal.execution.TraceSession.Stopped.class)
+                        .hasMessage("timeout");
+                assertThat(session.isAlive()).isFalse();
+                assertThat(proc.isAlive()).isFalse();
+            } // try
+        } // try
+    } // runJobInternalReportsStoppedOnPreStoppedDeadGuestAndMidDispatchDisconnect
+
 } // PersistentGuestSessionEventTest

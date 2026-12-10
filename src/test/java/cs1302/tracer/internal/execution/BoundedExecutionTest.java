@@ -518,31 +518,65 @@ class BoundedExecutionTest {
         assertThat(result.getAsJsonObject("trace").getAsJsonArray("steps")).isNotEmpty();
     }
 
-    @Test
-    void deadlineExpiryDuringSourceAnalysisReportsSourceAnalysisTimeout() throws Exception {
-        Path src = Files.createDirectories(directory.resolve("many"));
-        Path pkg = Files.createDirectories(src.resolve("demo"));
-        for (int i = 0; i < 150; i++) {
+    private static List<com.github.javaparser.ast.CompilationUnit> writeAndDiscoverDistinctUnits(Path src, Path pkg,
+            int startIndex, int count) throws Exception {
+        for (int i = startIndex; i < startIndex + count; i++) {
+            StringBuilder methods = new StringBuilder();
+            for (int m = 0; m < 8; m++) {
+                methods.append("""
+                            public List<T> id%d(List<T> values) {
+                                Function<T, String> fmt = v -> String.valueOf(v);
+                                return values;
+                            }
+                        """.formatted(m));
+            }
             Files.writeString(pkg.resolve("Unit" + i + ".java"), """
                     package demo;
                     import java.util.List;
                     import java.util.function.Function;
                     public class Unit%d<T extends Comparable<T>> {
                         private static final Function<String, Integer> LEN = s -> s.length();
-                        public List<T> id(List<T> values) {
-                            Function<T, String> fmt = v -> String.valueOf(v);
-                            return values;
-                        }
-                    }
-                    """.formatted(i));
+                    %s}
+                    """.formatted(i, methods));
         }
-        List<com.github.javaparser.ast.CompilationUnit> units = SourcePreparation.discoverAllCompilationUnits(
-                List.of(), List.of(src), List.of(src));
-        assertThat(units).hasSize(150);
+        return SourcePreparation.discoverAllCompilationUnits(List.of(), List.of(src), List.of(src));
+    }
 
-        // 1ms deadline expires during source analysis and reports source_analysis_timeout with a diagnostic.
-        TraceLimits tinyTimeout = TraceLimits.unlimited().toBuilder().timeoutMillis(1).build();
-        try (var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+    private record CalibratedUnits(List<com.github.javaparser.ast.CompilationUnit> units, long timeoutMillis) {}
+
+    private static CalibratedUnits calibrateSlowSourceAnalysisUnits(Path src, Path pkg) throws Exception {
+        List<com.github.javaparser.ast.CompilationUnit> current = writeAndDiscoverDistinctUnits(src, pkg, 0, 150);
+        // Warm HotSpot JIT and JavaParserTypeSolver caches before measuring warm analysis time.
+        SourceAnalysis.from(current);
+        int maxUnits = 1200;
+        long warmMs = 0;
+        while (true) {
+            long start = System.nanoTime();
+            SourceAnalysis.from(current);
+            warmMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            if (warmMs >= 400L || current.size() >= maxUnits) {
+                break;
+            }
+            int nextBatch = Math.min(current.size(), maxUnits - current.size());
+            current = writeAndDiscoverDistinctUnits(src, pkg, current.size(), nextBatch);
+            SourceAnalysis.from(current);
+        }
+        long timeoutMs = Math.max(25L, Math.min(100L, warmMs / 4L));
+        return new CalibratedUnits(current, timeoutMs);
+    }
+
+    @Test
+    void deadlineExpiryDuringSourceAnalysisReportsSourceAnalysisTimeout() throws Exception {
+        Path src = Files.createDirectories(directory.resolve("many"));
+        Path pkg = Files.createDirectories(src.resolve("demo"));
+        CalibratedUnits calibrated = calibrateSlowSourceAnalysisUnits(src, pkg);
+        List<com.github.javaparser.ast.CompilationUnit> units = calibrated.units();
+        String expectedCount = units.size() + " compilation unit(s)";
+        TraceLimits calibratedTimeout = TraceLimits.unlimited().toBuilder()
+                .timeoutMillis(calibrated.timeoutMillis()).build();
+
+        // Calibrated deadline expires during source analysis and reports source_analysis_timeout with a diagnostic.
+        try (var session = new TraceSession(calibratedTimeout, InspectionPolicy.TRUSTED, true)) {
             session.phase("trace");
             long startNanos = System.nanoTime();
             TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
@@ -551,12 +585,14 @@ class BoundedExecutionTest {
             assertThat(caught).isNotNull();
             assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
             assertThat(elapsedMs).isLessThan(2000L);
-            TraceResult result = session.result("modern", null, caught);
-            assertThat(result.status()).isEqualTo("stopped");
-            assertThat(result.stopReason()).isEqualTo("source_analysis_timeout");
-            assertThat(result.phase()).isEqualTo("trace");
-            assertThat(result.diagnostics()).anySatisfy(note -> assertThat(note)
-                    .contains("source analysis").contains("150 compilation unit(s)"));
+            for (String format : List.of("modern", "pytutor")) {
+                TraceResult result = session.result(format, null, caught);
+                assertThat(result.status()).isEqualTo("stopped");
+                assertThat(result.stopReason()).isEqualTo("source_analysis_timeout");
+                assertThat(result.phase()).isEqualTo("trace");
+                assertThat(result.diagnostics()).anySatisfy(note -> assertThat(note)
+                        .contains("source analysis").contains(expectedCount));
+            }
         }
 
         // Pre-cancelled session stops with cancelled rather than source_analysis_timeout.
@@ -572,10 +608,11 @@ class BoundedExecutionTest {
             assertThat(result.diagnostics()).noneMatch(note -> note.contains("source analysis"));
         }
 
-        // Dedicated and persistent trace paths both propagate source_analysis_timeout cleanly.
+        // Dedicated and persistent (chronological and selected-breakpoint) paths all propagate
+        // source_analysis_timeout cleanly without leaking VMDisconnectedException.
         String trivial = "public class Main { public static void main(String[] args) { int n = 1; } }";
         try (var compiled = CompilationHelper.compile(trivial)) {
-            try (var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+            try (var session = new TraceSession(calibratedTimeout, InspectionPolicy.TRUSTED, true)) {
                 session.phase("trace");
                 TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
                         () -> DebugTraceHelper.traceChronologicalWithSpecs(compiled, List.of(), units, true, ""));
@@ -583,13 +620,34 @@ class BoundedExecutionTest {
                 assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
             }
             try (var persistent = PersistentGuestSession.create();
-                    var session = new TraceSession(tinyTimeout, InspectionPolicy.TRUSTED, true)) {
+                    var session = new TraceSession(calibratedTimeout, InspectionPolicy.TRUSTED, true)) {
                 session.phase("trace");
                 session.attach(persistent.process(), false);
                 TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
                         () -> persistent.traceChronologicalWithSpecs(compiled, List.of(), units, true, ""));
                 assertThat(caught).isNotNull();
                 assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
+                assertThat(persistent.isAlive()).isFalse();
+                TraceResult result = session.result("modern", null, caught);
+                assertThat(result.stopReason()).isEqualTo("source_analysis_timeout");
+                assertThat(result.counters()).containsEntry("stdoutBytes", 0L).containsEntry("stderrBytes", 0L);
+                assertThat(result.diagnostics()).anySatisfy(note -> assertThat(note)
+                        .contains("source analysis").contains(expectedCount));
+            }
+            try (var persistent = PersistentGuestSession.create();
+                    var session = new TraceSession(calibratedTimeout, InspectionPolicy.TRUSTED, false)) {
+                session.phase("trace");
+                session.attach(persistent.process(), false);
+                TraceSession.Stopped caught = catchThrowableOfType(TraceSession.Stopped.class,
+                        () -> persistent.traceWithSpecs(compiled, List.of(), units, "", false));
+                assertThat(caught).isNotNull();
+                assertThat(caught.getMessage()).isEqualTo("source_analysis_timeout");
+                assertThat(persistent.isAlive()).isFalse();
+                TraceResult result = session.result("pytutor", null, caught);
+                assertThat(result.stopReason()).isEqualTo("source_analysis_timeout");
+                assertThat(result.counters()).containsEntry("stdoutBytes", 0L).containsEntry("stderrBytes", 0L);
+                assertThat(result.diagnostics()).anySatisfy(note -> assertThat(note)
+                        .contains("source analysis").contains(expectedCount));
             }
         }
     }
