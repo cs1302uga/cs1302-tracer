@@ -1,5 +1,7 @@
 # Repository support scripts
 
+<!-- markdownlint-disable MD013 -->
+
 ## Running commands
 
 Use `./scripts/uv` from the repository root, or `./uv` from inside `scripts/`.
@@ -63,15 +65,15 @@ their declared dependencies.
 
 ## Required Python checks
 
-Tests live in `scripts/tests/`. Write focused behavioral tests of observable
-contracts, edge cases, and failure modes using the script CLI or callable
-interfaces used by other scripts. Prefer real temporary files, Git repositories,
-and local HTTP servers; substitute only external process, network, time, or
-shutdown boundaries. Do not mock internal collaborators, add coverage-padding
-tests, or weaken checks to chase a percentage.
+Follow the shared behavioral-testing and informational-coverage policy in
+[`../AGENTS.md#testing-and-coverage`](../AGENTS.md#testing-and-coverage). Tests
+live in `scripts/tests/` and exercise script CLIs or callable interfaces used by
+other scripts. Prefer real temporary files, Git repositories, and local HTTP
+servers; substitute only external process, network, time, or shutdown
+boundaries, and do not mock internal collaborators.
 
-From the repository root, run lint, formatting, and type checking with the commands
-above, then run the test and informational coverage sequence:
+From the repository root, run lint, formatting, and type checking with the
+commands above, then run the test and coverage sequence:
 
 ```sh
 export COVERAGE_RCFILE="$PWD/scripts/pyproject.toml"
@@ -82,17 +84,15 @@ export COVERAGE_FILE="$PWD/.coverage"
 ./scripts/uv run --locked coverage report
 ```
 
-Completion requires Ruff lint/format, ty, and all tests under `scripts/tests/`
-to pass; line and branch coverage reporting is informational only (no minimum
-percentage threshold). Coverage includes child processes and combines identical
-script copies from temporary projects; tests and local tool environments are
-outside the production measurement. Keep `source_pkgs` in `pyproject.toml`
-current when adding scripts so copied CLI execution remains measured. Always
-erase stale data and combine child-process data before reporting coverage.
-The Scripts quality CI job uses these checks and blocks release creation on
-failure. Local Git hooks check staged whitespace and Java style; Python quality
-checks remain in Scripts quality CI and the explicit commands above.
-
+Completion requires Ruff lint/format, `ty`, and all tests under `scripts/tests/`
+to pass. Python coverage includes child processes and combines identical script
+copies from temporary projects; tests and local tool environments are excluded
+from production measurement. Keep `source_pkgs` in `pyproject.toml` current when
+adding scripts so copied CLI execution remains measured, and always erase stale
+data and combine child-process data before reporting coverage. The Scripts
+quality CI job uses these checks and blocks release creation on failure. Local
+Git hooks check staged whitespace and Java style; Python quality checks remain
+in Scripts quality CI and the explicit commands above.
 
 ## Documentation workflow
 

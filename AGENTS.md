@@ -1,5 +1,7 @@
 # cs1302-tracer
 
+<!-- markdownlint-disable MD013 -->
+
 Compiles Java programs, traces their execution through JDI, and emits Python Tutor
 or modern JSON. It supports direct CLI and Maven launcher use, plus batch jobs
 with reusable guest JVMs.
@@ -51,21 +53,28 @@ with reusable guest JVMs.
 Use a full JDK. `.java-version` selects the local JDK; Maven targets Java 21,
 and CI exercises Java 21 and 25. Commands below run from the repository root.
 
+### Testing and coverage
+
 Start with focused tests of observable behavior. Write behavioral tests that
 verify public/CLI contracts, edge cases, lifecycle/cleanup invariants, isolation,
 and failure modes; do not add coverage-padding tests (reflection/Byte Buddy hacks,
 tautological smoke tests, tests of JDK/library internals, or over-mocked
-implementation tests) to chase a percentage. Coverage reporting in Java and Python
-is informational only; passing tests and the non-coverage gates below remain required.
+implementation tests) to chase a percentage.
 
-For a focused Java test run, use
-`./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test`. Use `./mvnw -B -ntp package`
-for the normal build gates (Checkstyle, Java tests, informational JaCoCo report,
-and packaging). The `package` phase also verifies the Maven launcher; root `test`
-does not. For launcher changes, require its unit and POM-free integration tests
-and packaged dependency-version checks (launcher JaCoCo reporting is informational).
-Preserve serial execution and the Windows native-shell checks; report which
-platforms actually ran.
+Coverage reporting across Java core (JaCoCo), the Maven CLI launcher (JaCoCo),
+and Python support scripts (`coverage.py`, including subprocesses) is
+informational only, with no minimum percentage threshold. Passing tests and all
+non-coverage gates remain required. For a focused Java test run without coverage
+overhead, use `./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test`.
+
+### Build and verification gates
+
+Use `./mvnw -B -ntp package` for the normal build gates (Checkstyle, Java tests,
+JaCoCo report, and packaging). The `package` phase also verifies the Maven
+launcher; root `test` does not. For launcher changes, require its unit and
+POM-free integration tests and packaged dependency-version checks. Preserve
+serial execution and the Windows native-shell checks; report which platforms
+actually ran.
 
 For capture, serialization, or example-source changes, package the JAR, then run:
 
@@ -93,17 +102,16 @@ successful working-tree check does not validate different staged content. Local
 commits can precede the full test suite. Report the checks actually run and any
 unverified execution paths.
 
-CI runs `./mvnw -B -ntp clean package` across its Java matrix with informational
-JaCoCo reporting. Keep the `Regression gates` aggregate dependent on successful
-Java, documentation, scripts, and Windows job groups; failed, cancelled, or skipped
-groups must fail it. Keep `Regression gates` and `Documentation` required for
-`main`, and preserve the full release validation gate.
+CI runs `./mvnw -B -ntp clean package` across its Java matrix. Keep the
+`Regression gates` aggregate dependent on successful Java, documentation,
+scripts, and Windows job groups; failed, cancelled, or skipped groups must fail
+it. Keep `Regression gates` and `Documentation` required for `main`, and
+preserve the full release validation gate.
 
-For Python script changes, follow `scripts/AGENTS.md`: tests belong under
-`scripts/tests/`, and completion requires Ruff lint/format, ty, and passing
-behavioral tests (combined line/branch coverage including subprocesses is
-informational). Preserve the Scripts quality CI gate and release dependency; keep
-existing Java Git hooks unchanged unless requested.
+For Python script changes, follow [scripts/AGENTS.md](scripts/AGENTS.md): tests
+belong under `scripts/tests/`, and completion requires Ruff lint/format, `ty`,
+and passing behavioral tests. Preserve the Scripts quality CI gate and release
+dependency; keep existing Java Git hooks unchanged unless requested.
 
 ## Keep documentation useful
 
