@@ -125,7 +125,6 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.origin = self.root / "origin.git"
         binaries = self.root / "tools"
         binaries.mkdir()
-        executable(binaries / "node", 'print("{}")\n')
         executable(binaries / "gh", GITHUB)
         environment = mock.patch.dict(
             os.environ,
