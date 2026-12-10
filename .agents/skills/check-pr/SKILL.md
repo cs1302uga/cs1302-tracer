@@ -27,8 +27,8 @@ applicable verification checks pass and CI status is inspected.
    - Follow `src/main/resources/cs1302_checks_extended.xml` (120-char lines,
      60-line methods, explicit types, closing-brace comments, required Javadoc)
      and `AGENTS.md`.
-   - Write focused behavioral tests of observable contracts, edge cases, and
-     failure modes; do not add coverage-padding tests.
+   - Follow the testing and coverage policy in
+     [`AGENTS.md`](../../../AGENTS.md#testing-and-coverage).
    - Update affected present-tense docs, Javadoc, or CLI reference in the same
      change when behavior changes.
 6. **Verify serially:** Run the checks covering the modified paths from the
