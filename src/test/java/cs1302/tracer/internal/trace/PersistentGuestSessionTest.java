@@ -382,26 +382,6 @@ class PersistentGuestSessionTest {
     } // testRunJobInternalCleanupFailure
 
     @Test
-    @DisplayName("cleanupHook runs normally without throwing")
-    void testCleanupHookNormalExecution() throws Exception {
-        try (PersistentGuestSession session = PersistentGuestSession.create()) {
-            var ast = StaticJavaParser.parse(JOB1_SOURCE);
-            try (var cr = CompilationHelper.compile(JOB1_SOURCE)) {
-                boolean[] hookRan = new boolean[] { false };
-                PersistentGuestSession.cleanupHookForTesting = () -> {
-                    hookRan[0] = true;
-                };
-                try {
-                    session.traceWithSpecs(cr, List.of(BreakpointSpec.of(6)), List.of(ast), "", false);
-                    assertThat(hookRan[0]).isTrue();
-                } finally {
-                    PersistentGuestSession.cleanupHookForTesting = null;
-                } // try
-            } // try
-        } // try
-    } // testCleanupHookNormalExecution
-
-    @Test
     @DisplayName("runJobInternal suppresses cleanup failure when primary job failed")
     void testRunJobInternalBothFail() throws Exception {
         try (PersistentGuestSession session = PersistentGuestSession.create()) {

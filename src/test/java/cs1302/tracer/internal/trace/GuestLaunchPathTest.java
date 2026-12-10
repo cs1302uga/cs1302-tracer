@@ -23,14 +23,6 @@ class GuestLaunchPathTest {
     Path directory;
 
     @Test
-    void utilityConstructorIsPrivate() throws Exception {
-        var constructor = GuestLauncher.class.getDeclaredConstructor();
-        assertThat(java.lang.reflect.Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
-    }
-
-    @Test
     void malformedImplementationLocationReportsAnIoFailure() throws Exception {
         java.net.URL location = java.net.URL.of(java.net.URI.create("fixture:/valid"), new java.net.URLStreamHandler() {
             @Override

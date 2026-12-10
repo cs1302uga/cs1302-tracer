@@ -67,12 +67,6 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(selected, [])
 
-    def test_old_release_retry_does_not_change_default_or_drop_versions(self) -> None:
-        """Old release retry does not change default or drop versions."""
-        releases: list[release.ReleaseRecord] = [{"tag_name": "v1.0.0"}, {"tag_name": "v2.0.0"}]
-        self.assertEqual(self.project.select(releases), ["2.0.0", "1.0.0"])
-        self.assertEqual(self.project.select(list(reversed(releases))), ["2.0.0", "1.0.0"])
-
     def test_invalid_version_rejected_before_becoming_url(self) -> None:
         """Invalid version rejected before becoming url."""
         (self.site / "versions.json").write_text('["../../other"]')

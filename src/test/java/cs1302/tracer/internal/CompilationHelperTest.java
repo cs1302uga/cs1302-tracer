@@ -16,15 +16,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("CompilationHelper")
 public class CompilationHelperTest {
 
-    @Test
-    @DisplayName("CompilationHelper constructor coverage")
-    void testCompilationHelperConstructor() throws Exception {
-        java.lang.reflect.Constructor<CompilationHelper> constructor = CompilationHelper.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        CompilationHelper instance = constructor.newInstance();
-        assertThat(instance).isNotNull();
-    }
-
     @Nested
     @DisplayName("AST Top-Level Declaration Detection")
     class DeclarationDetection {

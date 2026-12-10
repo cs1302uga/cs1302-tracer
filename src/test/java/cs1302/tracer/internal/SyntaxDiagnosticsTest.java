@@ -8,7 +8,6 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.Problem;
 import com.github.javaparser.ast.CompilationUnit;
 import java.io.IOException;
-import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Locale;
 import javax.tools.Diagnostic;
@@ -23,14 +22,6 @@ class SyntaxDiagnosticsTest {
     private static ParseResult<CompilationUnit> parse(String source) {
         return new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.CURRENT))
                 .parse(source);
-    }
-
-    @Test
-    void utilityConstructorIsPrivate() throws Exception {
-        var constructor = SyntaxDiagnostics.class.getDeclaredConstructor();
-        assertThat(Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
     }
 
     @ParameterizedTest

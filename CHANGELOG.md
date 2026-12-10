@@ -40,6 +40,14 @@ None so far.
 
 ### Non-breaking changes
 
+- **Test-suite maintenance:** remove empty-constructor reflection checks,
+  generated record/enum assertions, a duplicate release-order test, and a
+  callback-only smoke test. Consolidate primitive conversion cases into the
+  JDI contract suite while retaining their typed values, cleanup-failure
+  coverage, and JSON assertion negative controls. Document the removed patterns
+  in agent guidance. No production code, Java API, CLI, JSON/batch protocol, or
+  runtime requirement changes.
+
 - **Internal snapshot-accounting cleanup**
   ([#141](https://github.com/cs1302uga/cs1302-tracer/issues/141)): remove the
   unreachable null check in `SnapshotRetention.OutputSliceTypeAdapter.write`

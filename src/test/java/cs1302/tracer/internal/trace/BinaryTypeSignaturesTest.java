@@ -63,12 +63,4 @@ class BinaryTypeSignaturesTest {
         assertThat(BinaryTypeSignatures.view(excessive, solver)).isEmpty();
     }
 
-    @Test
-    void signatureUtilityCannotBeConstructedThroughItsPublicContract() throws Exception {
-        var constructor = BinaryTypeSignatures.class.getDeclaredConstructor();
-        assertThat(java.lang.reflect.Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
-    }
-
 } // BinaryTypeSignaturesTest

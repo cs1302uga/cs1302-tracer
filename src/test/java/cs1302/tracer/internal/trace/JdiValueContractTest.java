@@ -63,7 +63,11 @@ class JdiValueContractTest {
         return Stream.of(Arguments.of(BooleanValue.class, true, "Boolean"), Arguments.of(ByteValue.class, (byte) 4, "Byte"),
                 Arguments.of(CharValue.class, 'é', "Character"), Arguments.of(ShortValue.class, (short) 7, "Short"),
                 Arguments.of(IntegerValue.class, 42, "Integer"), Arguments.of(LongValue.class, 99L, "Long"),
-                Arguments.of(FloatValue.class, 1.25f, "Float"), Arguments.of(DoubleValue.class, 2.5, "Double"));
+                Arguments.of(FloatValue.class, 1.25f, "Float"), Arguments.of(DoubleValue.class, 2.5, "Double"),
+                Arguments.of(BooleanValue.class, false, "Boolean"), Arguments.of(ByteValue.class, (byte) 12, "Byte"),
+                Arguments.of(CharValue.class, 'a', "Character"), Arguments.of(ShortValue.class, (short) 42, "Short"),
+                Arguments.of(IntegerValue.class, 12345, "Integer"), Arguments.of(LongValue.class, 9876543210L, "Long"),
+                Arguments.of(FloatValue.class, 3.14f, "Float"), Arguments.of(DoubleValue.class, 2.71828, "Double"));
     }
 
     private static ObjectReference wrapper(String name, Object accessor) {

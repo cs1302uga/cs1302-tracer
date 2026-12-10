@@ -67,6 +67,21 @@ informational only, with no minimum percentage threshold. Passing tests and all
 non-coverage gates remain required. For a focused Java test run without coverage
 overhead, use `./mvnw -B -ntp -Djacoco.skip=true -Dtest=TestClass test`.
 
+#### Avoid recreating removed test patterns
+
+The test-suite audit removed reflective execution of empty private utility
+constructors, assertions of generated record accessors/equality and enum
+`valueOf` mechanics, duplicate release-order checks, and a test that only proved
+a testing callback ran. Do not recreate these solely for coverage. Before
+removing a duplicate, identify the retained test's matching scenarios and
+assertions; preserve distinct inputs when consolidating tests.
+
+Keep tests of custom conversions and constructor defaults, boundary values,
+cleanup failures, and deliberate negative controls for the JSON comparison
+configuration used by CLI tests. Reflection, mocks, and fault-injection seams
+can support valuable regression coverage; their presence alone does not justify
+deleting a test or its supporting seam.
+
 ### Build and verification gates
 
 Use `./mvnw -B -ntp package` for the normal build gates (Checkstyle, Java tests,
