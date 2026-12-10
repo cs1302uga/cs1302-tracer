@@ -6,12 +6,10 @@ import cs1302.tracer.api.TraceLimits;
 import com.google.gson.Gson;
 import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import cs1302.tracer.internal.trace.ExecutionSnapshot;
 import cs1302.tracer.internal.trace.OutputSlice;
 import cs1302.tracer.internal.trace.ValueTraversal;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
@@ -359,33 +357,19 @@ public final class SnapshotRetention {
 
     } // SnapshotCounter
 
-    /** Streams OutputSlice byte elements without materializing a byte array. */
+    /** Write-only adapter (requires {@code nullSafe()}) streaming OutputSlice bytes without copying. */
     private static final class OutputSliceTypeAdapter extends TypeAdapter<OutputSlice> {
 
         @Override
         public void write(JsonWriter out, OutputSlice slice) throws IOException {
-            if (slice == null) {
-                out.nullValue();
-                return;
-            } // if
             out.beginArray();
             slice.forEachByte(b -> out.value(b));
             out.endArray();
         } // write
 
         @Override
-        public OutputSlice read(JsonReader in) throws IOException {
-            if (in.peek() == JsonToken.NULL) {
-                in.nextNull();
-                return null;
-            } // if
-            in.beginArray();
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            while (in.hasNext()) {
-                baos.write((byte) in.nextInt());
-            } // while
-            in.endArray();
-            return OutputSlice.from(baos.toByteArray());
+        public OutputSlice read(JsonReader in) {
+            throw new UnsupportedOperationException("Write-only accounting adapter");
         } // read
 
     } // OutputSliceTypeAdapter

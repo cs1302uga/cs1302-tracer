@@ -4,6 +4,7 @@ import cs1302.tracer.api.TraceLimits;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cs1302.tracer.internal.trace.ExecutionSnapshot;
+import cs1302.tracer.internal.trace.OutputSlice;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -42,5 +43,27 @@ class SnapshotRetentionTest {
         assertThat(retention.snapshots()).containsExactly(first, other, last);
         assertThat(retention.snapshots().get(1).stdout()).isEmpty();
         assertThat(retention.retainedBytes()).isEqualTo(3_000);
+    }
+
+    @Test
+    void commitCountsOutputSliceBytesTowardRetainedBudget() {
+        var empty = new ExecutionSnapshot(List.of(), List.of(), Map.of(), new byte[0], new byte[0]);
+        var baseline = new SnapshotRetention(TraceLimits.unlimited(), true, () -> {});
+        baseline.commit(empty, 0);
+        long emptyBytes = baseline.retainedBytes();
+        assertThat(emptyBytes).isPositive();
+
+        var withOutput = empty.withOutput(OutputSlice.from(new byte[128]), OutputSlice.empty());
+        var unlimited = new SnapshotRetention(TraceLimits.unlimited(), true, () -> {});
+        unlimited.commit(withOutput, 0);
+        assertThat(unlimited.retainedBytes()).isGreaterThan(emptyBytes);
+
+        var tightLimits = TraceLimits.unlimited().toBuilder().traceBytes(emptyBytes).build();
+        var bounded = new SnapshotRetention(tightLimits, true, () -> {});
+        assertThatThrownBy(() -> bounded.commit(withOutput, 0))
+                .isInstanceOf(SnapshotRetention.LimitExceeded.class).hasMessage("trace_limit");
+        assertThat(bounded.snapshots()).isEmpty();
+        assertThat(bounded.retainedBytes()).isZero();
+        assertThat(bounded.captured()).isZero();
     }
 }

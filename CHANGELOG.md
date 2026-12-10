@@ -40,6 +40,14 @@ None so far.
 
 ### Non-breaking changes
 
+- **Internal snapshot-accounting cleanup**
+  ([#141](https://github.com/cs1302uga/cs1302-tracer/issues/141)): remove the
+  unreachable null check in `SnapshotRetention.OutputSliceTypeAdapter.write`
+  (already wrapped in `.nullSafe()`) and replace its unused `read` body with an
+  `UnsupportedOperationException` stub on the private write-only accounting
+  `Gson`. Internal cleanup only; no Java API, CLI, JSON/batch protocol, or
+  retained-byte accounting changes.
+
 - **Test stability:** harden native-guest execution in
   `GuestDependencyIntegrationTest`
   ([#136](https://github.com/cs1302uga/cs1302-tracer/issues/136)). The helper
