@@ -579,6 +579,66 @@ class BatchTraceWorkerTest {
         }
     }
 
+    @Test
+    void sourceAnalysisTimeoutReplacesReusableGuestAndAllowsNextJobToComplete() throws Exception {
+        StringBuilder source = new StringBuilder();
+        source.append("import java.util.List;\n");
+        source.append("import java.util.function.Function;\n");
+        source.append("public class HeavyBatch {\n");
+        source.append("    public static void main(String[] args) { int x = 1; }\n");
+        for (int i = 0; i < 150; i++) {
+            source.append("    static class Nested").append(i).append("<T extends Comparable<T>> {\n");
+            source.append("        private static final Function<String, Integer> LEN = s -> s.length();\n");
+            for (int m = 0; m < 8; m++) {
+                source.append("        public List<T> id").append(m).append("(List<T> values) {\n");
+                source.append("            Function<T, String> fmt = v -> String.valueOf(v);\n");
+                source.append("            return values;\n");
+                source.append("        }\n");
+            } // for
+            source.append("    }\n");
+        } // for
+        source.append("}\n");
+        String heavySource = source.toString();
+
+        // Warm JIT and calibrate warm SourceAnalysis duration so the deadline always fires inside source analysis.
+        long warmMs;
+        try (var prepared = cs1302.tracer.internal.SourcePreparation.prepare(heavySource, java.util.Optional.empty(),
+                cs1302.tracer.internal.SourcePreparation.Discovery.SUBMITTED_ONLY,
+                cs1302.tracer.api.TraceClassPath.empty())) {
+            cs1302.tracer.internal.trace.SourceAnalysis.from(prepared.units());
+            long start = System.nanoTime();
+            cs1302.tracer.internal.trace.SourceAnalysis.from(prepared.units());
+            warmMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        } // try
+        long timeoutMs = Math.max(15L, Math.min(100L, warmMs / 4L));
+        TraceLimits limits = TraceLimits.unlimited().toBuilder().timeoutMillis(timeoutMs).build();
+
+        var launches = new java.util.concurrent.atomic.AtomicInteger();
+        try (var worker = new BatchTraceWorker(5, () -> {
+            launches.incrementAndGet();
+            return PersistentGuestSession.create();
+        })) {
+            // allBreakpoints=false avoids BreakpointReader inside the deadline and exercises traceWithSpecs.
+            var firstReq = new BatchJobRequest("sat-1", heavySource, "pytutor", null, List.of(), false, false, false,
+                    false, false, "fqn", limits, null);
+            var first = worker.execute(firstReq).result();
+            assertThat(first.status()).as("diagnostics=%s", first.diagnostics()).isEqualTo("stopped");
+            assertThat(first.stopReason()).isEqualTo("source_analysis_timeout");
+            assertThat(first.phase()).isEqualTo("trace");
+            assertThat(first.complete()).isFalse();
+            assertThat(first.diagnostics()).anySatisfy(note -> assertThat(note).contains("source analysis"));
+            assertThat(first.counters()).containsEntry("stdoutBytes", 0L).containsEntry("stderrBytes", 0L);
+            assertThat(launches.get()).isEqualTo(1);
+
+            var secondReq = new BatchJobRequest("sat-2", BASIC_SOURCE, "pytutor", null, List.of(), false, false, false,
+                    false, false, "fqn", TraceLimits.unlimited(), null);
+            var second = worker.execute(secondReq).result();
+            assertThat(second.complete()).as("diagnostics=%s", second.diagnostics()).isTrue();
+            assertThat(second.status()).isEqualTo("completed");
+            assertThat(launches.get()).isEqualTo(2);
+        } // try
+    } // sourceAnalysisTimeoutReplacesReusableGuestAndAllowsNextJobToComplete
+
     private static BatchJobRequest request(String source, boolean allBreakpoints) {
         return new BatchJobRequest("coverage-job", source, "modern", null, null, allBreakpoints, false, false, false,
                 false, "fqn", TraceLimits.unlimited(), null);

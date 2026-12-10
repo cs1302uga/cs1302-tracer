@@ -11,6 +11,7 @@ import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StringReference;
 import com.sun.jdi.ThreadReference;
+import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
@@ -573,11 +574,15 @@ public final class PersistentGuestSession implements AutoCloseable {
             List<CompilationUnit> parsedSources, String stdin, List<String> args,
             boolean isChronological, boolean includeMainExit, SnapshotSink sink) throws Exception {
 
+        TraceSession currentSession = TraceSession.current();
+        if (currentSession != null && currentSession.isStopped()) {
+            alive = false;
+            vm.process().destroyForcibly();
+            currentSession.check();
+        } // if
         if (!isAlive()) {
             throw new IllegalStateException("Persistent guest session is not alive");
         } // if
-
-        TraceSession currentSession = TraceSession.current();
         if (currentSession != null && currentSession.threadCapture() != null) {
             throw new IllegalArgumentException("Multithread capture requires a dedicated guest JVM");
         } // if
@@ -591,28 +596,16 @@ public final class PersistentGuestSession implements AutoCloseable {
         FrameCallTracker frameCalls = new FrameCallTracker();
         Throwable tracingFailure = null;
         try {
-            harnessType.setValue(nextClassPathField, vm.mirrorOf(cr.classPath().toString()));
-            harnessType.setValue(nextDependenciesField, cr.dependencies().isEmpty() ? null
-                : vm.mirrorOf(GuestClassPath.write(cr.classPath(), cr.dependencies()).toString()));
-            harnessType.setValue(nextMainClassField, vm.mirrorOf(cr.mainClass()));
-            harnessType.setValue(nextStdinField, vm.mirrorOf(stdin != null ? stdin : ""));
-            harnessType.setValue(nextArgsField, vm.mirrorOf(GuestHarness.encodeArgs(args)));
-
-            Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
-            InputObservation inputObservation = new InputObservation(stdin);
-            setupJobRequests(cr, jobRequests, inputObservation);
-
-            JobContext ctx = new JobContext(cr, safeSpecs, SourceAnalysis.from(parsedSources),
-                    inputObservation,
-                    sink, jobRequests, new LinkedHashSet<>(), new AtomicReference<>(), output,
-                    includeMainExit || safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1),
-                    isChronological, frameCalls);
-
-            vm.resume();
-            executeJobEventLoop(ctx);
+            dispatchJob(cr, specs, parsedSources, stdin, args, isChronological, includeMainExit, sink,
+                    currentSession, output, jobRequests, frameCalls);
         } catch (Throwable t) {
             alive = false;
             vm.process().destroyForcibly();
+            if (t instanceof VMDisconnectedException && currentSession != null && currentSession.isStopped()) {
+                TraceSession.Stopped stopped = new TraceSession.Stopped(currentSession.stopReason());
+                tracingFailure = stopped;
+                throw stopped;
+            } // if
             tracingFailure = t;
             throw t;
         } finally {
@@ -627,6 +620,54 @@ public final class PersistentGuestSession implements AutoCloseable {
         completedJobCount++;
         return finished;
     } // runJobInternal
+
+    /**
+     * Analyzes submitted sources, dispatches the job to the parked harness, and runs the job event loop.
+     * Source analysis executes before any JDI harness mutation or request registration so a deadline expiry
+     * during analysis stops cleanly with {@code source_analysis_timeout} without crashing mid-dispatch.
+     *
+     * @param cr Compilation result.
+     * @param specs Breakpoint specs.
+     * @param parsedSources AST units.
+     * @param stdin Guest input.
+     * @param args Ordered program arguments.
+     * @param isChronological True if running chronological trace.
+     * @param includeMainExit If true, includes the snapshot when main exits.
+     * @param sink Snapshot consumer.
+     * @param currentSession Active trace session, or null.
+     * @param output Per-job output owner.
+     * @param jobRequests Mutable list collecting per-job event requests for teardown.
+     * @param frameCalls Per-job frame call identity tracker.
+     * @throws Exception On source analysis, JDI dispatch, or event-loop failure.
+     */
+    private void dispatchJob(CompilationResult cr, Collection<BreakpointSpec> specs,
+            List<CompilationUnit> parsedSources, String stdin, List<String> args, boolean isChronological,
+            boolean includeMainExit, SnapshotSink sink, TraceSession currentSession, JobOutput output,
+            List<EventRequest> jobRequests, FrameCallTracker frameCalls) throws Exception {
+        SourceAnalysis sourceAnalysis = SourceAnalysis.from(parsedSources);
+        if (currentSession != null) {
+            currentSession.check();
+        } // if
+
+        harnessType.setValue(nextClassPathField, vm.mirrorOf(cr.classPath().toString()));
+        harnessType.setValue(nextDependenciesField, cr.dependencies().isEmpty() ? null
+                : vm.mirrorOf(GuestClassPath.write(cr.classPath(), cr.dependencies()).toString()));
+        harnessType.setValue(nextMainClassField, vm.mirrorOf(cr.mainClass()));
+        harnessType.setValue(nextStdinField, vm.mirrorOf(stdin != null ? stdin : ""));
+        harnessType.setValue(nextArgsField, vm.mirrorOf(GuestHarness.encodeArgs(args)));
+
+        Collection<BreakpointSpec> safeSpecs = specs != null ? specs : Collections.emptyList();
+        InputObservation inputObservation = new InputObservation(stdin);
+        setupJobRequests(cr, jobRequests, inputObservation);
+
+        JobContext ctx = new JobContext(cr, safeSpecs, sourceAnalysis, inputObservation, sink, jobRequests,
+                new LinkedHashSet<>(), new AtomicReference<>(), output,
+                includeMainExit || safeSpecs.isEmpty() || safeSpecs.stream().anyMatch(s -> s.lineNumber() == -1),
+                isChronological, frameCalls);
+
+        vm.resume();
+        executeJobEventLoop(ctx);
+    } // dispatchJob
 
     /**
      * Handles cleanup failures by invalidating the VM and preserving primary failures.

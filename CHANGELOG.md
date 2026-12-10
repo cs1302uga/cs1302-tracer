@@ -40,6 +40,21 @@ None so far.
 
 ### Non-breaking changes
 
+- **Reusable-guest source-analysis deadline ordering**
+  ([#146](https://github.com/cs1302uga/cs1302-tracer/issues/146)):
+  `PersistentGuestSession.runJobInternal` now runs `SourceAnalysis.from` inside
+  the job `try` block before any JDI harness field mutations or event-request
+  registrations (matching dedicated guests in `DebugTraceHelper`), checks for an
+  already-stopped `TraceSession` before checking `isAlive()`, and translates a
+  mid-dispatch `VMDisconnectedException` to `TraceSession.Stopped` when the
+  active session has already stopped. `SourceAnalysis.from` also performs a
+  trailing deadline check before returning so a watchdog expiry during the final
+  compilation unit records the source-analysis diagnostic and stops with
+  `source_analysis_timeout` instead of returning into JDI dispatch. Applies to
+  reusable single-stack guests (`batch-trace`, `BatchTracer`, and single-stack
+  `Tracer.trace`) in both `modern` and `pytutor` formats while preserving job
+  cleanup and output counters. No Java API, CLI, or JSON schema changes.
+
 - **Build quality gates, repository `.agents/`, and dependency upgrades**
   ([#134](https://github.com/cs1302uga/cs1302-tracer/issues/134)): remove strict
   100% minimum coverage thresholds across root Java (`pom.xml`), the Maven CLI
