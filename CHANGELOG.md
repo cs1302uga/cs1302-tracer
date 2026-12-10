@@ -40,6 +40,18 @@ None so far.
 
 ### Non-breaking changes
 
+- **Test stability:** harden native-guest execution in
+  `GuestDependencyIntegrationTest`
+  ([#136](https://github.com/cs1302uga/cs1302-tracer/issues/136)). The helper
+  now consumes the JDI `EventQueue` (resuming `VMStartEvent` only after
+  `VM_INIT` instead of issuing an unguarded `vm.resume()`), raises the guest
+  wait bound from 15 seconds to 30 seconds with a 10-second post-`VMDeath` exit
+  grace window, drains stdout and stderr concurrently into a bounded
+  session-independent buffer with EOF assertions, reports structured timeout
+  diagnostics, and guards process reaping and `vm.dispose()` so live processes
+  are terminated before JDI disposal and pipe closure. Tests only; no Java API,
+  CLI, or output changes.
+
 - **Reusable-guest source-analysis deadline ordering**
   ([#146](https://github.com/cs1302uga/cs1302-tracer/issues/146)):
   `PersistentGuestSession.runJobInternal` now runs `SourceAnalysis.from` inside
