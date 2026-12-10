@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.lang.reflect.Modifier;
 import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.NotDirectoryException;
@@ -21,14 +20,6 @@ class FileSelectionTest {
 
     @TempDir
     Path temporary;
-
-    @Test
-    void utilityConstructorIsPrivate() throws Exception {
-        var constructor = FileSelection.class.getDeclaredConstructor();
-        assertThat(Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
-    }
 
     @Test
     void sortsEncounteredPathsAndIncludesHiddenRegularFilesWithoutExtensionFiltering() throws Exception {

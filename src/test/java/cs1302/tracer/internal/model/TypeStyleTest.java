@@ -15,8 +15,6 @@ public class TypeStyleTest {
     void testEnumValues() {
         assertThat(TypeStyle.FQN.toString()).isEqualTo("fqn");
         assertThat(TypeStyle.SIMPLE.toString()).isEqualTo("simple");
-        assertThat(TypeStyle.valueOf("FQN")).isEqualTo(TypeStyle.FQN);
-        assertThat(TypeStyle.valueOf("SIMPLE")).isEqualTo(TypeStyle.SIMPLE);
     } // testEnumValues
 
     @Test

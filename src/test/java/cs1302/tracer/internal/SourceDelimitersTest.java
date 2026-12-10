@@ -12,14 +12,6 @@ class SourceDelimitersTest {
             Pattern.MULTILINE);
 
     @Test
-    void utilityConstructorIsPrivate() throws Exception {
-        var constructor = SourceDelimiters.class.getDeclaredConstructor();
-        assertThat(java.lang.reflect.Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
-    }
-
-    @Test
     void preservesSyntaxAndOffsets() {
         List<String> lines = List.of("", "/", "x/", "/x", "//", "// ", "//--", "//---", "//--- ", "//---===",
                 "//--- A.java", "//--- A.java --", "//--- A.jav ---", "//---A.java---", "//---\t A.java \t=== \t",

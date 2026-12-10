@@ -5,18 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
-import java.lang.reflect.Modifier;
 import org.junit.jupiter.api.Test;
 
 class SourceNamesTest {
-
-    @Test
-    void utilityConstructorIsPrivate() throws Exception {
-        var constructor = SourceNames.class.getDeclaredConstructor();
-        assertThat(Modifier.isPrivate(constructor.getModifiers())).isTrue();
-        constructor.setAccessible(true);
-        constructor.newInstance();
-    }
 
     @Test
     void infersPublicTypeAmongHelpersAndIgnoresNestedTypes() {

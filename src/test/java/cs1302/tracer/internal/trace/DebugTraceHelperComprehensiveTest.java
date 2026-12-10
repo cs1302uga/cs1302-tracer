@@ -7,7 +7,6 @@ import com.github.javaparser.ast.CompilationUnit;
 import cs1302.tracer.internal.App;
 import cs1302.tracer.internal.CompilationHelper;
 import cs1302.tracer.internal.CompilationHelper.CompilationResult;
-import cs1302.tracer.internal.LicenseHelper;
 import cs1302.tracer.internal.execution.TraceSession;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -20,24 +19,6 @@ import org.junit.jupiter.api.Test;
 
 @DisplayName("DebugTraceHelper Comprehensive JDI Tracing")
 public class DebugTraceHelperComprehensiveTest {
-
-    @Test
-    @DisplayName("LicenseHelper constructor coverage")
-    void testLicenseHelperConstructor() throws Exception {
-        java.lang.reflect.Constructor<LicenseHelper> constructor = LicenseHelper.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        LicenseHelper helper = constructor.newInstance();
-        assertThat(helper).isNotNull();
-    }
-
-    @Test
-    @DisplayName("DebugTraceHelper constructor coverage")
-    void testDebugTraceHelperConstructor() throws Exception {
-        java.lang.reflect.Constructor<DebugTraceHelper> constructor = DebugTraceHelper.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        DebugTraceHelper instance = constructor.newInstance();
-        assertThat(instance).isNotNull();
-    }
 
     @Test
     @DisplayName("should trace rich guest program with all primitive arrays, lambdas, instance methods, and maps")

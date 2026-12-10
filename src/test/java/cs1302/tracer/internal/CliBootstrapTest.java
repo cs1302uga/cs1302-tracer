@@ -35,8 +35,5 @@ class CliBootstrapTest {
             System.setErr(oldErr);
             System.setOut(oldOut);
         }
-        var constructor = CliBootstrap.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        assertThat(constructor.newInstance()).isNotNull();
     }
 }

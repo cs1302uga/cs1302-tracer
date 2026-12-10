@@ -292,11 +292,4 @@ class CliEnvironmentTest {
             assertThat(new String(process.getErrorStream().readAllBytes())).contains("JAVA_HOME", "JDK environment check failed");
         }
     }
-
-    @Test
-    void utilityConstructorIsInaccessibleToCallers() throws Exception {
-        var constructor = CliEnvironment.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        assertThat(constructor.newInstance()).isNotNull();
-    }
 }

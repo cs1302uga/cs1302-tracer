@@ -40,6 +40,14 @@ None so far.
 
 ### Non-breaking changes
 
+- **Test-suite maintenance:** remove empty-constructor reflection checks,
+  generated record/enum assertions, a duplicate release-order test, and a
+  callback-only smoke test. Consolidate primitive conversion cases into the
+  JDI contract suite while retaining their typed values, cleanup-failure
+  coverage, and JSON assertion negative controls. Document the removed patterns
+  in agent guidance. No production code, Java API, CLI, JSON/batch protocol, or
+  runtime requirement changes.
+
 - **Internal snapshot-accounting cleanup**
   ([#141](https://github.com/cs1302uga/cs1302-tracer/issues/141)): remove the
   unreachable null check in `SnapshotRetention.OutputSliceTypeAdapter.write`
@@ -867,6 +875,7 @@ None so far.
 
 ### Commits
 
+- [`3d78a44`](https://github.com/cs1302uga/cs1302-tracer/commit/3d78a4453fa9cf74b713d59c79c9856239c29119) Prune low-value tests while preserving regression coverage.
 - [`90f6b8e`](https://github.com/cs1302uga/cs1302-tracer/commit/90f6b8ee8e349ce43bf04692113317d630727732) Report structured class_path_error stop reason and envelope details (#132).
 - [`c5606e3`](https://github.com/cs1302uga/cs1302-tracer/commit/c5606e3baff62fa95689b3db5eb206c9bb780e34) Key frame source observations and AST maps by binary, erased names (#131).
 - [`242c8b6`](https://github.com/cs1302uga/cs1302-tracer/commit/242c8b64d7d7aac676e7a3805527013fac424e7d) Configure fork-safe authenticated Maven CI mirror (#129).
