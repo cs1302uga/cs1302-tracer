@@ -9,7 +9,11 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -270,68 +274,55 @@ public class GuestHarnessTest {
     } // ThrowingTarget
 
     @Test
-    void testMainCombinations() {
-        // Test null variations and execution
+    void testMainCombinations() throws Exception {
+        // nextClassPath set, nextMainClass null -> enters loop without running a job
         GuestHarness.shouldTerminate = false;
         GuestHarness.nextClassPath = "target/test-classes";
         GuestHarness.nextMainClass = null;
+        DummyTarget.MARKER.delete();
+        PrintStream beforeErr1 = System.err;
+        runHarnessMainUntil(() -> System.err != beforeErr1, "GuestHarness.main did not initialize for case 1");
+        assertThat(DummyTarget.MARKER.exists()).isFalse();
 
-        Thread t1 = Thread.ofVirtual().start(() -> {
-            GuestHarness.main(new String[0]);
-        });
-        try {
-            Thread.sleep(30);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-        GuestHarness.shouldTerminate = true;
-        try {
-            t1.join(500);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-
-        // nextClassPath null, nextMainClass set
+        // nextClassPath null, nextMainClass set -> enters loop without running a job
         GuestHarness.shouldTerminate = false;
         GuestHarness.nextClassPath = null;
         GuestHarness.nextMainClass = DummyTarget.class.getName();
-        Thread t2 = Thread.ofVirtual().start(() -> {
-            GuestHarness.main(new String[0]);
-        });
-        try {
-            Thread.sleep(30);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-        GuestHarness.shouldTerminate = true;
-        try {
-            t2.join(500);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
+        DummyTarget.MARKER.delete();
+        PrintStream beforeErr2 = System.err;
+        runHarnessMainUntil(() -> System.err != beforeErr2, "GuestHarness.main did not initialize for case 2");
+        assertThat(DummyTarget.MARKER.exists()).isFalse();
 
-        // both set -> calls runJob
+        // both set -> invokes runJob, which clears nextMainClass in cleanState()
         GuestHarness.shouldTerminate = false;
         GuestHarness.nextClassPath = new File("target/test-classes").getAbsolutePath();
         GuestHarness.nextMainClass = DummyTarget.class.getName();
         DummyTarget.MARKER.delete();
-        Thread t3 = Thread.ofVirtual().start(() -> {
-            GuestHarness.main(new String[0]);
-        });
-        try {
-            Thread.sleep(50);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
-        GuestHarness.shouldTerminate = true;
-        try {
-            t3.join(500);
-        } catch (InterruptedException ignored) {
-            // ignore
-        } // try
+        runHarnessMainUntil(() -> GuestHarness.nextMainClass == null,
+                "GuestHarness.runJob did not finish within timeout");
         assertThat(DummyTarget.MARKER.exists()).isTrue();
         DummyTarget.MARKER.delete();
     } // testMainCombinations
+
+    private static void runHarnessMainUntil(BooleanSupplier readyCondition, String timeoutMessage) throws Exception {
+        Thread worker = Thread.ofVirtual().start(() -> GuestHarness.main(new String[0]));
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            boolean ready = false;
+            while (System.nanoTime() < deadline) {
+                if (readyCondition.getAsBoolean()) {
+                    ready = true;
+                    break;
+                } // if
+                Thread.sleep(5);
+            } // while
+            assertThat(ready).as(timeoutMessage).isTrue();
+        } finally {
+            GuestHarness.shouldTerminate = true;
+            worker.join(5_000);
+        } // try
+        assertThat(worker.isAlive()).isFalse();
+    } // runHarnessMainUntil
 
     @Test
     void testMainTerminatesOnLingeringThreadAfterRunJob() {
@@ -350,7 +341,7 @@ public class GuestHarnessTest {
             rootGroup = rootGroup.getParent();
         } // while
         Thread[] threads = GuestHarness.enumerateAllThreads(rootGroup, 1);
-        assertThat(threads).isNotEmpty();
+        assertThat(threads).contains(Thread.currentThread()).hasSizeGreaterThan(1);
     } // testEnumerateAllThreadsWithResize
 
     @Test
@@ -653,22 +644,27 @@ public class GuestHarnessTest {
         GuestHarness.shouldTerminate = false;
         ClassLoader dummyLoader = new ClassLoader() {
         };
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicBoolean interrupted = new AtomicBoolean(false);
         Thread cooperative = new Thread(() -> {
+            started.countDown();
             try {
                 Thread.sleep(10000);
             } catch (InterruptedException ignored) {
-                // exits immediately
+                interrupted.set(true);
             } // try
         });
         cooperative.setContextClassLoader(dummyLoader);
         cooperative.start();
         try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             GuestHarness.stopLingeringThreads(dummyLoader);
+            assertThat(interrupted.get()).isTrue();
             assertThat(cooperative.isAlive()).isFalse();
             assertThat(GuestHarness.shouldTerminate).isFalse();
         } finally {
             cooperative.interrupt();
-            cooperative.join(500);
+            cooperative.join(5_000);
         } // try
     } // testStopLingeringThreadsCooperativeExits
 

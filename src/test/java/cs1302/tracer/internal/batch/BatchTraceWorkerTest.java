@@ -2,6 +2,8 @@ package cs1302.tracer.internal.batch;
 
 import cs1302.tracer.api.TraceLimits;
 import cs1302.tracer.internal.execution.SlowGuestExit;
+import cs1302.tracer.internal.model.modern.Trace;
+import cs1302.tracer.internal.model.pytutor.PyTutorTrace;
 import cs1302.tracer.internal.serialize.PyTutorSerializer;
 import cs1302.tracer.internal.trace.PersistentGuestSession;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -309,16 +311,23 @@ class BatchTraceWorkerTest {
     } // closingGuestPrintStreamsDoesNotLoseLaterOutput
 
     @Test
-    @DisplayName("Worker executes job with default chronological mode when breakpoints empty")
-    void testWorkerDefaultChronological() {
+    @DisplayName("Worker captures single main-exit snapshot when breakpoints empty and allBreakpoints false")
+    void testWorkerEmptyBreakpointsCapturesMainExit() {
         try (BatchTraceWorker worker = new BatchTraceWorker(5)) {
             BatchJobRequest req = new BatchJobRequest("job-3", BASIC_SOURCE, "pytutor", null, List.of(), false, false,
                     false, false, false, "fqn", null, null);
             BatchJobResponse resp = worker.execute(req);
             assertThat(resp.id()).isEqualTo("job-3");
-            assertThat(resp.result().complete()).isTrue();
+            assertThat(resp.result().complete()).as("diagnostics=%s", resp.result().diagnostics()).isTrue();
+            assertThat(resp.result().trace()).isInstanceOfSatisfying(PyTutorTrace.class, trace -> {
+                assertThat(trace.trace()).singleElement().satisfies(step -> {
+                    assertThat(step.line()).isEqualTo(6);
+                    assertThat(step.funcName()).isEqualTo("main");
+                    assertThat(step.stdout()).isEqualToNormalizingNewlines("test:42\n");
+                });
+            });
         } // try
-    } // testWorkerDefaultChronological
+    } // testWorkerEmptyBreakpointsCapturesMainExit
 
     @Test
     @DisplayName("Worker rejects empty source code")
@@ -503,13 +512,39 @@ class BatchTraceWorkerTest {
             BatchJobRequest reqMod = new BatchJobRequest("mf-mod", MULTI_FILE_SOURCE, "modern", null, List.of("4"),
                     false, false, false, false, false, "simple", null, null);
             BatchJobResponse respMod = worker.execute(reqMod);
-            assertThat(respMod.result().complete()).isTrue();
+            assertThat(respMod.result().complete()).as("diagnostics=%s", respMod.result().diagnostics()).isTrue();
+            assertThat(respMod.result().trace()).isInstanceOfSatisfying(Trace.class, trace -> {
+                assertThat(trace.steps()).hasSize(2);
+                assertThat(trace.steps().get(0)).satisfies(step -> {
+                    assertThat(step.file()).isEqualTo("A.java");
+                    assertThat(step.line()).isEqualTo(4);
+                    assertThat(step.method()).isEqualTo("foo");
+                });
+                assertThat(trace.steps().get(1)).satisfies(step -> {
+                    assertThat(step.file()).isEqualTo("B.java");
+                    assertThat(step.line()).isEqualTo(4);
+                    assertThat(step.method()).isEqualTo("main");
+                });
+            });
 
             // PyTutor format
             BatchJobRequest reqPy = new BatchJobRequest("mf-py", MULTI_FILE_SOURCE, "pytutor", null, List.of("4"),
                     false, false, false, false, false, "fqn", null, null);
             BatchJobResponse respPy = worker.execute(reqPy);
-            assertThat(respPy.result().complete()).isTrue();
+            assertThat(respPy.result().complete()).as("diagnostics=%s", respPy.result().diagnostics()).isTrue();
+            assertThat(respPy.result().trace()).isInstanceOfSatisfying(PyTutorTrace.class, trace -> {
+                assertThat(trace.trace()).hasSize(2);
+                assertThat(trace.trace().get(0)).satisfies(step -> {
+                    assertThat(step.file()).isEqualTo("A.java");
+                    assertThat(step.line()).isEqualTo(4);
+                    assertThat(step.funcName()).isEqualTo("foo");
+                });
+                assertThat(trace.trace().get(1)).satisfies(step -> {
+                    assertThat(step.file()).isEqualTo("B.java");
+                    assertThat(step.line()).isEqualTo(4);
+                    assertThat(step.funcName()).isEqualTo("main");
+                });
+            });
         } // try
     } // testWorkerMultiFileSameLinePreserved
 

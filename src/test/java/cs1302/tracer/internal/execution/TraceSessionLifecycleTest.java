@@ -618,10 +618,9 @@ class TraceSessionLifecycleTest {
         } // try
     } // testFinishOutputBranches
 
-    @Test
-    void testAttachDestroyOnCloseFlag() throws Exception {
-        java.util.concurrent.atomic.AtomicBoolean destroyed = new java.util.concurrent.atomic.AtomicBoolean(false);
-        Process proc = new Process() {
+    private static Process stubAliveProcess(java.util.concurrent.atomic.AtomicInteger destroyCalls,
+            java.util.concurrent.atomic.AtomicInteger waitForCalls) {
+        return new Process() {
             @Override
             public java.io.OutputStream getOutputStream() {
                 return java.io.OutputStream.nullOutputStream();
@@ -644,6 +643,7 @@ class TraceSessionLifecycleTest {
 
             @Override
             public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) {
+                waitForCalls.incrementAndGet();
                 return true;
             }
 
@@ -657,29 +657,44 @@ class TraceSessionLifecycleTest {
 
             @Override
             public Process destroyForcibly() {
-                destroyed.set(true);
+                destroyCalls.incrementAndGet();
                 return this;
             } // destroyForcibly
 
             @Override
             public boolean isAlive() {
+                // Remains alive after destroyForcibly() to simulate asynchronous OS termination when close() runs.
                 return true;
             }
         };
+    } // stubAliveProcess
 
+    @Test
+    void testAttachDestroyOnCloseFlag() throws Exception {
         // destroyOnClose = false, normal close
+        var normalDestroyCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        var normalWaitForCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        Process normalProc = stubAliveProcess(normalDestroyCalls, normalWaitForCalls);
         try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
-            session.attach(proc, false);
+            session.attach(normalProc, false);
         } // try
-        assertThat(destroyed.get()).isFalse();
+        assertThat(normalDestroyCalls.get()).isZero();
+        assertThat(normalWaitForCalls.get()).isZero();
 
-        // destroyOnClose = false, but stopped with reason
+        // destroyOnClose = false, but stopped with reason: stop() destroys synchronously,
+        // and close() destroys + waits for a process that is still alive.
+        var stoppedDestroyCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        var stoppedWaitForCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        Process stoppedProc = stubAliveProcess(stoppedDestroyCalls, stoppedWaitForCalls);
         try (var session = new TraceSession(TraceLimits.unlimited(), InspectionPolicy.TRUSTED, true)) {
-            session.attach(proc, false);
+            session.attach(stoppedProc, false);
             session.stop("timeout");
             assertThat(session.isStopped()).isTrue();
+            assertThat(stoppedDestroyCalls.get()).isEqualTo(1);
+            assertThat(stoppedWaitForCalls.get()).isZero();
         } // try
-        assertThat(destroyed.get()).isTrue();
+        assertThat(stoppedDestroyCalls.get()).isEqualTo(2);
+        assertThat(stoppedWaitForCalls.get()).isEqualTo(1);
     } // testAttachDestroyOnCloseFlag
 
     @Test
