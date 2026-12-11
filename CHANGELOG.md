@@ -32,7 +32,31 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ## Unreleased
 
-[Changes since v5.0.0](https://github.com/cs1302uga/cs1302-tracer/compare/v5.0.0...HEAD).
+[Changes since v5.0.1](https://github.com/cs1302uga/cs1302-tracer/compare/v5.0.1...HEAD).
+
+### Breaking changes
+
+No breaking changes.
+
+### Non-breaking changes
+
+- Begin the 5.0.2-SNAPSHOT development iteration. Finalize the published 5.0.1
+  changelog and pin its retained guide to the signed release commit and exact
+  snapshot/navigation bytes. No Java API, CLI, JSON/batch protocol, tooling, or
+  runtime requirement changes.
+
+### Commits
+
+- [`16bc900`](https://github.com/cs1302uga/cs1302-tracer/commit/16bc900cd04048b18016853df014a96f8107d586) Prepare the next development iteration, 5.0.2-SNAPSHOT.
+
+## 5.0.1 — 2026-12-11
+
+[Release](https://github.com/cs1302uga/cs1302-tracer/releases/tag/v5.0.1) · [Compare v5.0.0...v5.0.1](https://github.com/cs1302uga/cs1302-tracer/compare/v5.0.0...v5.0.1)
+
+Patch release documenting the v5 invocation-identity contract and preventing
+allocation overflow from reusing positional IDs. See the
+[frame-identity contract](https://cs1302uga.github.io/cs1302-tracer/docs/5.0.1/reference/output/#frame-invocation-identity)
+for JavaScript adapter guidance, numeric range, retention, and per-job scope.
 
 ### Breaking changes
 
@@ -48,7 +72,7 @@ No breaking changes.
   through the existing `tracer_error` path instead of wrapping to positional
   IDs. Existing identities, supported Java APIs, CLI arguments, JSON/batch
   shapes, tooling, and runtime requirements are unchanged. The overflow guard
-  is a correction to 5.0.0 included in the pending 5.0.1 release.
+  is a correction to 5.0.0 introduced in 5.0.1.
 
 - Begin the 5.0.1-SNAPSHOT development iteration. Finalize the published 5.0.0
   changelog and pin its retained guide to the signed release commit and exact
@@ -60,6 +84,8 @@ No breaking changes.
 
 ### Commits
 
+- [`3ade0a1`](https://github.com/cs1302uga/cs1302-tracer/commit/3ade0a16655d9c707833edccf7a5924ebec03c11) Prepare the signed 5.0.1 release.
+- [`3eeb0af`](https://github.com/cs1302uga/cs1302-tracer/commit/3eeb0afea2fe2148ebe5292c843836ecbda6db3d) Prepare the 5.0.1 guide snapshot and release documentation.
 - [`14df3af`](https://github.com/cs1302uga/cs1302-tracer/commit/14df3af9aed77e60d77b627d17892856560ee3ea) Stabilize the frame invocation identity contract, regression coverage, and allocation boundary.
 - [`0252c24`](https://github.com/cs1302uga/cs1302-tracer/commit/0252c243fa1e68df61134d6cd0ed09e28c53fcac) Finalize the published 5.0.0 release records and guide provenance.
 - [`2e54905`](https://github.com/cs1302uga/cs1302-tracer/commit/2e5490558baaebd35b9560dc322a5538ee2d0426) Prepare the next development iteration, 5.0.1-SNAPSHOT.
