@@ -15,7 +15,7 @@ import org.apiguardian.api.API;
  *     {@code invalid_archive}, {@code not_a_file}, {@code link_failure}, {@code nonlocal_filesystem}, or
  *     {@code io_error}).
  */
-@API(status = API.Status.INTERNAL, since = "4.4.1")
+@API(status = API.Status.INTERNAL, since = "5.0.0")
 public record ClassPathError(String entry, String path, String reason) implements Serializable {
 
     private static final long serialVersionUID = 1L;

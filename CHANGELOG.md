@@ -36,9 +36,119 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Breaking changes
 
-None so far.
+- **Java source overload resolution:** the new
+  `Tracer.trace(TraceRequest, List<String>)` overload can make a previously
+  compiling call with an unconstrained generic second argument ambiguous with
+  `Tracer.trace(TraceRequest, TraceClassPath)`. Supply a `TraceClassPath`-typed
+  variable or an explicit type argument for the dependency expression. Use
+  `Tracer.trace(request)` for no dependencies or program arguments. Bare null
+  also becomes ambiguous, but null dependencies were already invalid. Existing
+  method descriptors are retained for binary callers.
+
+- **Structured class-path preparation errors (`class_path_error` / `classPathError`)**
+  ([#88](https://github.com/cs1302uga/cs1302-tracer/issues/88)): class-path
+  preparation failures across CLI `trace --result-envelope`, `batch-trace` /
+  `BatchTracer`, and Java `Tracer.trace` now report
+  `stopReason: "class_path_error"` (with `status: "failed"`, `phase: "compile"`,
+  `complete: false`, and CLI exit status `1`) instead of `compile_error`, so
+  callers can distinguish bad class-path entries from Java source compilation
+  errors without matching exception names or message text.
+  - **Additive envelope field:** the version 1 result envelope adds
+    `"classPathError": { "entry", "path", "reason" }` when `stopReason` is
+    `class_path_error` (and `null` on all other results), with stable reason
+    codes `not_found`, `no_matches`, `not_a_directory`, `invalid_archive`,
+    `not_a_file`, `link_failure`, `nonlocal_filesystem`, and `io_error`.
+  - **Caller-typed entry diagnostics:** `ClassPathOptions.entryLabels()` passes
+    the user's raw CLI entries into `PreparedClassPath`, so diagnostics and
+    `classPathError.entry` report what the caller typed (for example `empty/*`
+    instead of the internal `*.{jar,JAR}` rewrite), without leaking internal
+    exception class names.
+  - **Compatibility:** `TraceOutcome`'s 4.x `STABLE` Java record components and
+    fail-fast behavior on missing explicit class-path entries are unchanged;
+    callers that previously matched `stopReason == "compile_error"` for
+    class-path failures will now observe `"class_path_error"`.
+
+  **Migration from 4.x:** handle `class_path_error` separately from
+  `compile_error`, or accept both when classifying preparation failures.
+  Read `classPathError.reason` for the dependency failure category. The
+  envelope remains schema version 1; that version does not imply unchanged
+  stop-reason semantics across major software versions. This documented
+  protocol change requires the 5.0.0 major release.
+
+- **Explicit `--source-path` and default-package single-file discovery**
+  ([#86](https://github.com/cs1302uga/cs1302-tracer/issues/86)): `trace` and
+  `list-breakpoints` now accept repeatable `--source-path <dirs>` (platform-
+  separated with `:` on Unix and `;` on Windows) to pass explicit source roots
+  to compilation and type resolution, overriding automatic inference. This
+  supports layouts where a file's `package` declaration does not match its
+  folder hierarchy and multi-root layouts such as Maven (`src/main/java` plus
+  `src/test/java`). Missing or non-directory `--source-path` entries fail
+  preparation (exit status `1`, or a `compile_error` envelope with
+  `--result-envelope`), and combining `--source-path` with `--inspection FIELDS`
+  or `--multithread` is rejected as a usage error (exit status `2`). When
+  `--source-path` is omitted and `--input` names a single undelimited Java file
+  without a `package` declaration, compilation now uses that file's parent
+  directory as its source root (matching `javac Driver.java`) while parsing
+  only the extra `.java` files that `javac` actually compiled for AST evidence,
+  avoiding both large-directory scans and collisions with unrelated `.java`
+  files in the same folder. Combined with `-Xprefer:source`, edited sibling sources
+  now override in-place `.class` files on `--class-path`. Default-package
+  delimited bundles and stdin inputs keep having no inferred root. The
+  optional `--source-path` CLI flag is additive, but implicit sibling discovery
+  changes the documented 4.x CLI behavior for default-package file inputs.
+
+- **Discovered sources win over newer class files on `--class-path`**
+  ([#82](https://github.com/cs1302uga/cs1302-tracer/issues/82)): guest
+  compilation now passes `-Xprefer:source` to `javac`. Previously `javac`'s
+  default `-Xprefer:newer` picked freshly compiled `.class` files on
+  `--class-path` (such as `bin/` right after `javac -d bin ...`) over matching
+  `.java` files under the input's discovered source root, so those helper
+  classes were loaded from the class path without source-line breakpoints and
+  did not appear in traces until edited. Discovered sources under the source
+  root now always compile and take precedence over class-path entries for the
+  same type regardless of file timestamps. A command that previously selected
+  a newer dependency binary can now execute the discovered source instead.
+
+  **Migration from 4.x:** keep conflicting `.java` files outside inferred or
+  explicitly selected source roots when the dependency binary must win.
+  For a default-package program, omit `--input` and submit the source on
+  stdin, or use a delimited source bundle, without `--source-path` to
+  retain no inferred neighboring-source root. `--inspection FIELDS --result-envelope`
+  also restricts trace discovery to submitted sources, but changes
+  inspection behavior and is not an option for `list-breakpoints`.
+
+- **Bounded source analysis and compiled-only neighbor parsing**
+  ([#89](https://github.com/cs1302uga/cs1302-tracer/issues/89)): source
+  preparation now parses only submitted sources plus the extra `.java` files
+  that `javac` actually compiled across all neighboring-discovery modes
+  (packaged roots, `--source-path`, and default-package single-file inputs),
+  sharing one `CombinedTypeSolver` per job instead of constructing a separate
+  `JavaParserTypeSolver` per file. Previously, a packaged entry inside a large
+  source tree parsed and resolved every unused `.java` file under the source
+  root with unshared per-file solvers, causing quadratic work and memory growth
+  by package size and running past `--timeout-ms`. Source analysis loops
+  (`SourceAnalysis`, `AstTypeResolver`, `InvocationTypeResolver`) now also check
+  the active tracing deadline per compilation unit and declaration on both
+  dedicated and reusable guests, running before dedicated guest launch so a
+  deadline expiry during analysis stops promptly without spawning a guest and
+  reports `stopReason: "source_analysis_timeout"` instead of `timeout` (status
+  `stopped`, CLI exit status `3`) with a diagnostic naming the number of
+  compilation units being analyzed. This splits the previous deadline-failure
+  classification: callers matching only `timeout` no longer recognize source-
+  analysis deadline stops. **Migration:** handle both `timeout` and
+  `source_analysis_timeout` for tracing deadlines, or distinguish source
+  analysis explicitly; status remains `stopped` and CLI exit status remains `3`.
 
 ### Non-breaking changes
+
+- **Release preparation:** select `5.0.0-SNAPSHOT` and retain the 5.0.0
+  documentation snapshot. The changed class-path failure code requires a major
+  release independently of additive program arguments, the optional source-path
+  flag and new trace metadata. Implicit discovery and source precedence also
+  change behavior as described above. Existing supported Java declarations, CLI option
+  spellings and runtime minimums are retained. See the breaking-change migration
+  guidance above; the patch snapshot left after 4.4.0 did not determine the
+  release number.
 
 - **Test-suite maintenance:** remove empty-constructor reflection checks,
   generated record/enum assertions, a duplicate release-order test, and a
@@ -565,29 +675,6 @@ None so far.
   single-stack `Tracer` jobs); dedicated guests already used `PrintStream`
   directly. No Java API, CLI, or JSON schema changes.
 
-- **Structured class-path preparation errors (`class_path_error` / `classPathError`)**
-  ([#88](https://github.com/cs1302uga/cs1302-tracer/issues/88)): class-path
-  preparation failures across CLI `trace --result-envelope`, `batch-trace` /
-  `BatchTracer`, and Java `Tracer.trace` now report
-  `stopReason: "class_path_error"` (with `status: "failed"`, `phase: "compile"`,
-  `complete: false`, and CLI exit status `1`) instead of `compile_error`, so
-  callers can distinguish bad class-path entries from Java source compilation
-  errors without matching exception names or message text.
-  - **Additive envelope field:** the version 1 result envelope adds
-    `"classPathError": { "entry", "path", "reason" }` when `stopReason` is
-    `class_path_error` (and `null` on all other results), with stable reason
-    codes `not_found`, `no_matches`, `not_a_directory`, `invalid_archive`,
-    `not_a_file`, `link_failure`, `nonlocal_filesystem`, and `io_error`.
-  - **Caller-typed entry diagnostics:** `ClassPathOptions.entryLabels()` passes
-    the user's raw CLI entries into `PreparedClassPath`, so diagnostics and
-    `classPathError.entry` report what the caller typed (for example `empty/*`
-    instead of the internal `*.{jar,JAR}` rewrite), without leaking internal
-    exception class names.
-  - **Compatibility:** `TraceOutcome`'s 4.x `STABLE` Java record components and
-    fail-fast behavior on missing explicit class-path entries are unchanged;
-    callers that previously matched `stopReason == "compile_error"` for
-    class-path failures will now observe `"class_path_error"`.
-
 - **Frame source observations and allocation-site keys**
   ([#66](https://github.com/cs1302uga/cs1302-tracer/issues/66)): `SourceAnalysis`
   now indexes frame-local method observations (`final` variable flags and local
@@ -717,59 +804,6 @@ None so far.
     `"trace": null` still confirm the arguments). `--remove-main-args` continues
     to hide only the `args` local variable in the `main` frame.
 
-- **Bounded source analysis and compiled-only neighbor parsing**
-  ([#89](https://github.com/cs1302uga/cs1302-tracer/issues/89)): source
-  preparation now parses only submitted sources plus the extra `.java` files
-  that `javac` actually compiled across all neighboring-discovery modes
-  (packaged roots, `--source-path`, and default-package single-file inputs),
-  sharing one `CombinedTypeSolver` per job instead of constructing a separate
-  `JavaParserTypeSolver` per file. Previously, a packaged entry inside a large
-  source tree parsed and resolved every unused `.java` file under the source
-  root with unshared per-file solvers, causing quadratic work and memory growth
-  by package size and running past `--timeout-ms`. Source analysis loops
-  (`SourceAnalysis`, `AstTypeResolver`, `InvocationTypeResolver`) now also check
-  the active tracing deadline per compilation unit and declaration on both
-  dedicated and reusable guests, running before dedicated guest launch so a
-  deadline expiry during analysis stops promptly without spawning a guest and
-  reports the new additive `stopReason: "source_analysis_timeout"` (status
-  `stopped`, CLI exit status `3`) with a diagnostic naming the number of
-  compilation units being analyzed. No breaking Java API, CLI, or JSON schema
-  changes.
-
-- **Explicit `--source-path` and default-package single-file discovery**
-  ([#86](https://github.com/cs1302uga/cs1302-tracer/issues/86)): `trace` and
-  `list-breakpoints` now accept repeatable `--source-path <dirs>` (platform-
-  separated with `:` on Unix and `;` on Windows) to pass explicit source roots
-  to compilation and type resolution, overriding automatic inference. This
-  supports layouts where a file's `package` declaration does not match its
-  folder hierarchy and multi-root layouts such as Maven (`src/main/java` plus
-  `src/test/java`). Missing or non-directory `--source-path` entries fail
-  preparation (exit status `1`, or a `compile_error` envelope with
-  `--result-envelope`), and combining `--source-path` with `--inspection FIELDS`
-  or `--multithread` is rejected as a usage error (exit status `2`). When
-  `--source-path` is omitted and `--input` names a single undelimited Java file
-  without a `package` declaration, compilation now uses that file's parent
-  directory as its source root (matching `javac Driver.java`) while parsing
-  only the extra `.java` files that `javac` actually compiled for AST evidence,
-  avoiding both large-directory scans and collisions with unrelated `.java`
-  files in the same folder. Combined with `-Xprefer:source`, edited sibling sources
-  now override in-place `.class` files on `--class-path`. Default-package
-  delimited bundles and stdin inputs keep having no inferred root. Adds the
-  optional `--source-path` CLI flag; no breaking CLI, Java API, or JSON schema
-  changes.
-
-- **Discovered sources win over newer class files on `--class-path`**
-  ([#82](https://github.com/cs1302uga/cs1302-tracer/issues/82)): guest
-  compilation now passes `-Xprefer:source` to `javac`. Previously `javac`'s
-  default `-Xprefer:newer` picked freshly compiled `.class` files on
-  `--class-path` (such as `bin/` right after `javac -d bin ...`) over matching
-  `.java` files under the input's discovered source root, so those helper
-  classes were loaded from the class path without source-line breakpoints and
-  did not appear in traces until edited. Discovered sources under the source
-  root now always compile and take precedence over class-path entries for the
-  same type regardless of file timestamps. No Java API, CLI, or JSON schema
-  changes.
-
 - **Skipping `module-info.java` during class-path compilation**
   ([#103](https://github.com/cs1302uga/cs1302-tracer/issues/103)): because the
   tracer compiles and runs programs on the class path (never on a module path),
@@ -871,11 +905,23 @@ None so far.
   Linux, and it does not cover the Windows transport. The development guide now
   distinguishes the default build's JaCoCo check, which covers two packages, from
   the bundle-wide 100% line and branch gate in the `pre-commit-coverage` profile.
-  Documentation only; no Java API, CLI, or output changes.
+  That coverage description records the state at #117; #135 subsequently removed
+  minimum coverage thresholds while retaining informational reports and the
+  non-coverage gates. Documentation only; no Java API, CLI, or output changes.
 
 ### Commits
 
-- [`3d78a44`](https://github.com/cs1302uga/cs1302-tracer/commit/3d78a4453fa9cf74b713d59c79c9856239c29119) Prune low-value tests while preserving regression coverage.
+- [`91c34ec`](https://github.com/cs1302uga/cs1302-tracer/commit/91c34ec80d095da946129f03346d82558ea56e53) test: prune low-value tests while preserving regression coverage (#151).
+- [`c1130d0`](https://github.com/cs1302uga/cs1302-tracer/commit/c1130d0d2e64ee45645b4f8343594879df40e930) docs: consolidate agent coverage guidance (#150).
+- [`6eb4c8f`](https://github.com/cs1302uga/cs1302-tracer/commit/6eb4c8f3b42de3f43cb657e082988131830ba4e7) chore: remove unreachable OutputSliceTypeAdapter.read and null branch in SnapshotRetention (#149).
+- [`66a7319`](https://github.com/cs1302uga/cs1302-tracer/commit/66a7319857ac7c0c548acbec50f2acd7a736e566) test: harden native-guest JDI lifecycle, capture, and timeout diagnostics in GuestDependencyIntegrationTest (#148).
+- [`a3b5699`](https://github.com/cs1302uga/cs1302-tracer/commit/a3b5699db28bc2a6f75fe4272fc11fe6019e0137) test: tighten synchronization and assertions in GuestHarnessTest, TraceSessionLifecycleTest, and BatchTraceWorkerTest (#145).
+- [`046bad8`](https://github.com/cs1302uga/cs1302-tracer/commit/046bad8dc7fe410b1a87405ccbf91694338afd64) test: remove unused Docusaurus-era fake npm and node stand-ins (#144).
+- [`abed041`](https://github.com/cs1302uga/cs1302-tracer/commit/abed04188063bdf36e91523a5fed51a9485c9c9d) fix: run source analysis before JDI dispatch on reusable guests (#147).
+- [`087ff44`](https://github.com/cs1302uga/cs1302-tracer/commit/087ff44ff5e3dd2d92d78d1cfc5e9a6671963a07) test: prune low-value coverage-padding Java tests (Batch 2b) (#143).
+- [`5927f38`](https://github.com/cs1302uga/cs1302-tracer/commit/5927f3850cc347dc62497209e72487201e0a438c) test: prune low-value coverage-padding Python script tests (Batch 2a) (#139).
+- [`a26845a`](https://github.com/cs1302uga/cs1302-tracer/commit/a26845ab90f24c2df8f014962a1dd969eeb004ec) chore: remove 100% coverage gates, consolidate .agents, upgrade deps, and update docs (#135).
+- [`4b34565`](https://github.com/cs1302uga/cs1302-tracer/commit/4b34565f436c12a4124361cc8b9dbecfaaef9037) Keep reusable-guest PrintStream.println writes atomic (#133).
 - [`90f6b8e`](https://github.com/cs1302uga/cs1302-tracer/commit/90f6b8ee8e349ce43bf04692113317d630727732) Report structured class_path_error stop reason and envelope details (#132).
 - [`c5606e3`](https://github.com/cs1302uga/cs1302-tracer/commit/c5606e3baff62fa95689b3db5eb206c9bb780e34) Key frame source observations and AST maps by binary, erased names (#131).
 - [`242c8b6`](https://github.com/cs1302uga/cs1302-tracer/commit/242c8b64d7d7aac676e7a3805527013fac424e7d) Configure fork-safe authenticated Maven CI mirror (#129).

@@ -154,6 +154,46 @@ policy restricts inspection, not what guest code itself may do.
 
 ## Envelope
 
+### Upgrading from 4.x to 5.0
+
+Version 5.0.0 changes class-path preparation failures from `compile_error` to
+`class_path_error` across envelope CLI, Java and batch results. Update handlers
+that previously matched only `compile_error` for missing class-path entries or
+invalid JARs: handle the new code separately, or accept both codes for general
+preparation failures. The new `classPathError` object provides `entry`, `path`
+and a machine-readable `reason`. Source compilation failures retain
+`compile_error`; failure status and CLI exit status remain unchanged.
+
+Deadline expiry during source analysis now reports `source_analysis_timeout`
+instead of the general `timeout` code. Handle both codes when classifying tracing
+deadline stops, or distinguish source analysis explicitly. These outcomes remain
+`status: "stopped"` with CLI exit status `3`.
+
+The envelope still uses `schemaVersion: 1`. Its structural version does not
+promise unchanged stop-reason semantics across major software versions.
+Consumers should accept the new `args`, `classPathError` and modern frame
+`callId` fields. Python Tutor frame IDs now identify invocations instead of
+stack positions; regenerate exact-output fixtures and cached traces as needed.
+Existing supported Java declarations are retained, but callers must account for
+the changed outcome metadata.
+
+Default-package single-file CLI inputs now infer a source root from the input
+file's parent directory. Both `trace` under `TRUSTED` inspection and
+`list-breakpoints` can therefore discover sibling `.java` files that 4.x did not
+discover. Discovered sources also take precedence over class-path binaries even
+when the binaries are newer. A previously successful command can consequently
+compile and run a different helper implementation.
+
+Keep conflicting source files outside inferred or configured source roots if
+the dependency binary must be used. For default-package inputs, reading the
+source from stdin (omit `--input`) or using a delimited source bundle, without
+`--source-path`, retains no inferred root. `--inspection FIELDS --result-envelope`
+also uses only submitted sources for tracing, but changes object inspection and is not an option
+for `list-breakpoints`. See the [source-discovery rules](reference/cli.md#source-input-and-discovery)
+when choosing an explicit `--source-path`.
+
+### Envelope fields
+
 CLI `trace --result-envelope`, Java `TraceOutcome.json()`, and the `result` object
 in a batch response share this version 1 schema. Entry-point defaults and guest
 lifetimes remain [caller-specific](#guest-modes). The result contains:

@@ -59,7 +59,7 @@ class ApiExposureTest {
                         || name.equals("cs1302.tracer.internal.FileSelection$Match");
                 String expectedSince = name.equals("cs1302.tracer.internal.classpath.ClassPathError")
                         || name.equals("cs1302.tracer.internal.classpath.ClassPathException")
-                        ? "4.4.1"
+                        ? "5.0.0"
                         : name.equals("cs1302.tracer.internal.classpath.BinaryTypeSolver$DeclarationSignatures")
                                 ? "4.2.1" : introducedIn41 ? "4.1.0" : "4.0.0";
                 assertThat(annotation.since()).as(name).isEqualTo(expectedSince);

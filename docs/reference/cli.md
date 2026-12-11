@@ -626,6 +626,10 @@ exit code 2; class-path preparation failures use exit code 1, and with
 `list-breakpoints` reports failures on stderr with exit code 1. It compiles with
 dependencies but never launches a guest or includes dependency line tables.
 
+Version 5.0.0 changes class-path preparation stop reasons from `compile_error` to
+`class_path_error`; update envelope consumers using the
+[4.x to 5.0 migration guidance](../BOUNDED_TRACING.md#upgrading-from-4x-to-50).
+
 `--copy-class-path` is an optional flag requiring no value; it defaults to false.
 Supplying the flag enables copying; `--copy-class-path=true` and
 `--copy-class-path=false` set it explicitly.

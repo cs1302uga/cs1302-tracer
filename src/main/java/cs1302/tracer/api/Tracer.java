@@ -136,7 +136,7 @@ public final class Tracer {
      * @param args Ordered program arguments forwarded to {@code main}.
      * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
      * @throws NullPointerException If the request, arguments list, or any argument entry is null.
-     * @since 4.5.0
+     * @since 5.0.0
      */
     public static TraceOutcome trace(TraceRequest request, List<String> args) {
         return trace(request, TraceClassPath.empty(), false, args);
@@ -152,7 +152,7 @@ public final class Tracer {
      * @param args Ordered program arguments forwarded to {@code main}.
      * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
      * @throws NullPointerException If the request, dependencies, arguments list, or any argument entry is null.
-     * @since 4.5.0
+     * @since 5.0.0
      */
     public static TraceOutcome trace(TraceRequest request, TraceClassPath dependencies, List<String> args) {
         return trace(request, dependencies, false, args);
@@ -172,7 +172,7 @@ public final class Tracer {
      * @param args Ordered program arguments forwarded to {@code main}.
      * @return Detached completed, stopped, or failed outcome, valid after guest cleanup.
      * @throws NullPointerException If the request, dependencies, arguments list, or any argument entry is null.
-     * @since 4.5.0
+     * @since 5.0.0
      */
     public static TraceOutcome trace(TraceRequest request, TraceClassPath dependencies, boolean includePrimitiveBits,
             List<String> args) {
