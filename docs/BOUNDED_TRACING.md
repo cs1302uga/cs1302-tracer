@@ -180,7 +180,7 @@ Source lines and stack positions are frame metadata, not invocation identity.
 Retain an existing fallback only for saved traces without `callId`; it cannot
 provide the same lifetime guarantees. IDs are scoped to one job and fit exactly
 in JavaScript `Number`. See the [identity contract](reference/output.md#frame-invocation-identity)
-for filtering, accumulation, the integer range, and the post-5.0.0 guard against
+for filtering, accumulation, the integer range, and the 5.0.1 guard against
 allocation overflow.
 Existing supported Java declarations are retained, but callers must account for
 the changed outcome metadata.
