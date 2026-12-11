@@ -31,10 +31,22 @@ states as its class contract:
 - `Tracer.discoverBreakpoints` compiles and inspects submitted classes without
   launching a guest.
 
-These contracts apply to the `4.x` release line. Features marked 4.1.0 include
+These contracts describe the current release. Features marked 4.1.0 include
 `SourceBundle`, `TraceClassPath`, the builders, and the primitive binary metadata
-overload. Features marked 4.5.0 add `Tracer.trace` overloads accepting ordered
+overload. Features marked 5.0.0 add `Tracer.trace` overloads accepting ordered
 program arguments (`List<String> args`).
+
+Version 5.0.0 retains the existing supported Java declarations but changes the
+reported stop reason for class-path preparation failures. Follow the
+[4.x to 5.0 migration guidance](../BOUNDED_TRACING.md#upgrading-from-4x-to-50)
+when upgrading outcome handlers.
+
+The new `trace(request, List<String>)` overload can also make a bare `null` or
+an unconstrained generic second argument ambiguous when recompiling an old call
+to `trace(request, TraceClassPath)`. Supply a `TraceClassPath`-typed variable or
+an explicit type argument for a dependency expression. Use `trace(request)`
+when no dependencies or program arguments are needed; null dependencies were
+already rejected by the previous contract.
 
 Public signatures use project-owned types and ordinary Java types. API Guardian's
 `@API` annotation is the sole third-party metadata exception. Callers do
@@ -45,7 +57,7 @@ removes them from the supported interface, not from the implementation.
 ## Stability and compile-time dependencies
 
 Supported API types and the launcher declare API Guardian `STABLE`: their supported
-members will not change incompatibly within the 4.x series. Existing types date
+members will not change incompatibly within a major release series. Existing types date
 that status to 4.0.0; `SourceBundle`, `TraceClassPath`, and the builders introduced in 4.1.0 date it to 4.1.0.
 Public implementation types declare
 `INTERNAL` and carry no external compatibility promise. A type's status applies
@@ -150,7 +162,7 @@ The additional option affects rendering only, not capture or inspection policy.
 See [encoding definitions and references](output.md#encoding-definitions-and-references)
 for the binary formats' normative specifications and informative explanations.
 
-Since 4.5.0, pass ordered program arguments to `main(String[] args)` using the
+Since 5.0.0, pass ordered program arguments to `main(String[] args)` using the
 `Tracer.trace` overloads that accept `List<String> args`:
 
 ```java

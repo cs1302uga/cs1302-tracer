@@ -278,12 +278,18 @@ supported method and field types remain project-owned or ordinary Java types.</p
 are implementation details outside that contract. Java API compatibility and
 serialized JSON compatibility are separate concerns. Guest execution is not a
 sandbox: resource budgets do not replace process or host isolation.</p>
-<p>Supported types declare {@code STABLE}, promising compatibility throughout the
-4.x series. Existing types date that status to 4.0.0; {@code SourceBundle},
+<p>Supported types declare {@code STABLE}, promising compatibility within each
+major release series. Existing types date that status to 4.0.0; {@code SourceBundle},
 {@code TraceClassPath}, their nested types, and new builders date it to 4.1.0. Public implementation types declare
 {@code INTERNAL}. A type's status applies to its public members unless explicitly
 overridden. The {@code since} value dates the stability status, rather than the
 original introduction of the code.</p>
+
+<p>Version 5.0.0 retains existing supported Java declarations but changes class-path preparation failures
+from {@code compile_error} to {@code class_path_error}. Update outcome handlers according to the
+<a href="https://github.com/cs1302uga/cs1302-tracer/blob/main/docs/BOUNDED_TRACING.md#upgrading-from-4x-to-50">4.x to 5.0 migration guidance</a>.
+The result envelope remains schema version 1; its structural version does not imply unchanged
+stop-reason semantics across major software versions.</p>
 
 <h2>Further reading</h2>
 <p>External guide links on this page lead to the current development documentation:</p>

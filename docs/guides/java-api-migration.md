@@ -1,5 +1,9 @@
 # Migrate Java integrations from 3.x
 
+This page describes the Java API migration introduced in 4.0.0. When moving to
+5.0.0 or later, also apply the
+[4.x to 5.0 outcome migration](../BOUNDED_TRACING.md#upgrading-from-4x-to-50).
+
 Version 4.0.0 introduces a breaking Java interface change. The supported interface
 is `cs1302.tracer.api`; replacing 3.x helper calls changes failure handling,
 default budgets, and selected-breakpoint result presentation as described below.
@@ -7,7 +11,7 @@ CLI and NDJSON entry points retain their own contracts; their defaults are not
 inferred from the new Java convenience constructor. The primitive binary metadata
 extension introduced in 4.1.0 remains opt-in.
 
-Before you start, set up the 4.x library artifact and compile classpath as
+Before you start, set up the target library artifact and compile classpath as
 shown in the [Java tutorial](../tutorials/java-integration.md) and
 [compile-time dependencies](../reference/java-api.md#stability-and-compile-time-dependencies).
 

@@ -359,8 +359,11 @@ Literal directory entries do not require that separator. Source-line tracing
 remains limited to classes compiled for the job; dependency objects and frames
 retain existing capture behavior.
 
-This is an additive batch-input extension; response formats and envelope versions
-are unchanged. Omitted settings preserve the empty dependency list. Dependency
+The class-path request settings are additive; omitted settings preserve the empty
+dependency list. Version 5.0.0 changes dependency failures from `compile_error` to
+`class_path_error` while retaining envelope schema version 1; follow the
+[4.x to 5.0 migration guidance](../BOUNDED_TRACING.md#upgrading-from-4x-to-50).
+Dependency
 choices apply equally to single-stack and multithread jobs. Guest compilation
 disables annotation processors with `-proc:none`; supply required generated
 declarations as sources. Source byte/file budgets do not bound binary dependencies

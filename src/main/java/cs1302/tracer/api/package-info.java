@@ -65,7 +65,10 @@
  *
  * <p>Signatures use project-owned and ordinary Java types; {@link org.apiguardian.api.API} supplies stability
  * metadata. Existing types are {@code STABLE} since 4.0.0; {@code SourceBundle}, {@code TraceClassPath}, and new
- * builders are stable since 4.1.0, with compatibility throughout the 4.x series.
+ * builders are stable since 4.1.0, with compatibility within each major release series.
+ * Version 5.0.0 retains existing Java declarations but changes class-path failure outcomes from
+ * {@code compile_error} to {@code class_path_error}; serialized and outcome-metadata contracts must be
+ * reviewed separately from Java declaration compatibility.
  * API Guardian is a transitive compile dependency. Implementation packages under
  * {@code cs1302.tracer.internal} are unsupported and may change independently.</p>
  *

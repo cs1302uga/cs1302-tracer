@@ -9,7 +9,7 @@ import org.apiguardian.api.API;
  * Carries structured {@link ClassPathError} details so execution sessions can distinguish class-path preparation
  * failures ({@code class_path_error}) from source compilation failures ({@code compile_error}).
  */
-@API(status = API.Status.INTERNAL, since = "4.4.1")
+@API(status = API.Status.INTERNAL, since = "5.0.0")
 public final class ClassPathException extends IOException {
 
     private static final long serialVersionUID = 1L;

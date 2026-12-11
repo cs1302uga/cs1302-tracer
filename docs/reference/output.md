@@ -3,6 +3,10 @@
 For an annotated walkthrough, start with [Read a trace](../tutorials/read-a-trace.md).
 This reference defines field behavior and complete output examples.
 
+When upgrading from 4.x, review the
+[5.0 outcome and trace migration](../BOUNDED_TRACING.md#upgrading-from-4x-to-50),
+including changed class-path stop reasons and per-call frame identities.
+
 The tracer supports Python Tutor (`pytutor`, default) and modern (`modern`) JSON.
 
 ## Result contracts
