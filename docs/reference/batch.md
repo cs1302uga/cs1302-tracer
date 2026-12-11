@@ -10,6 +10,11 @@ lines are ignored. Use `id` to correlate
 responses. Results default to submission order, even when workers finish out of
 order. Use `--completion-order` to emit each response when it finishes.
 
+Frame invocation identities (`callId`, or Python Tutor `frame_id`/`unique_hash`)
+are local to each job, including jobs on a reused worker. They may repeat across
+responses; combine them with a distinct job key when rendering multiple jobs.
+See the [frame identity contract](output.md#frame-invocation-identity).
+
 ```sh
 java -jar target/code-tracer.jar batch-trace \
   --workers 2 --max-in-flight 16 --max-jobs-per-worker 100 < jobs.ndjson

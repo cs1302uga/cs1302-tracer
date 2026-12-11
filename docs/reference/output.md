@@ -449,7 +449,7 @@ Frames in both `callStack` and `threads[].callStack` use these fields:
 
 | Frame field | JSON value | Meaning |
 | --- | --- | --- |
-| `callId` | Integer | Monotonic non-negative invocation identity unique within the trace. Assigned when a captured call frame first appears and kept until that frame leaves the stack, so consecutive or recursive calls to the same method at the same stack depth receive distinct identities. |
+| `callId` | Integer | Invocation identity from `0` through `2147483647`, inclusive; see the [frame identity contract](#frame-invocation-identity). |
 | `methodName` | String | Method name for that captured invocation. |
 | `line` | Integer | Debug source line for this frame; debug information can be unavailable. |
 | `file` | String, null, or absent | Frame's debug source path, which can lack corresponding submitted text. |
@@ -471,6 +471,62 @@ The presence of the variable entry distinguishes a visible null reference from a
 missing local. For a null reference, ordinary modern CLI JSON omits `value`, while
 envelope, Java, and batch JSON include `"value": null`. Null elements in an array's
 `elements` remain JSON null in every mode; omission applies to object properties.
+
+### Frame invocation identity
+
+Modern `callId` and Python Tutor `frame_id` identify an invocation, not a stack
+position. Both are JSON numbers in the inclusive range `0` through `2147483647`
+(`Integer.MAX_VALUE`). Python Tutor `unique_hash` is the same identity's decimal
+string, for example `frame_id: 0` and `unique_hash: "0"`.
+
+- An invocation receives its identity when first captured and keeps it until it
+  returns or unwinds. Changes to its source line, locals, or position in a
+  rendered stack do not change its identity or `unique_hash`.
+- Each new captured invocation receives a fresh, monotonically increasing ID.
+  Recursive calls and repeated calls at the same depth have distinct identities,
+  even when their method names, arguments, and source lines match.
+- The allocator is shared across captured threads within **one traced job**.
+  A new job starts a new identity scope, including jobs on a reused batch worker.
+  IDs are not globally unique. Namespace rendering keys by a consumer-owned
+  trace/job key when combining results from multiple jobs.
+- Selected breakpoints, latest-hit retention, and accumulated or chronological
+  snapshots preserve captured invocation identities; filtering and retention do
+  not renumber them. IDs need not be contiguous in a result. Separate executions
+  with different capture selections need not assign the same IDs.
+
+Zero is a valid identity. JavaScript consumers must test for null/undefined, not
+truthiness, and must derive rendering keys from identity rather than mutable
+source locations or stack indices. For example, for a v5 modern frame:
+
+```javascript
+function renderingKey(frame, jobKey) {
+  const id = frame.callId;
+  if (id == null) {
+    throw new Error("Missing invocation identity; handle legacy traces separately");
+  }
+  if (!Number.isSafeInteger(id) || id < 0 || id > 2147483647) {
+    throw new Error("Invalid frame invocation identity");
+  }
+  return JSON.stringify([jobKey, id]);
+}
+```
+
+Every ID in this range is represented exactly by JavaScript numbers. The wider
+JavaScript safe-integer limit is `Number.MAX_SAFE_INTEGER` (`9007199254740991`).
+For example, `JSON.parse("9007199254740992")` and
+`JSON.parse("9007199254740993")` produce the same JavaScript number. These are
+outside this contract. A future wider identity range would require an explicitly
+versioned representation change: identities beyond the safe-integer limit
+must be serialized as decimal strings, consistently across both formats. Turning
+an already rounded parsed number into a string cannot recover its identity.
+
+Version 5.0.0 introduced invocation identities, but its allocator did not guard
+against integer overflow after allocating `2147483647`. In development after
+5.0.0, existing live IDs remain valid at that boundary, and attempting to allocate
+another invocation fails with an identity-range-exhaustion diagnostic. Result
+envelopes use the existing `tracer_error` stop reason. IDs never wrap or get
+recycled by this guard. This protection does not retroactively change published
+5.0.0 binaries.
 
 ### Static field order
 
@@ -890,7 +946,9 @@ metadata such as `locals_attrs` and `heap_attrs` preserves Java type information
 Each frame in `stack_to_render` uses the frame's per-trace invocation identity
 (`callId`) as `frame_id` and its string form as `unique_hash`: a frame keeps the
 same `frame_id` while that call stays on the stack, and a subsequent or recursive
-call receives a new `frame_id` even when it reuses the same stack depth.
+call receives a new `frame_id` even when it reuses the same stack depth. Both
+fields follow the [frame identity contract](#frame-invocation-identity), including
+job-local scope, valid zero, and the numeric range of `frame_id`.
 
 Static fields use `globals` for values, `globals_attrs` for type and finality
 metadata, and `ordered_globals` for names. All three follow the

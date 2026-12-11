@@ -17,8 +17,9 @@ import java.util.Map;
  * @param isHighlighted True if this is the currently executing frame.
  * @param isZombie True if the frame is a zombie/retained frame.
  * @param isParent True if this frame acts as a parent for inner frames.
- * @param uniqueHash Unique string identifier for the frame.
- * @param frameId Numeric identifier for the frame.
+ * @param uniqueHash Decimal string form of {@code frameId}, stable throughout the invocation.
+ * @param frameId Job-local invocation identity from zero through {@link Integer#MAX_VALUE}, inclusive; stable across
+ *     line/local changes and retained snapshots, and never reused by distinct invocations within the job.
  * @param file The optional relative source file path for multi-file programs.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")
@@ -42,8 +43,8 @@ public record RenderStackFrame(@SerializedName("func_name") String funcName,
      * @param isHighlighted True if highlighted.
      * @param isZombie True if zombie.
      * @param isParent True if parent.
-     * @param uniqueHash The unique frame hash.
-     * @param frameId The frame ID.
+     * @param uniqueHash Decimal string form of {@code frameId}.
+     * @param frameId Job-local invocation identity from zero through {@link Integer#MAX_VALUE}, inclusive.
      */
     public RenderStackFrame(String funcName, Map<String, Object> encodedLocals, Map<String, Object> localsAttrs,
             List<String> orderedVarnames, List<Integer> parentFrameIdList, boolean isHighlighted, boolean isZombie,

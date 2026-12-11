@@ -40,6 +40,11 @@ No breaking changes.
 
 ### Non-breaking changes
 
+- Document the job-local frame invocation identity contract, valid zero, and
+  JavaScript-exact numeric range. Guard allocation after `2147483647` with a
+  tracing failure instead of allowing integer overflow and identity reuse.
+  Preserve numeric JSON fields and add boundary and selected/accumulated snapshot
+  regression coverage in both output formats.
 - Begin the 5.0.1-SNAPSHOT development iteration. Finalize the published 5.0.0
   changelog and pin its retained guide to the signed release commit and exact
   snapshot/navigation bytes. No Java API, CLI, JSON/batch protocol, or runtime

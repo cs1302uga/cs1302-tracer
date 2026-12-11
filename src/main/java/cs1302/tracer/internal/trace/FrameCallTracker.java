@@ -20,7 +20,25 @@ final class FrameCallTracker {
 
     private final Map<Long, List<Integer>> threadCallIds = new HashMap<>();
     private final Map<Long, StepRequest> activeSteps = new HashMap<>();
-    private int nextCallId;
+    private long nextCallId;
+
+    /** Creates a job-local tracker starting at zero. */
+    FrameCallTracker() {
+        this(0);
+    }
+
+    /**
+     * Creates a tracker at a supplied starting identity, allowing boundary tests without exhausting the range.
+     *
+     * @param firstCallId First identity to allocate.
+     * @throws IllegalArgumentException If the starting identity is negative.
+     */
+    FrameCallTracker(int firstCallId) {
+        if (firstCallId < 0) {
+            throw new IllegalArgumentException("Frame invocation identities must be nonnegative");
+        } // if
+        this.nextCallId = firstCallId;
+    }
 
     /**
      * Resolves and records call identities for one captured thread's emitted frames, in bottom-up call order.
@@ -30,6 +48,7 @@ final class FrameCallTracker {
      * @param emittedDepths Bottom-up raw frame indices ({@code 0} = bottommost) for each emitted frame, in bottom-up
      *     order.
      * @return Assigned call IDs aligned with {@code emittedDepths}.
+     * @throws IllegalStateException If allocating a new identity would exceed {@link Integer#MAX_VALUE}.
      */
     int[] assign(long threadId, int rawDepth, List<Integer> emittedDepths) {
         List<Integer> ids = this.threadCallIds.computeIfAbsent(threadId, key -> new ArrayList<>());
@@ -44,7 +63,10 @@ final class FrameCallTracker {
             int depthIndex = emittedDepths.get(i);
             Integer existing = ids.get(depthIndex);
             if (existing == null) {
-                existing = this.nextCallId++;
+                if (this.nextCallId > Integer.MAX_VALUE) {
+                    throw new IllegalStateException("Frame invocation identity range exhausted (0..2147483647)");
+                } // if
+                existing = (int) this.nextCallId++;
                 ids.set(depthIndex, existing);
             } // if
             assigned[i] = existing;

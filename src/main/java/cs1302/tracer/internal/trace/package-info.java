@@ -18,8 +18,10 @@
  * disabling requests once input is exhausted),
  * package-private {@code FrameCallTracker} owns per-job frame invocation identities ({@code callId}) using one-shot
  * {@code STEP_OUT} requests so consecutive or recursive calls receive distinct identities without intercepting deeper
- * callees,
- * while {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
+ * callees. Identities range from zero through {@link java.lang.Integer#MAX_VALUE}, inclusive, are shared across
+ * captured threads within one job, and remain stable across line/local changes and snapshot retention. Allocation
+ * fails at exhaustion instead of wrapping or recycling an identity.
+ * {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
  * Hidden binary lambda objects have separate functional-interface views. Heap inspection finalizes their
  * interface-based {@code λ} headings after traversal without changing semantic generic bindings or source
  * implementation bodies. Reconstructed static lambda and pass-through method-reference text is installed only on the

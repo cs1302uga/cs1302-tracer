@@ -8,7 +8,8 @@ import java.util.List;
 /**
  * Represents a stack frame in the modern trace format.
  *
- * @param callId Monotonic per-trace call identity for this frame.
+ * @param callId Job-local invocation identity from zero through {@link Integer#MAX_VALUE}, inclusive. Stable across
+ *     line/local changes and retained snapshots; distinct invocations within the job never reuse an identity.
  * @param methodName The name of the executing method.
  * @param line The current line number in this frame.
  * @param file The relative source file path (if multi-file).
