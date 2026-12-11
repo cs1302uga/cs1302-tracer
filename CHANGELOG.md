@@ -40,6 +40,16 @@ No breaking changes.
 
 ### Non-breaking changes
 
+- Clarify the v5 frame-invocation identity contract for visualizers: stable
+  identities across line/local changes, distinct recursive and repeated calls,
+  valid zero IDs, per-job scope, breakpoint retention, and JavaScript-safe
+  integer values. Add regression coverage in both formats and consecutive batch
+  jobs. Guard allocation exhaustion after `Integer.MAX_VALUE` so capture fails
+  through the existing `tracer_error` path instead of wrapping to positional
+  IDs. Existing identities, supported Java APIs, CLI arguments, JSON/batch
+  shapes, tooling, and runtime requirements are unchanged. The overflow guard
+  is an unreleased correction to 5.0.0.
+
 - Begin the 5.0.1-SNAPSHOT development iteration. Finalize the published 5.0.0
   changelog and pin its retained guide to the signed release commit and exact
   snapshot/navigation bytes. No Java API, CLI, JSON/batch protocol, or runtime
@@ -47,6 +57,7 @@ No breaking changes.
 
 ### Commits
 
+- [`d841f57`](https://github.com/cs1302uga/cs1302-tracer/commit/d841f57f31d0bd30cb0a4bebcda325abb3b7b594) Stabilize the frame invocation identity contract, regression coverage, and allocation boundary.
 - [`2e54905`](https://github.com/cs1302uga/cs1302-tracer/commit/2e5490558baaebd35b9560dc322a5538ee2d0426) Prepare the next development iteration, 5.0.1-SNAPSHOT.
 
 ## 5.0.0 — 2026-12-11

@@ -2,6 +2,7 @@ package cs1302.tracer.internal.trace;
 
 import static cs1302.tracer.internal.trace.JdiValueContractTest.mirror;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -34,6 +35,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class FrameCallIdTest {
+
+    @Test
+    void exhaustedIdentitiesPreserveActiveFramesAndRejectNewInvocations() throws Exception {
+        var tracker = new FrameCallTracker();
+        assertThat(tracker.assign(42L, 1, List.of(0))).containsExactly(0);
+        // Reach the real allocation boundary without executing billions of calls.
+        var counter = FrameCallTracker.class.getDeclaredField("nextCallId");
+        counter.setAccessible(true);
+        counter.set(tracker, Integer.MAX_VALUE);
+        assertThat(tracker.assign(42L, 2, List.of(0, 1))).containsExactly(0, Integer.MAX_VALUE);
+        assertThat(tracker.assign(42L, 2, List.of(0, 1))).containsExactly(0, Integer.MAX_VALUE);
+        assertThatThrownBy(() -> tracker.assign(43L, 1, List.of(0)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Frame invocation ID range exhausted");
+        assertThat(tracker.assign(42L, 1, List.of(0))).containsExactly(0);
+        assertThatThrownBy(() -> tracker.assign(42L, 2, List.of(0, 1)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Frame invocation ID range exhausted");
+    }
 
     private static final String WALK = """
             public class Walk {
@@ -139,6 +157,7 @@ class FrameCallIdTest {
 
     private static void assertDown(List<List<Integer>> stacks) {
         assertThat(stacks).hasSizeGreaterThanOrEqualTo(8);
+        assertThat(stacks.stream().flatMap(List::stream).distinct().toList()).hasSize(6);
         int mainId = stacks.get(0).get(0);
         // Step 1: main
         assertThat(stacks.get(0)).containsExactly(mainId);
@@ -200,12 +219,14 @@ class FrameCallIdTest {
 
         // Consecutive batch jobs on one reused worker keep per-job call IDs isolated starting from 0
         StringBuilder batchIn = new StringBuilder();
-        for (String src : List.of(SAME, DOWN, WALK)) {
-            JsonObject job = new JsonObject();
-            job.addProperty("source", src);
-            job.addProperty("format", "modern");
-            job.addProperty("allBreakpoints", true);
-            batchIn.append(job).append('\n');
+        for (TraceFormat format : TraceFormat.values()) {
+            for (String src : List.of(SAME, DOWN, WALK)) {
+                JsonObject job = new JsonObject();
+                job.addProperty("source", src);
+                job.addProperty("format", format.toString());
+                job.addProperty("allBreakpoints", true);
+                batchIn.append(job).append('\n');
+            }
         }
         StringWriter batchOut = new StringWriter();
         try (BatchTracer batch = new BatchTracer(1, 10, 1, false)) {
@@ -213,22 +234,20 @@ class FrameCallIdTest {
                     new ByteArrayInputStream(batchIn.toString().getBytes(StandardCharsets.UTF_8)), batchOut);
         }
         List<String> lines = batchOut.toString().lines().toList();
-        assertThat(lines).hasSize(3);
-        List<List<Integer>> job0 = modernCallIds(
-                JsonParser.parseString(lines.get(0)).getAsJsonObject().getAsJsonObject("result")
-                        .getAsJsonObject("trace"));
-        List<List<Integer>> job1 = modernCallIds(
-                JsonParser.parseString(lines.get(1)).getAsJsonObject().getAsJsonObject("result")
-                        .getAsJsonObject("trace"));
-        List<List<Integer>> job2 = modernCallIds(
-                JsonParser.parseString(lines.get(2)).getAsJsonObject().getAsJsonObject("result")
-                        .getAsJsonObject("trace"));
-        assertThat(job0.get(0).get(0)).isZero();
-        assertThat(job1.get(0).get(0)).isZero();
-        assertThat(job2.get(0).get(0)).isZero();
-        assertTwoCalls(job0);
-        assertDown(job1);
-        assertTwoCalls(job2);
+        assertThat(lines).hasSize(6);
+        for (int i = 0; i < lines.size(); i++) {
+            JsonObject result = JsonParser.parseString(lines.get(i)).getAsJsonObject().getAsJsonObject("result");
+            assertThat(result.get("complete").getAsBoolean()).isTrue();
+            JsonObject trace = result.getAsJsonObject("trace");
+            List<List<Integer>> stacks = "modern".equals(result.get("format").getAsString())
+                    ? modernCallIds(trace) : pyTutorFrameIds(trace);
+            assertThat(stacks.get(0).get(0)).isZero();
+            if (i % 3 == 1) {
+                assertDown(stacks);
+            } else {
+                assertTwoCalls(stacks);
+            }
+        }
     }
 
     @Test
@@ -378,8 +397,20 @@ class FrameCallIdTest {
                 .breakpoints(List.of("6", "20")).inspection(InspectionPolicy.FIELDS).multithread(true).build());
         assertThat(out.complete()).as(out.diagnostics().toString()).isTrue();
         List<Integer> workIds = new ArrayList<>();
+        Map<Integer, String> identityOwners = new java.util.HashMap<>();
         for (var step : JsonParser.parseString(out.traceJson()).getAsJsonObject().getAsJsonArray("steps")) {
             JsonObject stepObj = step.getAsJsonObject();
+            for (var thread : stepObj.getAsJsonArray("threads")) {
+                JsonObject owner = thread.getAsJsonObject();
+                for (var frame : owner.getAsJsonArray("callStack")) {
+                    JsonObject captured = frame.getAsJsonObject();
+                    int callId = captured.get("callId").getAsInt();
+                    String ownerKey = owner.get("id") + ":" + captured.get("methodName").getAsString();
+                    String previous = identityOwners.putIfAbsent(callId, ownerKey);
+                    assertThat(previous == null || previous.equals(ownerKey)).as("owner of callId %s", callId)
+                            .isTrue();
+                }
+            }
             if ("step_line".equals(stepObj.get("event").getAsString())
                     && "work".equals(stepObj.get("method").getAsString())) {
                 JsonArray stack = stepObj.getAsJsonArray("callStack");

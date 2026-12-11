@@ -72,6 +72,70 @@ public class Main {
 ```
 <!-- source:end -->
 
+## Frame invocation identity
+
+Since 5.0.0, modern frames use `callId` to identify a captured method invocation.
+Python Tutor frames use the same identity as `frame_id` and its decimal string
+as `unique_hash`. These identify calls, including recursive calls, rather than
+methods, source locations, or stack positions.
+
+An invocation receives an ID when its frame first appears in a captured state
+and retains it until it returns or unwinds. Changes to its source line, locals,
+highlighting, or position relative to the top of a growing/shrinking stack do
+not change its identity. Distinct invocations receive distinct IDs within the
+job, including repeated calls with identical arguments at the same stack depth.
+Calls that never appear in a captured state need not receive an ID.
+
+The scope is **one trace job**, shared across its captured threads. In modern
+multithread output, a frame shown in both `callStack` and `threads[].callStack`
+has the same `callId`. Separate traces and consecutive batch jobs can reuse IDs,
+even on the same reusable guest. When displaying multiple jobs together, use a
+consumer-owned trace key together with the invocation ID. IDs are not global
+identifiers and need not match across separate executions of the same program.
+
+Breakpoint filtering, accumulated hits, and latest-hit retention preserve the
+IDs already assigned during capture. Grouping snapshots into breakpoint buckets
+does not start a new identity scope. Returns between selected breakpoints still
+end invocations; a later call at that depth receives a fresh ID. Retention can
+leave gaps in the IDs visible in output. Do not infer identity from snapshot
+number, bucket position, or a gap in the selected snapshots, and do not compare
+numeric assignments between separate runs with different breakpoint selections.
+
+### JavaScript consumers
+
+`callId` and `frame_id` are JSON numbers representing non-negative Java `int`
+values: **0 through 2,147,483,647 inclusive**. All are exactly representable by
+JavaScript `Number`; they do not require `BigInt`. `unique_hash` is a JSON string
+equal to `String(frame_id)`. Zero is valid: use an explicit missing/null check,
+such as `frame.callId !== undefined && frame.callId !== null`, rather than
+`if (frame.callId)` or `frame.callId || fallback`.
+
+A modern-to-Python-Tutor adapter can use:
+
+```javascript
+const identity = {
+  frame_id: frame.callId,
+  unique_hash: String(frame.callId),
+};
+```
+
+Use this mapping when `callId` is present. Keep any existing compatibility path
+for saved modern traces without that field, but recognize that a positional
+fallback cannot recover invocation identity. Do not include method names, line
+numbers, locals, or stack indices in the rendering key for a v5 invocation.
+In Python Tutor output, `func_name` includes the current source line and can
+change while `frame_id` and `unique_hash` remain stable.
+
+**Range exhaustion:** the development version after 5.0.0 fails capture before
+allocating an ID outside this range, rather than wrapping or reusing IDs.
+Already active frames keep their IDs. Result envelopes use the existing
+`tracer_error` classification, subject to an earlier failure taking precedence;
+completed snapshots remain eligible for the usual
+[partial-result handling](../BOUNDED_TRACING.md#trace-payload).
+Released 5.0.0 has no allocation-overflow guard: after exhausting the range,
+negative internal IDs can trigger positional serializer fallbacks. Its identity
+guarantees therefore apply while allocation remains within the range above.
+
 ## Shared source metadata
 
 Both formats include `code`, `sources`, and `entryFile`. `code` retains the supplied
@@ -449,7 +513,7 @@ Frames in both `callStack` and `threads[].callStack` use these fields:
 
 | Frame field | JSON value | Meaning |
 | --- | --- | --- |
-| `callId` | Integer | Monotonic non-negative invocation identity unique within the trace. Assigned when a captured call frame first appears and kept until that frame leaves the stack, so consecutive or recursive calls to the same method at the same stack depth receive distinct identities. |
+| `callId` | Integer | Job-scoped invocation identity, stable until the call leaves the stack. Zero is valid; see [frame invocation identity](#frame-invocation-identity) for lifetime, range, and consumer guidance. |
 | `methodName` | String | Method name for that captured invocation. |
 | `line` | Integer | Debug source line for this frame; debug information can be unavailable. |
 | `file` | String, null, or absent | Frame's debug source path, which can lack corresponding submitted text. |
@@ -891,6 +955,9 @@ Each frame in `stack_to_render` uses the frame's per-trace invocation identity
 (`callId`) as `frame_id` and its string form as `unique_hash`: a frame keeps the
 same `frame_id` while that call stays on the stack, and a subsequent or recursive
 call receives a new `frame_id` even when it reuses the same stack depth.
+Both fields follow the shared [invocation identity contract](#frame-invocation-identity),
+including job scope, numeric range, filtering, and retention. A changing
+`func_name` label does not change either identity field.
 
 Static fields use `globals` for values, `globals_attrs` for type and finality
 metadata, and `ordered_globals` for names. All three follow the

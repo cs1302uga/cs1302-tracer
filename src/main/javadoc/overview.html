@@ -8,6 +8,9 @@
 <p>Embed Java execution tracing in your application with cs1302-tracer.
 Submit Java source with optional binary dependencies, discover executable breakpoints, or process
 batch jobs, and receive Python Tutor or modern JSON output.</p>
+<p>Captured frame identities are scoped to one trace job: modern {@code callId}, Python Tutor {@code frame_id},
+and its decimal {@code unique_hash} stay stable as an invocation's line and locals change. Zero is valid;
+separate jobs may reuse IDs. Numeric invocation IDs range from zero through {@code Integer.MAX_VALUE}.</p>
 
 <h1>Using the Java API</h1>
 <h2>Choose an entry point</h2>

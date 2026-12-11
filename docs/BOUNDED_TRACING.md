@@ -174,6 +174,14 @@ promise unchanged stop-reason semantics across major software versions.
 Consumers should accept the new `args`, `classPathError` and modern frame
 `callId` fields. Python Tutor frame IDs now identify invocations instead of
 stack positions; regenerate exact-output fixtures and cached traces as needed.
+Modern-trace adapters should use `callId` for `frame_id` and `String(callId)`
+for a stable rendering key, accepting zero with an explicit missing/null check.
+Source lines and stack positions are frame metadata, not invocation identity.
+Retain an existing fallback only for saved traces without `callId`; it cannot
+provide the same lifetime guarantees. IDs are scoped to one job and fit exactly
+in JavaScript `Number`. See the [identity contract](reference/output.md#frame-invocation-identity)
+for filtering, accumulation, the integer range, and the post-5.0.0 guard against
+allocation overflow.
 Existing supported Java declarations are retained, but callers must account for
 the changed outcome metadata.
 
