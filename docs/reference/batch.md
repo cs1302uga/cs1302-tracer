@@ -69,6 +69,11 @@ is omitted or empty; a nonempty selection restricts source-line stops and retain
 them chronologically. Otherwise, selected locations retain only their latest hit
 unless `accumulateBreakpoints` is true. Chronological capture already retains
 repeated hits. Include source dependencies in the request for reproducible jobs.
+Frame invocation IDs (`callId`, or Python Tutor `frame_id` / `unique_hash`) are
+scoped to each job, with allocation starting at zero even when a worker reuses
+its guest JVM. They are not globally unique. Keep a consumer-owned trace/job key
+alongside each frame ID when combining responses; see the
+[frame invocation identity contract](output.md#frame-invocation-identity).
 Under `TRUSTED` inspection, packaged batch sources can also discover matching
 source roots in the process working directory, `src/main/java`, or `src`.
 Because jobs compile and run on the class path, any `module-info.java` submitted

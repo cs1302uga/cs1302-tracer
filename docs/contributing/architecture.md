@@ -370,6 +370,15 @@ step completes; deeper callees raise no step events. Each job starts with a
 fresh tracker starting at `0`, and `clear()` deletes any remaining step requests
 in job teardown.
 
+The counter is shared across captured threads in the job. Captured IDs are
+non-negative Java `int` values; the allocator keeps its next value in a `long`
+and throws before issuing an ID above `Integer.MAX_VALUE`. Existing active IDs
+remain readable at exhaustion. The normal tracing-failure path handles cleanup
+and partial results. This exhaustion guard was added after 5.0.0. Capture assigns
+identity independently of line/local metadata, and retention and serializers
+preserve it across selected-breakpoint buckets. See the consumer
+[invocation identity contract](../reference/output.md#frame-invocation-identity).
+
 ### Guest calls and their events
 
 Every guest method that the tracer itself calls, such as trusted inspection's

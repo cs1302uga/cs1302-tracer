@@ -14,13 +14,15 @@ import java.util.Map;
  * <p>Each thread's active stack is tracked by bottom-up raw JDI frame depth. A frame receives a fresh monotonic
  * non-negative {@code callId} the first time it is emitted into a snapshot and keeps that identity until the frame
  * leaves the stack. One-shot {@link StepRequest#STEP_OUT} requests pop returned or unwound frames without intercepting
- * deeper callees, keeping recursive or helper-heavy execution fast.</p>
+ * deeper callees, keeping recursive or helper-heavy execution fast. IDs range from zero through
+ * {@link Integer#MAX_VALUE}, shared across threads but scoped to this job. Allocation fails before exceeding that
+ * range; line numbers, locals, and retained-snapshot grouping never participate in identity.</p>
  */
 final class FrameCallTracker {
 
     private final Map<Long, List<Integer>> threadCallIds = new HashMap<>();
     private final Map<Long, StepRequest> activeSteps = new HashMap<>();
-    private int nextCallId;
+    private long nextCallId;
 
     /**
      * Resolves and records call identities for one captured thread's emitted frames, in bottom-up call order.
@@ -30,6 +32,7 @@ final class FrameCallTracker {
      * @param emittedDepths Bottom-up raw frame indices ({@code 0} = bottommost) for each emitted frame, in bottom-up
      *     order.
      * @return Assigned call IDs aligned with {@code emittedDepths}.
+     * @throws IllegalStateException If a new invocation would exceed the non-negative int identity range.
      */
     int[] assign(long threadId, int rawDepth, List<Integer> emittedDepths) {
         List<Integer> ids = this.threadCallIds.computeIfAbsent(threadId, key -> new ArrayList<>());
@@ -44,7 +47,10 @@ final class FrameCallTracker {
             int depthIndex = emittedDepths.get(i);
             Integer existing = ids.get(depthIndex);
             if (existing == null) {
-                existing = this.nextCallId++;
+                if (this.nextCallId > Integer.MAX_VALUE) {
+                    throw new IllegalStateException("Frame invocation ID range exhausted");
+                } // if
+                existing = (int) this.nextCallId++;
                 ids.set(depthIndex, existing);
             } // if
             assigned[i] = existing;

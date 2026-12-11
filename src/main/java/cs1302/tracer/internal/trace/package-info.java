@@ -20,6 +20,8 @@
  * {@code STEP_OUT} requests so consecutive or recursive calls receive distinct identities without intercepting deeper
  * callees,
  * while {@link cs1302.tracer.internal.trace.JobOutput} owns each job's captured output and finalization.
+ * The job-wide frame allocator preserves active IDs through line/local changes and fails before exceeding
+ * {@code Integer.MAX_VALUE}; separate jobs start again at zero.
  * Hidden binary lambda objects have separate functional-interface views. Heap inspection finalizes their
  * interface-based {@code λ} headings after traversal without changing semantic generic bindings or source
  * implementation bodies. Reconstructed static lambda and pass-through method-reference text is installed only on the

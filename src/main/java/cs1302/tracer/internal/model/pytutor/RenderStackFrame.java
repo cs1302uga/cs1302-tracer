@@ -17,8 +17,9 @@ import java.util.Map;
  * @param isHighlighted True if this is the currently executing frame.
  * @param isZombie True if the frame is a zombie/retained frame.
  * @param isParent True if this frame acts as a parent for inner frames.
- * @param uniqueHash Unique string identifier for the frame.
- * @param frameId Numeric identifier for the frame.
+ * @param uniqueHash Decimal string form of {@code frameId}, stable for the invocation despite changing labels.
+ * @param frameId Job-scoped invocation identity in {@code 0..Integer.MAX_VALUE}; zero is valid and separate jobs
+ *     may reuse IDs.
  * @param file The optional relative source file path for multi-file programs.
  */
 @API(status = API.Status.INTERNAL, since = "4.0.0")

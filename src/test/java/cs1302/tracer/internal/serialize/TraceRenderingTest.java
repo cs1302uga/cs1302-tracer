@@ -18,6 +18,7 @@ import cs1302.tracer.internal.trace.TraceDispatch;
 import cs1302.tracer.internal.trace.TraceValue;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,6 +30,31 @@ class TraceRenderingTest {
         List.of(new ExecutionSnapshot.Field(false, "double", "number", new TraceValue.Primitive.Double(Double.NaN)),
             new ExecutionSnapshot.Field(false, "Object", "nothing", new TraceValue.Null())),
         Map.of(), new byte[0], new byte[0]);
+
+    @ParameterizedTest
+    @EnumSource(TraceFormat.class)
+    void frameIdentityRangeSurvivesJsonRendering(TraceFormat format) {
+        var frames = List.of(
+                new ExecutionSnapshot.StackSnapshot("main", 3, List.of(), Optional.empty(), Optional.empty(),
+                        Integer.MAX_VALUE),
+                new ExecutionSnapshot.StackSnapshot("work", 8, List.of(), Optional.empty(), Optional.empty(), 0));
+        var snapshot = new ExecutionSnapshot(frames, List.of(), Map.of(), new byte[0], new byte[0]);
+        JsonObject root = parse(TraceRendering.ordinary(SOURCE, "", List.of(), job(format, false),
+                new TraceDispatch.Chronological(List.of(snapshot)), false));
+        boolean modern = format == TraceFormat.MODERN;
+        var stack = root.getAsJsonArray(modern ? "steps" : "trace").get(0).getAsJsonObject()
+                .getAsJsonArray(modern ? "callStack" : "stack_to_render");
+        for (int i = 0; i < frames.size(); i++) {
+            var frame = stack.get(i).getAsJsonObject();
+            var id = frame.getAsJsonPrimitive(modern ? "callId" : "frame_id");
+            assertThat(id.isNumber()).isTrue();
+            assertThat(id.getAsLong()).isEqualTo(frames.get(i).callId());
+            if (!modern) {
+                assertThat(frame.getAsJsonPrimitive("unique_hash").isString()).isTrue();
+                assertThat(frame.get("unique_hash").getAsString()).isEqualTo(String.valueOf(frames.get(i).callId()));
+            }
+        }
+    }
 
     @ParameterizedTest
     @EnumSource(TraceFormat.class)

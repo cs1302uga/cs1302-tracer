@@ -196,7 +196,8 @@ public record ExecutionSnapshot(List<StackSnapshot> stack, List<Field> statics, 
      * @param thisObject A reference to the value of {@code this} for the frame, or empty if the method is native or
      *     static.
      * @param sourcePath Optional relative source file path for this stack frame.
-     * @param callId Monotonic per-trace call identity for this frame, or {@code -1} when unassigned.
+     * @param callId Job-scoped invocation identity in {@code 0..Integer.MAX_VALUE}, stable across line/local changes,
+     *     or {@code -1} when unassigned. Zero is valid.
      */
     @API(status = API.Status.INTERNAL, since = "4.0.0")
     public record StackSnapshot(String methodName, long methodLine, List<Field> visibleVariables,
