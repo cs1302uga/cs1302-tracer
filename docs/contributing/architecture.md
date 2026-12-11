@@ -374,7 +374,7 @@ The counter is shared across captured threads in the job. Captured IDs are
 non-negative Java `int` values; the allocator keeps its next value in a `long`
 and throws before issuing an ID above `Integer.MAX_VALUE`. Existing active IDs
 remain readable at exhaustion. The normal tracing-failure path handles cleanup
-and partial results. This exhaustion guard was added after 5.0.0. Capture assigns
+and partial results. This exhaustion guard was added in 5.0.1. Capture assigns
 identity independently of line/local metadata, and retention and serializers
 preserve it across selected-breakpoint buckets. See the consumer
 [invocation identity contract](../reference/output.md#frame-invocation-identity).

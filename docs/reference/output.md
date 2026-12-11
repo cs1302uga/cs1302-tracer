@@ -126,7 +126,7 @@ numbers, locals, or stack indices in the rendering key for a v5 invocation.
 In Python Tutor output, `func_name` includes the current source line and can
 change while `frame_id` and `unique_hash` remain stable.
 
-**Range exhaustion:** the development version after 5.0.0 fails capture before
+**Range exhaustion:** starting in 5.0.1, capture fails before
 allocating an ID outside this range, rather than wrapping or reusing IDs.
 Already active frames keep their IDs. Result envelopes use the existing
 `tracer_error` classification, subject to an earlier failure taking precedence;

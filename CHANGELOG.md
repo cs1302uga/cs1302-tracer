@@ -48,16 +48,20 @@ No breaking changes.
   through the existing `tracer_error` path instead of wrapping to positional
   IDs. Existing identities, supported Java APIs, CLI arguments, JSON/batch
   shapes, tooling, and runtime requirements are unchanged. The overflow guard
-  is an unreleased correction to 5.0.0.
+  is a correction to 5.0.0 included in the pending 5.0.1 release.
 
 - Begin the 5.0.1-SNAPSHOT development iteration. Finalize the published 5.0.0
   changelog and pin its retained guide to the signed release commit and exact
   snapshot/navigation bytes. No Java API, CLI, JSON/batch protocol, or runtime
   requirement changes.
 
+- Prepare the 5.0.1 guide snapshot and identify the allocation-overflow guard
+  as a 5.0.1 correction. Preserve the published 5.0.0 guide and its semantics.
+
 ### Commits
 
-- [`d841f57`](https://github.com/cs1302uga/cs1302-tracer/commit/d841f57f31d0bd30cb0a4bebcda325abb3b7b594) Stabilize the frame invocation identity contract, regression coverage, and allocation boundary.
+- [`14df3af`](https://github.com/cs1302uga/cs1302-tracer/commit/14df3af9aed77e60d77b627d17892856560ee3ea) Stabilize the frame invocation identity contract, regression coverage, and allocation boundary.
+- [`0252c24`](https://github.com/cs1302uga/cs1302-tracer/commit/0252c243fa1e68df61134d6cd0ed09e28c53fcac) Finalize the published 5.0.0 release records and guide provenance.
 - [`2e54905`](https://github.com/cs1302uga/cs1302-tracer/commit/2e5490558baaebd35b9560dc322a5538ee2d0426) Prepare the next development iteration, 5.0.1-SNAPSHOT.
 
 ## 5.0.0 — 2026-12-11
