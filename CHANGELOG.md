@@ -32,7 +32,31 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ## Unreleased
 
-[Changes since v4.4.0](https://github.com/cs1302uga/cs1302-tracer/compare/v4.4.0...HEAD).
+[Changes since v5.0.0](https://github.com/cs1302uga/cs1302-tracer/compare/v5.0.0...HEAD).
+
+### Breaking changes
+
+No breaking changes.
+
+### Non-breaking changes
+
+- Begin the 5.0.1-SNAPSHOT development iteration. Finalize the published 5.0.0
+  changelog and pin its retained guide to the signed release commit and exact
+  snapshot/navigation bytes. No Java API, CLI, JSON/batch protocol, or runtime
+  requirement changes.
+
+### Commits
+
+- [`2e54905`](https://github.com/cs1302uga/cs1302-tracer/commit/2e5490558baaebd35b9560dc322a5538ee2d0426) Prepare the next development iteration, 5.0.1-SNAPSHOT.
+
+## 5.0.0 — 2026-12-11
+
+[Release](https://github.com/cs1302uga/cs1302-tracer/releases/tag/v5.0.0) · [Compare v4.4.0...v5.0.0](https://github.com/cs1302uga/cs1302-tracer/compare/v4.4.0...v5.0.0)
+
+Major release with Java source-overload, CLI source-selection, and JSON/batch
+stop-reason changes. Existing supported Java binary descriptors and runtime
+minimums are retained. See the migration guidance below and the
+[4.x to 5.0 guide](https://cs1302uga.github.io/cs1302-tracer/docs/5.0.0/BOUNDED_TRACING/#upgrading-from-4x-to-50).
 
 ### Breaking changes
 
@@ -911,6 +935,8 @@ and move Unreleased into a release entry. Do not infer publication from pom.xml.
 
 ### Commits
 
+- [`a72a112`](https://github.com/cs1302uga/cs1302-tracer/commit/a72a11231d759beb9ed2f93813301721b9d0dc23) Prepare the signed 5.0.0 release.
+- [`f939536`](https://github.com/cs1302uga/cs1302-tracer/commit/f939536e3562cd21343b821f2a1c8bd4d4853c76) Prepare 5.0.0 documentation and compatibility migration guidance (#152).
 - [`91c34ec`](https://github.com/cs1302uga/cs1302-tracer/commit/91c34ec80d095da946129f03346d82558ea56e53) test: prune low-value tests while preserving regression coverage (#151).
 - [`c1130d0`](https://github.com/cs1302uga/cs1302-tracer/commit/c1130d0d2e64ee45645b4f8343594879df40e930) docs: consolidate agent coverage guidance (#150).
 - [`6eb4c8f`](https://github.com/cs1302uga/cs1302-tracer/commit/6eb4c8f3b42de3f43cb657e082988131830ba4e7) chore: remove unreachable OutputSliceTypeAdapter.read and null branch in SnapshotRetention (#149).
